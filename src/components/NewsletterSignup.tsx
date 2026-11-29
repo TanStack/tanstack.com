@@ -31,30 +31,7 @@ export function NewsletterSignup({
 
   const { mutate, isPending } = useMutation({
     mutationFn: () => addUserSignupSource({ data: { source: 'newsletter' } }),
-    onSuccess: async (result) => {
-      await queryClient.invalidateQueries(currentUserQueryOptions)
-
-      notify(
-        <div>
-          <div className="font-medium">
-            {result.alreadyTagged ? 'Already subscribed' : "You're subscribed"}
-          </div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            We'll use your TanStack login email.
-          </div>
-        </div>,
-      )
-    },
-    onError: () => {
-      notify(
-        <div>
-          <div className="font-medium">Subscription failed</div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            Please try again in a moment
-          </div>
-        </div>,
-      )
-    },
+    onSuccess: () => queryClient.invalidateQueries(currentUserQueryOptions),
   })
 
   const handleSubscribe = React.useCallback(() => {
@@ -62,15 +39,43 @@ export function NewsletterSignup({
       return
     }
 
+    const subscribe = () =>
+      mutate(undefined, {
+        onSuccess: (result) => {
+          notify(
+            <div>
+              <div className="font-medium">
+                {result.alreadyTagged
+                  ? 'Already subscribed'
+                  : "You're subscribed"}
+              </div>
+              <div className="text-gray-500 dark:text-gray-400 text-xs">
+                We'll use your TanStack login email.
+              </div>
+            </div>,
+          )
+        },
+        onError: () => {
+          notify(
+            <div>
+              <div className="font-medium">Subscription failed</div>
+              <div className="text-gray-500 dark:text-gray-400 text-xs">
+                Please try again in a moment
+              </div>
+            </div>,
+          )
+        },
+      })
+
     if (!user) {
       openLoginModal({
-        onSuccess: () => mutate(),
+        onSuccess: subscribe,
       })
       return
     }
 
-    mutate()
-  }, [isPending, isSubscribed, mutate, openLoginModal, user])
+    subscribe()
+  }, [isPending, isSubscribed, mutate, notify, openLoginModal, user])
 
   if (isSubscribed) {
     return (

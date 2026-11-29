@@ -33,28 +33,8 @@ export function FeedbackModerationPage() {
 
   const moderateMutation = useMutation({
     mutationFn: moderateDocFeedback,
-    onSuccess: (_, variables) => {
-      notify(
-        <div>
-          <div className="font-medium">Feedback moderated</div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            Feedback{' '}
-            {variables.data.action === 'approve' ? 'approved' : 'denied'}{' '}
-            successfully.
-          </div>
-        </div>,
-      )
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['docFeedback', 'moderation'] })
-    },
-    onError: (error: Error) => {
-      notify(
-        <div>
-          <div className="font-medium">Moderation failed</div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            {error.message}
-          </div>
-        </div>,
-      )
     },
   })
 
@@ -89,13 +69,39 @@ export function FeedbackModerationPage() {
     action: 'approve' | 'deny',
     moderationNote?: string,
   ) => {
-    moderateMutation.mutate({
-      data: {
-        feedbackId,
-        action,
-        moderationNote,
+    moderateMutation.mutate(
+      {
+        data: {
+          feedbackId,
+          action,
+          moderationNote,
+        },
       },
-    })
+      {
+        onSuccess: (_, variables) => {
+          notify(
+            <div>
+              <div className="font-medium">Feedback moderated</div>
+              <div className="text-gray-500 dark:text-gray-400 text-xs">
+                Feedback{' '}
+                {variables.data.action === 'approve' ? 'approved' : 'denied'}{' '}
+                successfully.
+              </div>
+            </div>,
+          )
+        },
+        onError: (error: Error) => {
+          notify(
+            <div>
+              <div className="font-medium">Moderation failed</div>
+              <div className="text-gray-500 dark:text-gray-400 text-xs">
+                {error.message}
+              </div>
+            </div>,
+          )
+        },
+      },
+    )
   }
 
   return (

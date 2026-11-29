@@ -188,8 +188,7 @@ html.theme-switching *::after {
 
 /* ----------------------------------------------------------------- Dialog --
    Enter/exit motion for the DS Dialog, driven off Base UI's data-open /
-   data-closed rather
-   than utility classes. Written as real keyframes on purpose: the
+   data-closed rather than utility classes. Written as real keyframes on purpose: the
    `animate-in` / `fade-in-0` / `zoom-in-95` classes used elsewhere in this
    codebase come from tailwindcss-animate, which is NOT installed — they match
    no CSS rule and animate nothing. Timing reuses the existing motion tokens.
@@ -295,9 +294,7 @@ html.theme-switching *::after {
   }
 }
 
-/* Transient surfaces: tooltips, dropdown menus. Base UI reports a single
-   `data-open` regardless of whether the tooltip appeared after the hover delay
-   or instantly inside the skip-delay window, so one selector covers both. */
+/* Transient surfaces: tooltips, dropdown menus. */
 [data-ds-pop][data-open] {
   animation: ds-pop-in var(--motion-duration-fast) var(--motion-ease-standard)
     both;

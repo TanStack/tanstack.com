@@ -331,8 +331,6 @@ export function SearchModal() {
       onOpenChange={(open, eventDetails) => {
         if (open) return
 
-        // The panel portals its own dropdowns. A press inside one is outside
-        // the dialog, so it would close the whole palette.
         if (
           eventDetails.reason === 'outside-press' &&
           isSearchModalPortalTarget(eventDetails.event.target)

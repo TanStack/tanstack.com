@@ -20,7 +20,6 @@ import {
 export function BuilderGuideDialog({
   children,
 }: {
-  /** The trigger element. A single element, because the drawer renders as it. */
   children: React.ReactElement
 }) {
   return (

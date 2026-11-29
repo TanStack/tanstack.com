@@ -12,10 +12,6 @@ import type { SpecimenProps } from './types'
  * `bg-background-surface`, `text-text-primary`), a fixed header over an
  * independently scrolling body, and a responsive posture that is full-bleed on
  * mobile and a right-edge sheet from `sm` up.
- *
- * It animated nothing, though — the `animate-in` / `slide-in-from-right`
- * classes it carried come from tailwindcss-animate, which is not installed.
- * Dropped rather than translated: motion is the DS primitive's job now.
  */
 export function BuilderGuideDialogSpecimen({
   open,

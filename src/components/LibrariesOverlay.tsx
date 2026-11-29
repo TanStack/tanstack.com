@@ -15,9 +15,6 @@ export function LibrariesOverlay({
     <Takeover
       open={open}
       onOpenChange={(next, details) => {
-        // The browser portals its own menus. A press inside one is outside the
-        // takeover as far as the dialog is concerned, so it would dismiss the
-        // whole overlay; keep it open and let the menu handle its own press.
         if (
           details.reason === 'outside-press' &&
           details.event.target instanceof Element &&

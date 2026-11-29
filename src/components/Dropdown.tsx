@@ -2,11 +2,6 @@ import * as React from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { twMerge } from 'tailwind-merge'
 
-/**
- * Base UI menu with the site's default surface styling on the popup. Call sites
- * that style their own surface use `Menu` from `@base-ui/react/menu` directly.
- */
-
 type DropdownProps = {
   children: React.ReactNode
   open?: boolean
@@ -17,8 +12,6 @@ type DropdownProps = {
 type DropdownTriggerProps = {
   render: React.ReactElement
   className?: string
-  // Set false when `render` is not a native <button> — e.g. the virtual anchor
-  // BrandContextMenu positions at the cursor.
   nativeButton?: boolean
 }
 

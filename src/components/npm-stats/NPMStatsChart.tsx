@@ -1739,8 +1739,6 @@ function EmbedChartAction({
           className="z-50"
         >
           <Menu.Popup className="z-50 w-[min(420px,calc(100vw-2rem))] rounded-md bg-white p-3 text-gray-900 shadow-lg dark:bg-gray-800 dark:text-gray-100">
-            {/* The menu's typeahead and arrow-key navigation would swallow keys
-                typed into these fields; let only Escape reach it to close. */}
             <div
               className="space-y-3"
               onKeyDown={(event) => {

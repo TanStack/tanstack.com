@@ -1,7 +1,7 @@
 import { PLACEMENT_LABELS } from '~/utils/showcase.shared'
 import * as React from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation } from '@tanstack/react-query'
 import { showcasesMutations, showcasesQueries } from '~/queries/showcases'
 import { libraries } from '~/libraries'
 import { useToast } from '~/components/ToastProvider'
@@ -38,7 +38,6 @@ export const Route = createFileRoute('/account/submissions')({
 const libraryMap = new Map(libraries.map((lib) => [lib.id as string, lib]))
 
 function AccountSubmissionsPage() {
-  const queryClient = useQueryClient()
   const { notify } = useToast()
 
   const { data, isLoading } = useQuery(
@@ -47,27 +46,27 @@ function AccountSubmissionsPage() {
     }),
   )
 
-  const deleteMutation = useMutation({
-    ...showcasesMutations.delete(),
-    onSuccess: () => {
-      notify(
-        <div>
-          <div className="font-medium">Showcase deleted</div>
-        </div>,
-      )
-      queryClient.invalidateQueries({ queryKey: showcasesQueries.mine() })
-    },
-    onError: (error: Error) => {
-      notify(
-        <div>
-          <div className="font-medium">Delete failed</div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            {error.message}
-          </div>
-        </div>,
-      )
-    },
-  })
+  const deleteMutation = useMutation(
+    showcasesMutations.delete({
+      onSuccess: () => {
+        notify(
+          <div>
+            <div className="font-medium">Showcase deleted</div>
+          </div>,
+        )
+      },
+      onError: (error) => {
+        notify(
+          <div>
+            <div className="font-medium">Delete failed</div>
+            <div className="text-gray-500 dark:text-gray-400 text-xs">
+              {error.message}
+            </div>
+          </div>,
+        )
+      },
+    }),
+  )
 
   const handleDelete = (showcaseId: string) => {
     if (confirm('Are you sure you want to delete this showcase?')) {

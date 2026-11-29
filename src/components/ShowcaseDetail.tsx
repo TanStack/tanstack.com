@@ -1,7 +1,7 @@
 import { showcaseLinkRel, isPublicShowcase } from '~/utils/showcase.shared'
 import * as React from 'react'
 import { Link } from '@tanstack/react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   ArrowLeftIcon,
   ArrowSquareOutIcon,
@@ -27,7 +27,6 @@ interface ShowcaseDetailProps {
 }
 
 export function ShowcaseDetail({ showcaseId }: ShowcaseDetailProps) {
-  const queryClient = useQueryClient()
   const currentUser = useCurrentUser()
   const { openLoginModal } = useLoginModal()
 
@@ -75,87 +74,9 @@ export function ShowcaseDetail({ showcaseId }: ShowcaseDetailProps) {
     return map
   }, [relatedVotesData])
 
-  const voteMutation = useMutation({
-    ...showcasesMutations.vote(),
-    onMutate: async ({ showcaseId: voteShowcaseId, value }) => {
-      await queryClient.cancelQueries({ queryKey: showcasesQueries.all() })
-
-      const previousShowcase = queryClient.getQueryData(
-        showcasesQueries.detail(showcaseId).queryKey,
-      )
-      const previousVotes = queryClient.getQueryData(
-        showcasesQueries.myVotes([showcaseId]).queryKey,
-      )
-
-      // Optimistically update the vote
-      queryClient.setQueryData(
-        showcasesQueries.myVotes([showcaseId]).queryKey,
-        (old: typeof votesData) => {
-          if (!old) return { votes: [{ showcaseId: voteShowcaseId, value }] }
-          const existingVote = old.votes.find(
-            (v) => v.showcaseId === voteShowcaseId,
-          )
-          if (existingVote) {
-            if (existingVote.value === value) {
-              return {
-                votes: old.votes.filter((v) => v.showcaseId !== voteShowcaseId),
-              }
-            }
-            return {
-              votes: old.votes.map((v) =>
-                v.showcaseId === voteShowcaseId ? { ...v, value } : v,
-              ),
-            }
-          }
-          return {
-            votes: [...old.votes, { showcaseId: voteShowcaseId, value }],
-          }
-        },
-      )
-
-      // Optimistically update the showcase score
-      if (voteShowcaseId === showcaseId) {
-        queryClient.setQueryData(
-          showcasesQueries.detail(showcaseId).queryKey,
-          (old: typeof data) => {
-            if (!old) return old
-            let scoreDelta: number = value
-            if (currentUserVote === value) {
-              scoreDelta = -value
-            } else if (currentUserVote) {
-              scoreDelta = value * 2
-            }
-            return {
-              ...old,
-              showcase: {
-                ...old.showcase,
-                voteScore: old.showcase.voteScore + scoreDelta,
-              },
-            }
-          },
-        )
-      }
-
-      return { previousShowcase, previousVotes }
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previousShowcase) {
-        queryClient.setQueryData(
-          showcasesQueries.detail(showcaseId).queryKey,
-          context.previousShowcase,
-        )
-      }
-      if (context?.previousVotes) {
-        queryClient.setQueryData(
-          showcasesQueries.myVotes([showcaseId]).queryKey,
-          context.previousVotes,
-        )
-      }
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: showcasesQueries.all() })
-    },
-  })
+  const voteMutation = useMutation(
+    showcasesMutations.detailVote({ showcaseId, currentUserVote }),
+  )
 
   const handleVote = (targetShowcaseId: string, value: 1 | -1) => {
     if (!currentUser) {

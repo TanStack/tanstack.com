@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { showcasesMutations, showcasesQueries } from '~/queries/showcases'
 import { ShowcaseCard, ShowcaseCardSkeleton } from './ShowcaseCard'
@@ -27,27 +27,25 @@ export function ShowcaseGallery({
   const placement = community ? 'community' : 'showcase'
   const navigate = useNavigate({ from })
   const search = useSearch({ from })
-  const queryClient = useQueryClient()
   const currentUser = useCurrentUser()
   const { openLoginModal } = useLoginModal()
 
   const pageSize = search.pageSize ?? 24
 
-  const { data, isLoading } = useQuery(
-    showcasesQueries.approved({
-      pagination: {
-        page: search.page,
-        pageSize,
-      },
-      filters: {
-        placement,
-        libraryIds: search.libraryIds,
-        useCases: search.useCases,
-        hasSourceCode: search.hasSourceCode,
-        q: search.q,
-      },
-    }),
-  )
+  const approvedQuery = showcasesQueries.approved({
+    pagination: {
+      page: search.page,
+      pageSize,
+    },
+    filters: {
+      placement,
+      libraryIds: search.libraryIds,
+      useCases: search.useCases,
+      hasSourceCode: search.hasSourceCode,
+      q: search.q,
+    },
+  })
+  const { data, isLoading } = useQuery(approvedQuery)
 
   const showcaseIds = React.useMemo(
     () => data?.showcases.map((s) => s.showcase.id) ?? [],
@@ -69,128 +67,9 @@ export function ShowcaseGallery({
     return map
   }, [votesData])
 
-  const voteMutation = useMutation({
-    ...showcasesMutations.vote(),
-    onMutate: async ({ showcaseId, value }) => {
-      // Cancel outgoing refetches
-      await queryClient.cancelQueries({ queryKey: showcasesQueries.all() })
-
-      // Snapshot previous values
-      const previousShowcases = queryClient.getQueryData(
-        showcasesQueries.approved({
-          pagination: { page: search.page, pageSize },
-          filters: {
-            placement,
-            libraryIds: search.libraryIds,
-            useCases: search.useCases,
-            hasSourceCode: search.hasSourceCode,
-            q: search.q,
-          },
-        }).queryKey,
-      )
-      const previousVotes = queryClient.getQueryData(
-        showcasesQueries.myVotes(showcaseIds).queryKey,
-      )
-
-      // Optimistically update votes
-      queryClient.setQueryData(
-        showcasesQueries.myVotes(showcaseIds).queryKey,
-        (old: typeof votesData) => {
-          if (!old) return { votes: [{ showcaseId, value }] }
-          const existingVote = old.votes.find(
-            (v) => v.showcaseId === showcaseId,
-          )
-          if (existingVote) {
-            if (existingVote.value === value) {
-              // Toggle off
-              return {
-                votes: old.votes.filter((v) => v.showcaseId !== showcaseId),
-              }
-            } else {
-              // Change vote
-              return {
-                votes: old.votes.map((v) =>
-                  v.showcaseId === showcaseId ? { ...v, value } : v,
-                ),
-              }
-            }
-          } else {
-            // New vote
-            return { votes: [...old.votes, { showcaseId, value }] }
-          }
-        },
-      )
-
-      // Optimistically update showcase score
-      queryClient.setQueryData(
-        showcasesQueries.approved({
-          pagination: { page: search.page, pageSize },
-          filters: {
-            placement,
-            libraryIds: search.libraryIds,
-            useCases: search.useCases,
-            hasSourceCode: search.hasSourceCode,
-            q: search.q,
-          },
-        }).queryKey,
-        (old: typeof data) => {
-          if (!old) return old
-          const currentVote = votesMap.get(showcaseId)
-          return {
-            ...old,
-            showcases: old.showcases.map((s) => {
-              if (s.showcase.id !== showcaseId) return s
-              let scoreDelta: number = value
-              if (currentVote === value) {
-                // Toggling off
-                scoreDelta = -value
-              } else if (currentVote) {
-                // Changing vote
-                scoreDelta = value * 2
-              }
-              return {
-                ...s,
-                showcase: {
-                  ...s.showcase,
-                  voteScore: s.showcase.voteScore + scoreDelta,
-                },
-              }
-            }),
-          }
-        },
-      )
-
-      return { previousShowcases, previousVotes }
-    },
-    onError: (_err, _vars, context) => {
-      // Rollback on error
-      if (context?.previousShowcases) {
-        queryClient.setQueryData(
-          showcasesQueries.approved({
-            pagination: { page: search.page, pageSize },
-            filters: {
-              placement,
-              libraryIds: search.libraryIds,
-              useCases: search.useCases,
-              hasSourceCode: search.hasSourceCode,
-              q: search.q,
-            },
-          }).queryKey,
-          context.previousShowcases,
-        )
-      }
-      if (context?.previousVotes) {
-        queryClient.setQueryData(
-          showcasesQueries.myVotes(showcaseIds).queryKey,
-          context.previousVotes,
-        )
-      }
-    },
-    onSettled: () => {
-      // Refetch to sync with server
-      queryClient.invalidateQueries({ queryKey: showcasesQueries.all() })
-    },
-  })
+  const voteMutation = useMutation(
+    showcasesMutations.galleryVote({ approvedQuery, showcaseIds, votesMap }),
+  )
 
   const handleVote = (showcaseId: string, value: 1 | -1) => {
     if (!currentUser) {

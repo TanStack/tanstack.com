@@ -1,4 +1,4 @@
-import type * as React from 'react'
+import * as React from 'react'
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip'
 
 interface TooltipProps {
@@ -14,10 +14,23 @@ export function Tooltip({
   placement = 'top',
   className = '',
 }: TooltipProps) {
+  const pressedRef = React.useRef(false)
+
   return (
     <TooltipPrimitive.Provider delay={0}>
-      <TooltipPrimitive.Root disableHoverablePopup>
-        <TooltipPrimitive.Trigger render={children} />
+      <TooltipPrimitive.Root
+        disableHoverablePopup
+        onOpenChange={(open, details) => {
+          if (details.reason === 'trigger-press') pressedRef.current = true
+          else if (open && pressedRef.current) details.cancel()
+        }}
+      >
+        <TooltipPrimitive.Trigger
+          render={children}
+          onPointerLeave={() => {
+            pressedRef.current = false
+          }}
+        />
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Positioner
             side={placement}

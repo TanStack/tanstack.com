@@ -30,7 +30,6 @@ export function CartDrawerSpecimen({ open, onOpenChange }: SpecimenProps) {
             'bg-shop-bg-2 border border-shop-line text-shop-text',
             'shadow-2xl',
           )}
-          aria-describedby={undefined}
         >
           <header className="flex items-center justify-between px-5 py-3 border-b border-shop-line">
             <Dialog.Title className="text-sm font-semibold uppercase tracking-wide">

@@ -1739,7 +1739,14 @@ function EmbedChartAction({
           className="z-50"
         >
           <Menu.Popup className="z-50 w-[min(420px,calc(100vw-2rem))] rounded-md bg-white p-3 text-gray-900 shadow-lg dark:bg-gray-800 dark:text-gray-100">
-            <div className="space-y-3">
+            {/* The menu's typeahead and arrow-key navigation would swallow keys
+                typed into these fields; let only Escape reach it to close. */}
+            <div
+              className="space-y-3"
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape') event.stopPropagation()
+              }}
+            >
               <div className="flex items-center justify-between gap-3">
                 <div className="text-xs font-medium">Embed chart</div>
                 <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">

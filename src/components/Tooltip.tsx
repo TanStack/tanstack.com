@@ -22,7 +22,9 @@ export function Tooltip({
         disableHoverablePopup
         onOpenChange={(open, details) => {
           if (details.reason === 'trigger-press') pressedRef.current = true
-          else if (open && pressedRef.current) details.cancel()
+          else if (details.reason === 'trigger-hover' && pressedRef.current) {
+            details.cancel()
+          }
         }}
       >
         <TooltipPrimitive.Trigger

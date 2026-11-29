@@ -48,7 +48,7 @@ export function ChartControls({
           }
         />
         <Menu.Portal>
-          <Menu.Positioner align="start" sideOffset={4} className="z-50">
+          <Menu.Positioner className="z-50">
             <Menu.Popup className="min-w-[120px] bg-white dark:bg-gray-800 rounded-lg shadow-lg p-1 z-50">
               {timeRangeOptions.map(({ value, label }) => (
                 <Menu.Item
@@ -84,7 +84,7 @@ export function ChartControls({
           }
         />
         <Menu.Portal>
-          <Menu.Positioner align="start" sideOffset={4} className="z-50">
+          <Menu.Positioner className="z-50">
             <Menu.Popup className="min-w-[100px] bg-white dark:bg-gray-800 rounded-lg shadow-lg p-1 z-50">
               {binningOptions.map(({ value, label }) => (
                 <Menu.Item

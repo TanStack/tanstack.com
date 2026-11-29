@@ -162,7 +162,7 @@ export function ChartControls({
           />
         </Tooltip>
         <Menu.Portal>
-          <Menu.Positioner align="start" sideOffset={4} className="z-50">
+          <Menu.Positioner className="z-50">
             <Menu.Popup className={dropdownContentStyles}>
               <div className={dropdownHeaderStyles}>
                 <span>Time Range</span>
@@ -202,7 +202,7 @@ export function ChartControls({
           />
         </Tooltip>
         <Menu.Portal>
-          <Menu.Positioner align="start" sideOffset={4} className="z-50">
+          <Menu.Positioner className="z-50">
             <Menu.Popup className={dropdownContentStyles}>
               <div className={dropdownHeaderStyles}>
                 <span>Binning Interval</span>
@@ -340,7 +340,7 @@ export function ChartControls({
           />
         </Tooltip>
         <Menu.Portal>
-          <Menu.Positioner align="start" sideOffset={4} className="z-50">
+          <Menu.Positioner className="z-50">
             <Menu.Popup className={dropdownContentStyles}>
               <div className={dropdownHeaderStyles}>
                 <span>Y-Axis Transform</span>
@@ -395,7 +395,7 @@ export function ChartControls({
           />
         </Tooltip>
         <Menu.Portal>
-          <Menu.Positioner align="start" sideOffset={4} className="z-50">
+          <Menu.Positioner className="z-50">
             <Menu.Popup className={dropdownContentStyles}>
               <div className={dropdownHeaderStyles}>
                 <span>Data Display Mode</span>

@@ -1539,12 +1539,7 @@ function ChartActions({
           />
         </Tooltip>
         <Menu.Portal>
-          <Menu.Positioner
-            align="start"
-            sideOffset={5}
-            collisionPadding={8}
-            className="z-50"
-          >
+          <Menu.Positioner sideOffset={5} collisionPadding={8} className="z-50">
             <Menu.Popup className={chartActionDropdownContentStyles}>
               <div className="mb-1 flex items-center justify-between px-0.5 text-xs font-medium">
                 <span>Export</span>

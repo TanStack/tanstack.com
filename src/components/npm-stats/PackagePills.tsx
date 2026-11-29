@@ -139,7 +139,6 @@ export function PackagePill({
                 </Tooltip>
                 <Menu.Portal>
                   <Menu.Positioner
-                    align="start"
                     sideOffset={5}
                     collisionPadding={8}
                     className="z-50"

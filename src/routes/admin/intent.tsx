@@ -109,10 +109,7 @@ function IntentAdminPage() {
 
   const seedMutation = useMutation({
     mutationFn: (name: string) => seedIntentPackage({ data: { name } }),
-    onSuccess: () => {
-      setSeedInput('')
-      invalidateAll()
-    },
+    onSuccess: invalidateAll,
   })
 
   const githubDiscoverMutation = useMutation({
@@ -211,7 +208,12 @@ function IntentAdminPage() {
         onSubmit={(e) => {
           e.preventDefault()
           const name = seedInput.trim()
-          if (name) seedMutation.mutate(name)
+          if (name)
+            seedMutation.mutate(name, {
+              onSuccess: () => {
+                setSeedInput('')
+              },
+            })
         }}
       >
         <input

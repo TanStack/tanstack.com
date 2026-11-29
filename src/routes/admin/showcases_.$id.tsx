@@ -78,8 +78,6 @@ function ShowcaseDetailPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'showcase', id] })
       queryClient.invalidateQueries({ queryKey: ['showcases'] })
-      setIsEditing(false)
-      setFormData(null)
     },
   })
 
@@ -87,7 +85,6 @@ function ShowcaseDetailPage() {
     mutationFn: () => adminDeleteShowcase({ data: { showcaseId: id } }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['showcases'] })
-      navigate({ to: '/admin/showcases' })
     },
   })
 
@@ -132,26 +129,34 @@ function ShowcaseDetailPage() {
 
   const handleSave = () => {
     if (!formData) return
-    updateMutation.mutate({
-      showcaseId: id,
-      name: formData.name,
-      tagline: formData.tagline,
-      description: formData.description || null,
-      url: formData.url,
-      logoUrl: formData.logoUrl || null,
-      screenshotUrl: formData.screenshotUrl,
-      sourceUrl: formData.sourceUrl,
-      libraries: formData.libraries,
-      useCases: formData.useCases,
-      status: formData.status,
-      expectedUpdatedAt: formData.expectedUpdatedAt,
-      placement: formData.placement,
-      reviewReason: formData.reviewReason,
-      isFeatured: formData.isFeatured,
-      moderationNote: formData.moderationNote || null,
-      trancoRank: formData.trancoRank,
-      voteScore: formData.voteScore,
-    })
+    updateMutation.mutate(
+      {
+        showcaseId: id,
+        name: formData.name,
+        tagline: formData.tagline,
+        description: formData.description || null,
+        url: formData.url,
+        logoUrl: formData.logoUrl || null,
+        screenshotUrl: formData.screenshotUrl,
+        sourceUrl: formData.sourceUrl,
+        libraries: formData.libraries,
+        useCases: formData.useCases,
+        status: formData.status,
+        expectedUpdatedAt: formData.expectedUpdatedAt,
+        placement: formData.placement,
+        reviewReason: formData.reviewReason,
+        isFeatured: formData.isFeatured,
+        moderationNote: formData.moderationNote || null,
+        trancoRank: formData.trancoRank,
+        voteScore: formData.voteScore,
+      },
+      {
+        onSuccess: () => {
+          setIsEditing(false)
+          setFormData(null)
+        },
+      },
+    )
   }
 
   const handleDelete = () => {
@@ -160,7 +165,11 @@ function ShowcaseDetailPage() {
         'Are you sure you want to delete this showcase? This cannot be undone.',
       )
     ) {
-      deleteMutation.mutate()
+      deleteMutation.mutate(undefined, {
+        onSuccess: () => {
+          navigate({ to: '/admin/showcases' })
+        },
+      })
     }
   }
 

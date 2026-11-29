@@ -1,6 +1,6 @@
 import * as React from 'react'
 import * as ReactDOM from 'react-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation } from '@tanstack/react-query'
 import { twMerge } from 'tailwind-merge'
 import { DocFeedbackNote } from './DocFeedbackNote'
 import { DocFeedbackFloatingButton } from './DocFeedbackFloatingButton'
@@ -565,7 +565,6 @@ function CreatingFeedbackNote({
   libraryVersion: string
   onClose: () => void
 }) {
-  const queryClient = useQueryClient()
   const [content, setContent] = React.useState('')
   const [isSaving, setIsSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
@@ -600,72 +599,17 @@ function CreatingFeedbackNote({
         text: 'text-blue-800 dark:text-blue-300',
       }
 
-  const createMutation = useMutation({
-    ...docFeedbackMutations.create(),
-    onMutate: async (variables) => {
-      // Cancel any outgoing refetches
-      await queryClient.cancelQueries({ queryKey: docFeedbackQueries.all() })
-
-      // Snapshot the previous value
-      const previousData = queryClient.getQueriesData({
-        queryKey: docFeedbackQueries.all(),
-      })
-
-      // Create a temporary optimistic note
-      const tempNote: DocFeedback = {
-        id: `temp-${Date.now()}`,
-        userId: '', // Will be filled by server
-        type: variables.data.type,
-        content: variables.data.content,
-        characterCount: variables.data.content.length,
-        pagePath: variables.data.pagePath,
-        libraryId: variables.data.libraryId,
-        libraryVersion: variables.data.libraryVersion,
-        blockSelector: variables.data.blockSelector,
-        blockContentHash: variables.data.blockContentHash || null,
-        blockMarkdown: variables.data.blockMarkdown || null,
-        status: 'pending',
-        isDetached: false,
-        isCollapsed: false,
-        moderatedBy: null,
-        moderatedAt: null,
-        moderationNote: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      }
-
-      // Optimistically add the note to all matching queries
-      queryClient.setQueriesData<{
-        userFeedback: DocFeedback[]
-        detachedFeedback: any[]
-        isModerator: boolean
-      }>({ queryKey: docFeedbackQueries.all() }, (old) => {
-        if (!old) return old
-        return {
-          ...old,
-          userFeedback: [tempNote, ...old.userFeedback],
-        }
-      })
-
-      return { previousData }
-    },
-    onSuccess: () => {
-      onClose()
-    },
-    onError: (error: Error, variables, context) => {
-      // Rollback on error
-      if (context?.previousData) {
-        context.previousData.forEach(([queryKey, data]) => {
-          queryClient.setQueryData(queryKey, data)
-        })
-      }
-      setError(error.message)
-      setIsSaving(false)
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: docFeedbackQueries.all() })
-    },
-  })
+  const createMutation = useMutation(
+    docFeedbackMutations.create({
+      onSuccess: () => {
+        onClose()
+      },
+      onError: (error) => {
+        setError(error.message)
+        setIsSaving(false)
+      },
+    }),
+  )
 
   const handleSave = () => {
     // Validate based on type

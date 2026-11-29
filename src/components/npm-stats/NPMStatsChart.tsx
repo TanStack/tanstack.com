@@ -1741,6 +1741,7 @@ function EmbedChartAction({
           <Menu.Popup className="z-50 w-[min(420px,calc(100vw-2rem))] rounded-md bg-white p-3 text-gray-900 shadow-lg dark:bg-gray-800 dark:text-gray-100">
             <div
               className="space-y-3"
+              role="group"
               onKeyDown={(event) => {
                 if (event.key !== 'Escape') event.stopPropagation()
               }}

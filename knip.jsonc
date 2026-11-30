@@ -28,6 +28,10 @@
         "src/utils/oauthMcp.functions.ts",
       ],
       "ignoreDependencies": [
+        // Unused since the Base UI migration; removed in a follow-up PR.
+        "@radix-ui/react-dialog",
+        "@radix-ui/react-dropdown-menu",
+        "@radix-ui/react-tooltip",
         "@tanstack/react-start-client",
         "@types/hast",
         "@types/linkify-it",

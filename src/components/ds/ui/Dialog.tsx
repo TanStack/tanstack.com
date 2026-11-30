@@ -1,5 +1,5 @@
 import * as React from 'react'
-import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { CircleNotchIcon } from '@phosphor-icons/react/CircleNotch'
 import { XIcon } from '@phosphor-icons/react/X'
 import { twMerge } from 'tailwind-merge'
@@ -7,7 +7,7 @@ import { twMerge } from 'tailwind-merge'
 /**
  * Centered modal dialog.
  *
- * Always Radix-backed, which is the whole point: focus trapping, focus
+ * Always Base UI-backed, which is the whole point: focus trapping, focus
  * restoration on close, Escape-to-dismiss and scroll lock come from the
  * primitive rather than from each call site remembering to implement them.
  * The overlay audit at /ds/overlays found that every accessibility failure on
@@ -23,31 +23,6 @@ import { twMerge } from 'tailwind-merge'
  *       <DialogFooter>…</DialogFooter>
  *     </DialogContent>
  *   </Dialog>
- *
- * FOCUS RESTORATION CONTRACT
- *
- * On close, focus must return to the control that opened the dialog.
- *
- *   1. One colocated opener  -> wrap it in <DialogTrigger asChild>.
- *      Radix registers it and restores focus itself.
- *
- *   2. External or dynamic opener (a parent component, a table row, …)
- *      -> pass `restoreFocusRef` to <DialogContent>. Without a
- *      DialogTrigger, Radix's internal trigger ref is null and focus would
- *      fall to <body>.
- *
- *   // Parent-owned opener
- *   const openerRef = React.useRef<HTMLButtonElement>(null)
- *   <Button ref={openerRef} onClick={() => setOpen(true)}>Open</Button>
- *   <Dialog open={open} onOpenChange={setOpen}>
- *     <DialogContent restoreFocusRef={openerRef}>…</DialogContent>
- *   </Dialog>
- *
- *   // One opener per table row: record whichever row was clicked
- *   const openerRef = React.useRef<HTMLElement | null>(null)
- *   <Button onClick={(e) => { openerRef.current = e.currentTarget; setRow(r) }}>
- *     Remove
- *   </Button>
  */
 
 export const Dialog = DialogPrimitive.Root
@@ -64,90 +39,35 @@ const sizeStyles: Record<DialogSize, string> = {
   xl: 'max-w-xl',
 }
 
-/* ------------------------------------------------------- focus restoration -- */
-
-// Type-only export: erased at build time, so it is safe for Fast Refresh.
 export type RestoreFocusRef = React.RefObject<HTMLElement | null>
 
-/**
- * Builds an `onCloseAutoFocus` handler for Radix modal content.
- *
- * Radix's own close handler calls `preventDefault()` and then focuses
- * `context.triggerRef.current`, which is null when no <DialogTrigger> was
- * rendered. Radix composes the caller's handler first and skips its own when
- * the event is default-prevented, so we take over only when we hold a live
- * element to restore to. Otherwise Radix's trigger logic still runs.
- *
- * NOT exported on purpose: exporting a plain function from a component file
- * breaks React Fast Refresh.
- */
-function createCloseAutoFocus(
-  restoreFocusRef: RestoreFocusRef | undefined,
-  userHandler?: (event: Event) => void,
-) {
-  return (event: Event) => {
-    userHandler?.(event)
-    if (event.defaultPrevented) return
-
-    const el = restoreFocusRef?.current
-    // `isConnected` guards against a stale node (e.g. a table row removed by
-    // the action the dialog just confirmed).
-    if (el && el.isConnected) {
-      event.preventDefault() // skip Radix's null-trigger focus
-      el.focus()
-    }
-  }
-}
-
-/* ------------------------------------------------------------ DialogContent -- */
-
 type DialogContentProps = {
+  /** Explicit opener or fallback for externally controlled dialogs. */
+  restoreFocusRef?: RestoreFocusRef
   children: React.ReactNode
   size?: DialogSize
   className?: string
-  /** Escape hatch for content that manages its own dismissal (e.g. a wizard mid-submit). */
-  onInteractOutside?: DialogPrimitive.DialogContentProps['onInteractOutside']
-  /**
-   * Element to focus when the dialog closes. Required for controlled dialogs
-   * that have no <DialogTrigger> (external or dynamic openers). Not needed
-   * when a colocated <DialogTrigger asChild> opens the dialog.
-   */
-  restoreFocusRef?: RestoreFocusRef
-  /**
-   * Runs before focus restoration. Call `event.preventDefault()` to take full
-   * control of where focus goes; restoreFocusRef is then ignored.
-   */
-  onCloseAutoFocus?: DialogPrimitive.DialogContentProps['onCloseAutoFocus']
 }
 
 export const DialogContent = React.forwardRef<
   HTMLDivElement,
   DialogContentProps
 >(function DialogContent(
-  {
-    children,
-    size = 'sm',
-    className,
-    onInteractOutside,
-    restoreFocusRef,
-    onCloseAutoFocus,
-  },
+  { children, size = 'sm', className, restoreFocusRef },
   ref,
 ) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay
+      <DialogPrimitive.Backdrop
         data-ds-dialog-scrim=""
         className="fixed inset-0 z-[var(--z-scrim)] bg-scrim"
       />
-      <DialogPrimitive.Content
+      <DialogPrimitive.Popup
         ref={ref}
         data-ds-dialog-panel=""
-        onInteractOutside={onInteractOutside}
-        onCloseAutoFocus={createCloseAutoFocus(
-          restoreFocusRef,
-          onCloseAutoFocus,
-        )}
+        finalFocus={() =>
+          restoreFocusRef?.current?.isConnected ? restoreFocusRef.current : true
+        }
         className={twMerge(
           // Centring uses the independent `translate` property (that is what
           // Tailwind v4 compiles these to), which leaves `transform` free for
@@ -162,24 +82,22 @@ export const DialogContent = React.forwardRef<
           'max-h-[calc(100dvh-2rem)] flex flex-col',
           'rounded-xl corner-squircle border border-border-default bg-background-elevated text-text-primary shadow-2xl',
           // Enter/exit motion is attached in app.css via the data-ds-dialog-*
-          // attributes, keyed off Radix's data-state.
+          // attributes, keyed off Base UI's data-open / data-closed.
           sizeStyles[size],
           className,
         )}
       >
         {children}
-      </DialogPrimitive.Content>
+      </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>
   )
 })
 
-/* ------------------------------------------------------------ DialogHeader -- */
-
 type DialogHeaderProps = {
   title: React.ReactNode
   /**
-   * Rendered under the title. Radix warns when a dialog has no description, so
-   * when this is omitted the description is still emitted, visually hidden.
+   * Rendered under the title. A dialog without one is an accessibility gap,
+   * so when this is omitted the description is still emitted, visually hidden.
    */
   description?: React.ReactNode
   /** Extra controls placed left of the close button. */

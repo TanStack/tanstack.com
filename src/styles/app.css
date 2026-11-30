@@ -8,6 +8,13 @@
 @custom-variant auto (&:is(.auto, .auto *));
 @custom-variant aria-current (&[aria-current="location"]);
 
+@supports not (animation-timeline: scroll()) {
+  .fade-y {
+    --tw-fade-t: 0 !important;
+    --tw-fade-b: 0 !important;
+  }
+}
+
 html.theme-switching,
 html.theme-switching *,
 html.theme-switching *::before,
@@ -22,6 +29,7 @@ html.theme-switching *::after {
   --breakpoint-xs: 480px;
 
   /* Fonts */
+  --font-library-name: 'Chopen-SemiBold', ui-sans-serif, system-ui, sans-serif;
   --font-sans:
     'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
     'Segoe UI Emoji', Segoe UI Symbol, 'Noto Color Emoji';
@@ -179,13 +187,13 @@ html.theme-switching *::after {
 }
 
 /* ----------------------------------------------------------------- Dialog --
-   Enter/exit motion for the DS Dialog, driven off Radix's data-state rather
-   than utility classes. Written as real keyframes on purpose: the
+   Enter/exit motion for the DS Dialog, driven off Base UI's data-open /
+   data-closed rather than utility classes. Written as real keyframes on purpose: the
    `animate-in` / `fade-in-0` / `zoom-in-95` classes used elsewhere in this
    codebase come from tailwindcss-animate, which is NOT installed — they match
    no CSS rule and animate nothing. Timing reuses the existing motion tokens.
 
-   Radix's Presence waits for animationend before unmounting, so the closed
+   Base UI waits for the animation to finish before unmounting, so the closed
    state genuinely plays instead of being cut off.
 
    The panel keyframes animate `transform` only. Tailwind v4's
@@ -231,19 +239,19 @@ html.theme-switching *::after {
   }
 }
 
-[data-ds-dialog-scrim][data-state='open'] {
+[data-ds-dialog-scrim][data-open] {
   animation: dialog-scrim-in var(--motion-duration-fast)
     var(--motion-ease-standard) both;
 }
-[data-ds-dialog-scrim][data-state='closed'] {
+[data-ds-dialog-scrim][data-closed] {
   animation: dialog-scrim-out var(--motion-duration-fast)
     var(--motion-ease-standard) both;
 }
-[data-ds-dialog-panel][data-state='open'] {
+[data-ds-dialog-panel][data-open] {
   animation: dialog-panel-in var(--motion-duration-fast)
     var(--motion-ease-standard) both;
 }
-[data-ds-dialog-panel][data-state='closed'] {
+[data-ds-dialog-panel][data-closed] {
   animation: dialog-panel-out var(--motion-duration-fast)
     var(--motion-ease-standard) both;
 }
@@ -262,8 +270,8 @@ html.theme-switching *::after {
    `transform` carries scale/offset only, never a centring translate: Tailwind
    v4 compiles `-translate-x-1/2` to the independent `translate` property,
    which composes with `transform` rather than being replaced by it. That also
-   leaves Radix's --radix-*-content-transform-origin free to govern where a
-   popover grows from.
+   leaves Base UI's --transform-origin free to govern where a popover grows
+   from.
    -------------------------------------------------------------------------- */
 @keyframes ds-pop-in {
   from {
@@ -286,17 +294,12 @@ html.theme-switching *::after {
   }
 }
 
-/* Radix-driven transient surfaces: tooltips, dropdown menus.
-   Tooltip does not use `open` — it reports `delayed-open` when it appears
-   after the hover delay and `instant-open` inside the skip-delay window, so
-   all three have to be matched or tooltips silently never animate. */
-[data-ds-pop][data-state='open'],
-[data-ds-pop][data-state='delayed-open'],
-[data-ds-pop][data-state='instant-open'] {
+/* Transient surfaces: tooltips, dropdown menus. */
+[data-ds-pop][data-open] {
   animation: ds-pop-in var(--motion-duration-fast) var(--motion-ease-standard)
     both;
 }
-[data-ds-pop][data-state='closed'] {
+[data-ds-pop][data-closed] {
   animation: ds-pop-out var(--motion-duration-fast) var(--motion-ease-standard)
     both;
 }
@@ -375,13 +378,13 @@ html.dark [data-ds-takeover-scrim='glass'] {
   }
 }
 
-[data-ds-takeover-scrim][data-state='open'],
-[data-ds-takeover-panel][data-state='open'] {
+[data-ds-takeover-scrim][data-open],
+[data-ds-takeover-panel][data-open] {
   animation: takeover-in var(--motion-duration-fast) var(--motion-ease-standard)
     both;
 }
-[data-ds-takeover-scrim][data-state='closed'],
-[data-ds-takeover-panel][data-state='closed'] {
+[data-ds-takeover-scrim][data-closed],
+[data-ds-takeover-panel][data-closed] {
   animation: takeover-out var(--motion-duration-fast)
     var(--motion-ease-standard) both;
 }
@@ -455,27 +458,27 @@ html.dark [data-ds-takeover-scrim='glass'] {
   }
 }
 
-[data-ds-drawer-panel][data-side='right'][data-state='open'] {
+[data-ds-drawer-panel][data-side='right'][data-open] {
   animation: drawer-right-in var(--motion-duration-sheet)
     var(--motion-ease-sheet) both;
 }
-[data-ds-drawer-panel][data-side='right'][data-state='closed'] {
+[data-ds-drawer-panel][data-side='right'][data-closed] {
   animation: drawer-right-out var(--motion-duration-sheet)
     var(--motion-ease-sheet) both;
 }
-[data-ds-drawer-panel][data-side='left'][data-state='open'] {
+[data-ds-drawer-panel][data-side='left'][data-open] {
   animation: drawer-left-in var(--motion-duration-sheet)
     var(--motion-ease-sheet) both;
 }
-[data-ds-drawer-panel][data-side='left'][data-state='closed'] {
+[data-ds-drawer-panel][data-side='left'][data-closed] {
   animation: drawer-left-out var(--motion-duration-sheet)
     var(--motion-ease-sheet) both;
 }
-[data-ds-drawer-panel][data-side='bottom'][data-state='open'] {
+[data-ds-drawer-panel][data-side='bottom'][data-open] {
   animation: drawer-bottom-in var(--motion-duration-sheet)
     var(--motion-ease-sheet) both;
 }
-[data-ds-drawer-panel][data-side='bottom'][data-state='closed'] {
+[data-ds-drawer-panel][data-side='bottom'][data-closed] {
   animation: drawer-bottom-out var(--motion-duration-sheet)
     var(--motion-ease-sheet) both;
 }
@@ -504,11 +507,11 @@ html.dark [data-ds-takeover-scrim='glass'] {
   }
 }
 
-[data-ds-drawer-scrim][data-state='open'] {
+[data-ds-drawer-scrim][data-open] {
   animation: dialog-scrim-in var(--motion-duration-sheet)
     var(--motion-ease-sheet) both;
 }
-[data-ds-drawer-scrim][data-state='closed'] {
+[data-ds-drawer-scrim][data-closed] {
   animation: dialog-scrim-out var(--motion-duration-sheet)
     var(--motion-ease-sheet) both;
 }
@@ -577,9 +580,15 @@ html.dark [data-ds-takeover-scrim='glass'] {
   --color-ds-neutral-400: #3e3529;
   --color-ds-neutral-500: #111111;
 
-  /* Cool neutral tints (distinct from the warm neutral ramp above) */
+  /* Cool neutral tints (distinct from the warm neutral ramp above).
+     300–500 match the relative luminance of neutral 200, 300, and 350 so they
+     swap in without changing any contrast ratio.
+     NOTE: not yet in Figma — add them there when syncing. */
   --color-ds-neutral-tint-100: #e8e7e5;
   --color-ds-neutral-tint-200: #c5c3bf;
+  --color-ds-neutral-tint-300: #a9a6a0;
+  --color-ds-neutral-tint-400: #706d66;
+  --color-ds-neutral-tint-500: #54514c;
 
   /* --- Category brand colors ---
      Libraries inherit their category's color as their core brand color. These
@@ -1076,14 +1085,6 @@ html.dark {
   --color-surface-state-hover: #ffffff1f;
   --color-surface-state-pressed: #ffffff29;
 }
-
-/* Safelist for dynamic colors */
-@source inline('{bg-blue-{4,5,6}00,bg-emerald-500,bg-purple-500,bg-pink-500,bg-cyan-500,bg-slate-{4,5}00,bg-twine-700,bg-orange-{5,6,7}00,bg-yellow-500,bg-lime-700,bg-red-500,bg-green-500}/{20,30,40,80}');
-@source inline('{hover:{bg-blue-{4,5,6}00,bg-emerald-500,bg-purple-500,bg-pink-500,bg-cyan-500,bg-slate-{4,5}00,bg-twine-700,bg-orange-{5,6,7}00,bg-yellow-500,bg-lime-700,bg-red-500,bg-green-500}/40}');
-/* Black/gray-100 theme colors for ranger, config, devtools, mcp */
-@source inline('dark:text-gray-100 dark:bg-gray-100 dark:border-gray-100/50 dark:from-gray-100 dark:via-gray-400/50 text-black bg-black border-black/50 from-black via-gray-600/50 to-gray-600 to-gray-400 dark:text-gray-900');
-/* Accent colors for docs UI (sidebar, TOC, prev/next) */
-@source inline('from-gray-700 to-gray-900 text-gray-700 dark:text-gray-300');
 
 /*
  * Semantic heading classes — a convenience alias layer over the DS heading
@@ -2733,6 +2734,16 @@ html:not(.dark) .library-landing-graphic [style*='drop-shadow'] {
   transition: opacity 120ms linear;
 }
 
+.home-palm-sky {
+  background: linear-gradient(
+    #8fd7fe,
+    #b0dbff 25%,
+    #d3e0ff 50%,
+    #e7dffb 75%,
+    #f5d9f2
+  );
+}
+
 @keyframes home-open-source-gradient-shift {
   0%,
   100% {
@@ -2807,7 +2818,7 @@ html:not(.dark) .library-landing-graphic [style*='drop-shadow'] {
   animation: dropdown-in 150ms ease-out;
 }
 
-.dropdown-content[data-state='closed'] {
+.dropdown-content[data-closed] {
   animation: dropdown-out 100ms ease-in;
 }
 
@@ -2852,11 +2863,11 @@ html:not(.dark) .library-landing-graphic [style*='drop-shadow'] {
   }
 }
 
-.search-modal-overlay[data-state='open'] {
+.search-modal-overlay[data-open] {
   animation: search-modal-overlay-in 140ms ease-out both;
 }
 
-.search-modal-overlay[data-state='closed'] {
+.search-modal-overlay[data-closed] {
   animation: search-modal-overlay-out 120ms ease-in both;
 }
 
@@ -2864,11 +2875,11 @@ html:not(.dark) .library-landing-graphic [style*='drop-shadow'] {
   transform-origin: top center;
 }
 
-.search-modal-content[data-state='open'] .search-modal-panel-transition {
+.search-modal-content[data-open] .search-modal-panel-transition {
   animation: search-modal-panel-in 140ms ease-out both;
 }
 
-.search-modal-content[data-state='closed'] .search-modal-panel-transition {
+.search-modal-content[data-closed] .search-modal-panel-transition {
   animation: search-modal-panel-out 120ms ease-in both;
 }
 
@@ -2920,48 +2931,20 @@ html:not(.dark) .library-landing-graphic [style*='drop-shadow'] {
   }
 }
 
-.cart-panel[data-state='open'] {
+.cart-panel[data-open] {
   animation: cart-panel-in 200ms ease-out;
 }
 
-.cart-panel[data-state='closed'] {
+.cart-panel[data-closed] {
   animation: cart-panel-out 150ms ease-in;
 }
 
-.cart-overlay[data-state='open'] {
+.cart-overlay[data-open] {
   animation: cart-overlay-in 200ms ease-out;
 }
 
-.cart-overlay[data-state='closed'] {
+.cart-overlay[data-closed] {
   animation: cart-overlay-out 150ms ease-in;
-}
-
-/* Doc Feedback Styles */
-.doc-feedback-block {
-  transition:
-    background-color 0.2s ease,
-    outline-color 0.2s ease;
-  outline: 1px solid transparent;
-  outline-offset: -1px;
-}
-
-.doc-feedback-block-highlighted {
-  background-color: rgba(59, 130, 246, 0.03);
-  outline-color: rgba(59, 130, 246, 0.2);
-  border-radius: 0.25rem;
-}
-
-.dark .doc-feedback-block-highlighted {
-  background-color: rgba(59, 130, 246, 0.05);
-  outline-color: rgba(59, 130, 246, 0.3);
-}
-
-/* Icons */
-
-.lucide {
-  stroke-width: 2.25;
-  width: 1em;
-  height: 1em;
 }
 
 [data-tab] .codeblock + .codeblock {
@@ -3027,4 +3010,30 @@ html.dark .sandbox-ui {
 
 [data-builder-shell]:has([data-builder-ready]) > [data-builder-initial] {
   display: none;
+}
+
+/*
+Font: 		Chopen Semi Bold
+Style:
+URL: 		https://youworkforthem.com/font/T28170/chopen
+Foundry: 	Typeface Design Studio
+Foundry: 	https://youworkforthem.com/designer/1740/typeface-design-studio
+Copyright:
+Version: 	18
+Created:	April 02, 2026
+License: 	https://www.youworkforthem.com/font-license
+License: 	The WebFont(s) listed in this document must follow the YouWorkForThem
+			WebFont license rules. All other parties are strictly restricted
+			from using the WebFonts(s) listed without a purchased license.
+			All details above must always remain unaltered and visible in your CSS.
+*/
+
+@font-face {
+  font-family: 'Chopen-SemiBold';
+  src:
+    url('/fonts/chopen/chopen-semi-bold.woff2') format('woff2'),
+    url('/fonts/chopen/chopen-semi-bold.woff') format('woff');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
 }

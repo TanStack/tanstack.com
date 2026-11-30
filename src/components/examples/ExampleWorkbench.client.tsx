@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { safeRandomUUID } from '~/utils/crypto.client'
 import {
   ArrowClockwiseIcon,
   BrowserIcon,
@@ -88,7 +89,7 @@ import {
   type ExampleDefinition,
   type ExampleWorkspace,
 } from '~/utils/example-workspace'
-import { CodeMirrorEditor } from './CodeMirrorEditor.client'
+import { LazyCodeMirrorEditor } from './LazyCodeMirrorEditor.client'
 import {
   MAX_SANDBOX_BROWSER_ANNOTATION_PROMPT_LENGTH,
   SandboxBrowser,
@@ -420,7 +421,7 @@ export function ExampleWorkbench({
   const environmentSnapshotRef = React.useRef<
     ExampleEnvironmentSnapshot | undefined
   >(undefined)
-  const browserChannelRef = React.useRef(crypto.randomUUID())
+  const browserChannelRef = React.useRef(safeRandomUUID())
   const compileRequestRef = React.useRef(0)
   const nextConsoleIdRef = React.useRef(0)
   const nextTerminalIdRef = React.useRef(1)
@@ -786,7 +787,7 @@ export function ExampleWorkbench({
     })
     compileRequestRef.current += 1
     cancelPreviewCapture('The preview changed before capture completed.')
-    browserChannelRef.current = crypto.randomUUID()
+    browserChannelRef.current = safeRandomUUID()
     webContainerSessionRef.current?.dispose()
     webContainerSessionRef.current = null
     setWebContainerSession(undefined)
@@ -1033,7 +1034,7 @@ export function ExampleWorkbench({
       handledRunDefinitionRef.current = definition
 
       if (signal?.aborted) {
-        const runId = crypto.randomUUID()
+        const runId = safeRandomUUID()
         return Promise.resolve({
           ok: false,
           phase: 'aborted',
@@ -1104,7 +1105,7 @@ export function ExampleWorkbench({
 
       const request = compileRequestRef.current + 1
       compileRequestRef.current = request
-      const runToken = crypto.randomUUID()
+      const runToken = safeRandomUUID()
       runTokenRef.current = runToken
       environmentSnapshotRef.current = createEmptyExampleEnvironmentSnapshot({
         runId: runToken,
@@ -2327,7 +2328,7 @@ export function ExampleWorkbench({
 
   function capturePreview(tabId?: string) {
     cancelPreviewCapture('A newer screenshot replaced this capture.')
-    const requestId = crypto.randomUUID()
+    const requestId = safeRandomUUID()
 
     return new Promise<Blob>((resolve, reject) => {
       const timeout = window.setTimeout(() => {
@@ -3128,7 +3129,7 @@ export function ExampleWorkbench({
                 ))}
               </div>
               <div className="min-h-0 flex-1">
-                <CodeMirrorEditor
+                <LazyCodeMirrorEditor
                   path={tab.path}
                   theme={resolvedTheme}
                   value={source}
@@ -3478,7 +3479,7 @@ export function ExampleWorkbench({
                         if (!open) setBuilderArrangeTabId(undefined)
                       }}
                     >
-                      <DropdownTrigger>{tabButton}</DropdownTrigger>
+                      <DropdownTrigger render={tabButton} />
                       <DropdownContent
                         align="start"
                         ariaLabelledBy={getBuilderTabButtonId(tab.id)}
@@ -3527,30 +3528,32 @@ export function ExampleWorkbench({
           </div>
 
           <Dropdown>
-            <DropdownTrigger>
-              <Button
-                ref={
-                  pane.id === builderTabs.activePaneId
-                    ? builderAddTabButtonRef
-                    : undefined
-                }
-                type="button"
-                variant="icon"
-                color="gray"
-                size="icon-sm"
-                rounded="lg"
-                className="size-7 shrink-0 bg-transparent text-text-primary transition-colors duration-100 hover:bg-surface-state-hover active:scale-95 max-[899px]:bg-transparent max-[899px]:text-text-primary max-[899px]:hover:bg-surface-state-hover motion-reduce:transition-none"
-                aria-label={newTabLabel}
-              >
-                <PlusIcon className="size-3.5" aria-hidden="true" />
-              </Button>
-            </DropdownTrigger>
+            <DropdownTrigger
+              render={
+                <Button
+                  ref={
+                    pane.id === builderTabs.activePaneId
+                      ? builderAddTabButtonRef
+                      : undefined
+                  }
+                  type="button"
+                  variant="icon"
+                  color="gray"
+                  size="icon-sm"
+                  rounded="lg"
+                  className="size-7 shrink-0 bg-transparent text-text-primary transition-colors duration-100 hover:bg-surface-state-hover active:scale-95 max-[899px]:bg-transparent max-[899px]:text-text-primary max-[899px]:hover:bg-surface-state-hover motion-reduce:transition-none"
+                  aria-label={newTabLabel}
+                >
+                  <PlusIcon className="size-3.5" aria-hidden="true" />
+                </Button>
+              }
+            />
             <DropdownContent
               align="start"
               sideOffset={4}
               collisionPadding={8}
               data-ds-pop=""
-              className="sandbox-ui w-64 max-w-[calc(100vw-1rem)] origin-[var(--radix-dropdown-menu-content-transform-origin)] rounded-xl border-black/10 p-1 shadow-xl dark:border-white/10"
+              className="sandbox-ui w-64 max-w-[calc(100vw-1rem)] origin-(--transform-origin) rounded-xl border-black/10 p-1 shadow-xl dark:border-white/10"
             >
               <DropdownItem
                 className="min-h-10 gap-2 rounded-lg px-2 py-1 text-[13px] text-text-primary transition-colors duration-100 hover:bg-surface-state-hover focus:bg-surface-state-hover motion-reduce:transition-none min-[900px]:min-h-9"
@@ -4171,7 +4174,7 @@ export function ExampleWorkbench({
                 </div>
               </div>
               <div className="min-h-0 flex-1">
-                <CodeMirrorEditor
+                <LazyCodeMirrorEditor
                   path={activePath}
                   theme={resolvedTheme}
                   value={activeSource}

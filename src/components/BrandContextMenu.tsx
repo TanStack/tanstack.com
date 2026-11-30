@@ -18,6 +18,8 @@ export function BrandContextMenu({
   const navigate = useNavigate()
   const { notify } = useToast()
   const [open, setOpen] = React.useState(false)
+  const firstItemRef = React.useRef<HTMLDivElement>(null)
+  const focusFirstItemRef = React.useRef(false)
   const [point, setPoint] = React.useState({ x: 0, y: 0 })
   const anchorRef = React.useMemo(
     () => ({
@@ -65,6 +67,7 @@ export function BrandContextMenu({
           if (event.defaultPrevented) return
           event.preventDefault()
           event.stopPropagation()
+          focusFirstItemRef.current = false
           setPoint({ x: event.clientX, y: event.clientY })
           setOpen(true)
         }}
@@ -84,6 +87,7 @@ export function BrandContextMenu({
             event.target instanceof HTMLElement
               ? event.target
               : event.currentTarget
+          focusFirstItemRef.current = true
           const rect = target.getBoundingClientRect()
           setPoint({ x: rect.left, y: rect.bottom })
           setOpen(true)
@@ -117,7 +121,18 @@ export function BrandContextMenu({
           align="start"
           className="z-[1200]"
         >
-          <Menu.Popup className="dropdown-content z-[1200] min-w-48 rounded-lg border border-gray-200 bg-white p-1.5 shadow-lg dark:border-gray-700 dark:bg-gray-900/50 backdrop-blur-md">
+          <Menu.Popup
+            onFocus={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                focusFirstItemRef.current
+              ) {
+                focusFirstItemRef.current = false
+                firstItemRef.current?.focus()
+              }
+            }}
+            className="dropdown-content z-[1200] min-w-48 rounded-lg border border-gray-200 bg-white p-1.5 shadow-lg dark:border-gray-700 dark:bg-gray-900/50 backdrop-blur-md"
+          >
             {[
               {
                 label: 'Logo — Landscape (Black)',
@@ -146,9 +161,10 @@ export function BrandContextMenu({
                 url: '/images/brand/tanstack-emblem-white.svg',
                 darkBg: true,
               },
-            ].map(({ label, url, darkBg }) => (
+            ].map(({ label, url, darkBg }, index) => (
               <Menu.Item
                 key={label}
+                ref={index === 0 ? firstItemRef : undefined}
                 className="flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1 text-sm text-gray-700 outline-none focus:bg-gray-100 dark:text-gray-300 dark:focus:bg-gray-700/50"
                 onClick={async () => {
                   try {

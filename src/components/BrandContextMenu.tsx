@@ -91,19 +91,16 @@ export function BrandContextMenu({
       >
         {children}
         {showTrigger && (
-          <button
+          <Menu.Trigger
             type="button"
-            aria-haspopup="menu"
-            aria-expanded={open}
             className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:text-black focus:ring-2 focus:ring-blue-500 dark:focus:bg-gray-900 dark:focus:text-white"
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect()
               setPoint({ x: rect.left, y: rect.bottom })
-              setOpen(true)
             }}
           >
             Logo assets
-          </button>
+          </Menu.Trigger>
         )}
       </div>
       <Menu.Portal>

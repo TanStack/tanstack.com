@@ -12,13 +12,12 @@ import {
   ruleX,
   ruleY,
   type ChartLinearGradient,
-  type ChartPoint,
-  type ChartTooltipContentContext,
 } from '@tanstack/charts'
 import { renderChartSvgWithResources } from '@tanstack/charts/svg/resources'
 import { tooltip } from '@tanstack/charts/tooltip'
 import { Chart } from '@tanstack/charts/react'
 import { GIFEncoder, applyPalette, quantize } from 'gifenc'
+import { getSvgDimensions } from './svgDimensions'
 import {
   CheckIcon,
   CodeIcon,
@@ -26,12 +25,7 @@ import {
   DownloadIcon,
   ListIcon,
 } from '@phosphor-icons/react'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@radix-ui/react-dropdown-menu'
+import { Menu } from '@base-ui/react/menu'
 import { twMerge } from 'tailwind-merge'
 import { Tooltip } from '~/components/Tooltip'
 import { copyTextToClipboard } from '~/utils/browser-effects'
@@ -64,6 +58,13 @@ import {
   isPackageGroupHidden,
 } from './shared'
 import { BASELINE_LINE_COLOR } from './BaselineSection'
+
+import {
+  getNpmChartTooltipContent,
+  type NpmHistoryPoint,
+  type NpmStackedHistoryPoint,
+  type NpmBarPoint,
+} from './npmChartTooltip'
 
 const BASELINE_LINE_SERIES = '__baseline__'
 const percentFormatter = new Intl.NumberFormat('en-US', {
@@ -846,18 +847,6 @@ function createLatestBarExportChart({
   return svg ?? undefined
 }
 
-function getSvgDimensions(svg: SVGSVGElement) {
-  const box = svg.getBoundingClientRect()
-  const viewBox = svg.viewBox.baseVal
-  const width = svg.width.baseVal.value || viewBox.width || box.width || 1
-  const height = svg.height.baseVal.value || viewBox.height || box.height || 1
-
-  return {
-    width: Math.max(1, Math.ceil(width)),
-    height: Math.max(1, Math.ceil(height)),
-  }
-}
-
 function isTransparentColor(color: string) {
   const normalizedColor = color.trim().toLowerCase()
 
@@ -1526,7 +1515,7 @@ function ChartActions({
 
   return (
     <div className="flex items-center gap-1">
-      <DropdownMenu>
+      <Menu.Root>
         <Tooltip
           content={
             exportingFormat
@@ -1536,42 +1525,44 @@ function ChartActions({
                 : 'Export chart'
           }
         >
-          <DropdownMenuTrigger asChild>
-            <button
-              aria-label="Export chart"
-              className={buttonStyles}
-              disabled={disabled}
-              type="button"
-            >
-              <DownloadIcon className="size-3" />
-            </button>
-          </DropdownMenuTrigger>
-        </Tooltip>
-        <DropdownMenuContent
-          className={chartActionDropdownContentStyles}
-          collisionPadding={8}
-          sideOffset={5}
-        >
-          <div className="mb-1 flex items-center justify-between px-0.5 text-xs font-medium">
-            <span>Export</span>
-          </div>
-          {chartExportOptions
-            .filter(
-              ({ value }) =>
-                canExportAnimation || !isAnimatedExportFormat(value),
-            )
-            .map(({ label, value }) => (
-              <DropdownMenuItem
-                className={chartActionDropdownItemStyles}
+          <Menu.Trigger
+            render={
+              <button
+                aria-label="Export chart"
+                className={buttonStyles}
                 disabled={disabled}
-                key={value}
-                onSelect={() => onExport(value)}
+                type="button"
               >
-                {label}
-              </DropdownMenuItem>
-            ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+                <DownloadIcon className="size-3" />
+              </button>
+            }
+          />
+        </Tooltip>
+        <Menu.Portal>
+          <Menu.Positioner sideOffset={5} collisionPadding={8} className="z-50">
+            <Menu.Popup className={chartActionDropdownContentStyles}>
+              <div className="mb-1 flex items-center justify-between px-0.5 text-xs font-medium">
+                <span>Export</span>
+              </div>
+              {chartExportOptions
+                .filter(
+                  ({ value }) =>
+                    canExportAnimation || !isAnimatedExportFormat(value),
+                )
+                .map(({ label, value }) => (
+                  <Menu.Item
+                    className={chartActionDropdownItemStyles}
+                    disabled={disabled}
+                    key={value}
+                    onClick={() => onExport(value)}
+                  >
+                    {label}
+                  </Menu.Item>
+                ))}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
       <Tooltip
         content={
           disabled
@@ -1674,7 +1665,14 @@ function EmbedChartAction({
     embedConfig.hasTimelineRange,
   )
   const [lockWidth, setLockWidth] = React.useState(false)
-  const [iframeHeight, setIframeHeight] = React.useState(420)
+  // Keep the raw text so the field can be cleared and retyped; only the
+  // value used in the iframe code is clamped.
+  const [iframeHeightInput, setIframeHeightInput] = React.useState('420')
+  const parsedIframeHeight = Number(iframeHeightInput)
+  const iframeHeight =
+    iframeHeightInput !== '' && Number.isFinite(parsedIframeHeight)
+      ? Math.max(240, Math.min(1200, parsedIframeHeight))
+      : 420
   const [copiedTarget, setCopiedTarget] = React.useState<
     'iframe' | 'url' | null
   >(null)
@@ -1714,104 +1712,123 @@ function EmbedChartAction({
   )
 
   return (
-    <DropdownMenu>
+    <Menu.Root>
       <Tooltip content="Embed chart">
-        <DropdownMenuTrigger asChild>
-          <button
-            aria-label="Embed chart"
-            className={chartActionButtonStyles}
-            type="button"
-          >
-            <CodeIcon className="size-3" />
-          </button>
-        </DropdownMenuTrigger>
+        <Menu.Trigger
+          render={
+            <button
+              aria-label="Embed chart"
+              className={chartActionButtonStyles}
+              type="button"
+            >
+              <CodeIcon className="size-3" />
+            </button>
+          }
+        />
       </Tooltip>
-      <DropdownMenuContent
-        align="end"
-        className="z-50 w-[min(420px,calc(100vw-2rem))] rounded-md bg-white p-3 text-gray-900 shadow-lg dark:bg-gray-800 dark:text-gray-100"
-        collisionPadding={8}
-        sideOffset={5}
-      >
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="text-xs font-medium">Embed chart</div>
-            <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
-              <span>Iframe height</span>
-              <input
-                className="w-16 rounded border border-gray-500/20 bg-gray-50 px-1.5 py-1 text-right font-mono text-[11px] outline-none focus:border-blue-500 dark:bg-gray-900"
-                max={1200}
-                min={240}
-                onChange={(event) => {
-                  const nextHeight = Number(event.currentTarget.value)
-                  if (!Number.isFinite(nextHeight)) return
-                  setIframeHeight(Math.max(240, Math.min(1200, nextHeight)))
-                }}
-                type="number"
-                value={iframeHeight}
-              />
-            </label>
-          </div>
-
-          <div className="grid gap-1.5">
-            <EmbedOption checked={showLegend} onCheckedChange={setShowLegend}>
-              Show legend by default
-            </EmbedOption>
-            <EmbedOption
-              checked={includeTimelineRange}
-              disabled={!embedConfig.hasTimelineRange}
-              onCheckedChange={setIncludeTimelineRange}
+      <Menu.Portal>
+        <Menu.Positioner
+          align="end"
+          sideOffset={5}
+          collisionPadding={8}
+          className="z-50"
+        >
+          <Menu.Popup className="z-50 w-[min(420px,calc(100vw-2rem))] rounded-md bg-white p-3 text-gray-900 shadow-lg dark:bg-gray-800 dark:text-gray-100">
+            <div
+              className="space-y-3"
+              role="group"
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape') event.stopPropagation()
+              }}
             >
-              Include current timeline zoom
-            </EmbedOption>
-            <EmbedOption
-              checked={lockWidth}
-              disabled={!embedConfig.hasWidth}
-              onCheckedChange={setLockWidth}
-            >
-              Lock current chart width
-            </EmbedOption>
-          </div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-xs font-medium">Embed chart</div>
+                <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                  <span>Iframe height</span>
+                  <input
+                    className="w-16 rounded border border-gray-500/20 bg-gray-50 px-1.5 py-1 text-right font-mono text-[11px] outline-none focus:border-blue-500 dark:bg-gray-900"
+                    max={1200}
+                    min={240}
+                    onBlur={() => setIframeHeightInput(String(iframeHeight))}
+                    onChange={(event) =>
+                      setIframeHeightInput(event.currentTarget.value)
+                    }
+                    type="number"
+                    value={iframeHeightInput}
+                  />
+                </label>
+              </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-gray-500">URL</span>
-              <CopyButton
-                copied={copiedTarget === 'url'}
-                label="Copy URL"
-                onCopy={() => {
-                  void copyText('url', embedUrl)
-                }}
-              />
-            </div>
-            <input
-              className={chartEmbedInputStyles}
-              readOnly
-              value={embedUrl}
-            />
-          </div>
+              <div className="grid gap-1.5">
+                <EmbedOption
+                  checked={showLegend}
+                  onCheckedChange={setShowLegend}
+                >
+                  Show legend by default
+                </EmbedOption>
+                <EmbedOption
+                  checked={includeTimelineRange}
+                  disabled={!embedConfig.hasTimelineRange}
+                  onCheckedChange={setIncludeTimelineRange}
+                >
+                  Include current timeline zoom
+                </EmbedOption>
+                <EmbedOption
+                  checked={lockWidth}
+                  disabled={!embedConfig.hasWidth}
+                  onCheckedChange={setLockWidth}
+                >
+                  Lock current chart width
+                </EmbedOption>
+              </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-gray-500">
-                Iframe
-              </span>
-              <CopyButton
-                copied={copiedTarget === 'iframe'}
-                label="Copy iframe"
-                onCopy={() => {
-                  void copyText('iframe', iframeCode)
-                }}
-              />
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-gray-500">
+                    URL
+                  </span>
+                  <CopyButton
+                    copied={copiedTarget === 'url'}
+                    label="Copy URL"
+                    onCopy={() => {
+                      void copyText('url', embedUrl)
+                    }}
+                  />
+                </div>
+                <input
+                  className={chartEmbedInputStyles}
+                  readOnly
+                  value={embedUrl}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-gray-500">
+                    Iframe
+                  </span>
+                  <CopyButton
+                    copied={copiedTarget === 'iframe'}
+                    label="Copy iframe"
+                    onCopy={() => {
+                      void copyText('iframe', iframeCode)
+                    }}
+                  />
+                </div>
+                <textarea
+                  className={twMerge(
+                    chartEmbedInputStyles,
+                    'min-h-20 resize-none',
+                  )}
+                  readOnly
+                  value={iframeCode}
+                />
+              </div>
             </div>
-            <textarea
-              className={twMerge(chartEmbedInputStyles, 'min-h-20 resize-none')}
-              readOnly
-              value={iframeCode}
-            />
-          </div>
-        </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   )
 }
 
@@ -2158,34 +2175,6 @@ function TimelineRangeScrubber({
   )
 }
 
-type NpmHistoryPoint = {
-  color: string
-  date: Date
-  id: string
-  label: string
-  seriesName: string
-  value: number
-}
-
-type NpmStackedHistoryPoint = NpmHistoryPoint & {
-  fill: string
-  value1: number
-  value2: number
-}
-
-type NpmBarPoint = {
-  category: string
-  color: string
-  fill: string
-  id: string
-  label: string
-  seriesName: string
-  value1: number
-  value2: number
-}
-
-type NpmChartDatum = NpmHistoryPoint | NpmStackedHistoryPoint | NpmBarPoint
-
 type NpmStatsChartInput = {
   barOrientation: BarOrientation
   bars: Array<NpmBarPoint>
@@ -2202,61 +2191,6 @@ type NpmStatsChartInput = {
   xLabel?: string
   yFormat?: (value: number) => string
   yLabel?: string
-}
-
-function getNpmChartTooltipContent(
-  points: ReadonlyArray<ChartPoint<NpmChartDatum>>,
-  context: ChartTooltipContentContext,
-  input: NpmStatsChartInput,
-) {
-  const first = points[0]
-  if (!first) return { rows: [] }
-
-  const formatValue = (point: ChartPoint<NpmChartDatum>) => {
-    const datum = point.datum
-    const value = 'value1' in datum ? datum.value2 - datum.value1 : datum.value
-
-    return input.yFormat?.(value) ?? value.toLocaleString()
-  }
-
-  if (points.length > 1) {
-    const title =
-      input.viewMode === 'history'
-        ? `Date: ${context.formatX(first.xValue)}`
-        : input.barOrientation === 'horizontal'
-          ? context.formatY(first.yValue)
-          : context.formatX(first.xValue)
-
-    return {
-      title,
-      rows: points.map((point) => ({
-        active: point === context.primaryPoint,
-        color: point.datum.color,
-        label: point.groupLabel,
-        value: formatValue(point),
-      })),
-    }
-  }
-
-  return {
-    title: first.groupLabel,
-    color: first.datum.color,
-    rows:
-      input.viewMode === 'history'
-        ? [
-            { label: 'Date', value: context.formatX(first.xValue) },
-            {
-              label: input.yLabel ?? 'Downloads',
-              value: formatValue(first),
-            },
-          ]
-        : [
-            {
-              label: input.xLabel ?? input.yLabel ?? 'Downloads',
-              value: formatValue(first),
-            },
-          ],
-  }
 }
 
 function createNpmStatsChart(input: NpmStatsChartInput) {
@@ -3505,6 +3439,7 @@ export function NPMStatsChart({
         id: `${datum.seriesName}:${datum.date.getTime()}:complete`,
         label: `${datum.name}: ${formatHistoryTooltipValue(value)}`,
         seriesName: datum.seriesName,
+        seriesLabel: datum.name,
         value,
       }
     })
@@ -3523,6 +3458,7 @@ export function NPMStatsChart({
               id: `${datum.seriesName}:${datum.date.getTime()}:partial`,
               label: `${datum.name}: ${formatHistoryTooltipValue(value)}`,
               seriesName: datum.seriesName,
+              seriesLabel: datum.name,
               value,
             }
           })

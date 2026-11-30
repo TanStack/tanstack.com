@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useToast } from '~/components/ToastProvider'
 import { useNavigate } from '@tanstack/react-router'
 import { twMerge } from 'tailwind-merge'
-import * as Menu from '@radix-ui/react-menu'
+import { Menu } from '@base-ui/react/menu'
 import { copyTextToClipboard } from '~/utils/browser-effects'
 
 interface BrandContextMenuProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -56,7 +56,6 @@ export function BrandContextMenu({
 
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
-      <Menu.Anchor virtualRef={anchorRef} />
       <div
         role="group"
         aria-label="Logo assets"
@@ -108,75 +107,78 @@ export function BrandContextMenu({
         )}
       </div>
       <Menu.Portal>
-        <Menu.Content
+        <Menu.Positioner
+          anchor={anchorRef.current}
           side="right"
           sideOffset={2}
           align="start"
-          className="dropdown-content z-[1200] min-w-48 rounded-lg border border-gray-200 bg-white p-1.5 shadow-lg dark:border-gray-700 dark:bg-gray-900/50 backdrop-blur-md"
+          className="z-[1200]"
         >
-          {[
-            {
-              label: 'Logo — Landscape (Black)',
-              url: '/images/brand/tanstack-landscape-black.svg',
-            },
-            {
-              label: 'Logo — Landscape (White)',
-              url: '/images/brand/tanstack-landscape-white.svg',
-              darkBg: true,
-            },
-            {
-              label: 'Logo — Stacked (Black)',
-              url: '/images/brand/tanstack-stacked-black.svg',
-            },
-            {
-              label: 'Logo — Stacked (White)',
-              url: '/images/brand/tanstack-stacked-white.svg',
-              darkBg: true,
-            },
-            {
-              label: 'Emblem (Black)',
-              url: '/images/brand/tanstack-emblem-black.svg',
-            },
-            {
-              label: 'Emblem (White)',
-              url: '/images/brand/tanstack-emblem-white.svg',
-              darkBg: true,
-            },
-          ].map(({ label, url, darkBg }) => (
-            <Menu.Item
-              key={label}
-              className="flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1 text-sm text-gray-700 outline-none focus:bg-gray-100 dark:text-gray-300 dark:focus:bg-gray-700/50"
-              onSelect={async () => {
-                try {
-                  const res = await fetch(url)
-                  const text = await res.text()
-                  await copyText(text)
-                } catch (err) {
-                  console.error('Failed to copy logo', err)
-                }
-              }}
-            >
-              {label}
-              <div
-                className={twMerge(
-                  'p-1 rounded-full',
-                  darkBg
-                    ? 'bg-black text-white shadow-md'
-                    : 'bg-white text-black shadow-md',
-                )}
+          <Menu.Popup className="dropdown-content z-[1200] min-w-48 rounded-lg border border-gray-200 bg-white p-1.5 shadow-lg dark:border-gray-700 dark:bg-gray-900/50 backdrop-blur-md">
+            {[
+              {
+                label: 'Logo — Landscape (Black)',
+                url: '/images/brand/tanstack-landscape-black.svg',
+              },
+              {
+                label: 'Logo — Landscape (White)',
+                url: '/images/brand/tanstack-landscape-white.svg',
+                darkBg: true,
+              },
+              {
+                label: 'Logo — Stacked (Black)',
+                url: '/images/brand/tanstack-stacked-black.svg',
+              },
+              {
+                label: 'Logo — Stacked (White)',
+                url: '/images/brand/tanstack-stacked-white.svg',
+                darkBg: true,
+              },
+              {
+                label: 'Emblem (Black)',
+                url: '/images/brand/tanstack-emblem-black.svg',
+              },
+              {
+                label: 'Emblem (White)',
+                url: '/images/brand/tanstack-emblem-white.svg',
+                darkBg: true,
+              },
+            ].map(({ label, url, darkBg }) => (
+              <Menu.Item
+                key={label}
+                className="flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1 text-sm text-gray-700 outline-none focus:bg-gray-100 dark:text-gray-300 dark:focus:bg-gray-700/50"
+                onClick={async () => {
+                  try {
+                    const res = await fetch(url)
+                    const text = await res.text()
+                    await copyText(text)
+                  } catch (err) {
+                    console.error('Failed to copy logo', err)
+                  }
+                }}
               >
-                <img src={url} alt={label} className="h-6" />
-              </div>
+                {label}
+                <div
+                  className={twMerge(
+                    'p-1 rounded-full',
+                    darkBg
+                      ? 'bg-black text-white shadow-md'
+                      : 'bg-white text-black shadow-md',
+                  )}
+                >
+                  <img src={url} alt={label} className="h-6" />
+                </div>
+              </Menu.Item>
+            ))}
+            <Menu.Separator className="my-1 h-px bg-gray-200 dark:bg-gray-700" />
+            <Menu.Item
+              className="cursor-pointer rounded-md px-2 py-1.5 text-sm outline-none focus:bg-gray-100 dark:focus:bg-gray-700/50"
+              onClick={() => navigate({ to: '/ds/logos' })}
+            >
+              All Logo Assets
             </Menu.Item>
-          ))}
-          <Menu.Separator className="my-1 h-px bg-gray-200 dark:bg-gray-700" />
-          <Menu.Item
-            className="cursor-pointer rounded-md px-2 py-1.5 text-sm outline-none focus:bg-gray-100 dark:focus:bg-gray-700/50"
-            onSelect={() => navigate({ to: '/ds/logos' })}
-          >
-            All Logo Assets
-          </Menu.Item>
-        </Menu.Content>
+          </Menu.Popup>
+        </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
   )

@@ -94,6 +94,12 @@ export function BrandContextMenu({
           <Menu.Trigger
             type="button"
             className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:text-black focus:ring-2 focus:ring-blue-500 dark:focus:bg-gray-900 dark:focus:text-white"
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                const rect = event.currentTarget.getBoundingClientRect()
+                setPoint({ x: rect.left, y: rect.bottom })
+              }
+            }}
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect()
               setPoint({ x: rect.left, y: rect.bottom })

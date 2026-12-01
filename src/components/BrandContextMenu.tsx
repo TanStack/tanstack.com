@@ -20,6 +20,10 @@ export function BrandContextMenu({
   const [open, setOpen] = React.useState(false)
   const firstItemRef = React.useRef<HTMLDivElement>(null)
   const focusFirstItemRef = React.useRef(false)
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const [finalFocus, setFinalFocus] = React.useState<
+    boolean | React.RefObject<HTMLElement | null>
+  >(true)
   const [point, setPoint] = React.useState({ x: 0, y: 0 })
   const anchorRef = React.useMemo(
     () => ({
@@ -68,6 +72,15 @@ export function BrandContextMenu({
           event.preventDefault()
           event.stopPropagation()
           focusFirstItemRef.current = false
+          const active = document.activeElement
+          setFinalFocus(
+            active === triggerRef.current
+              ? triggerRef
+              : active instanceof HTMLElement &&
+                  event.currentTarget.contains(active)
+                ? { current: active }
+                : false,
+          )
           setPoint({ x: event.clientX, y: event.clientY })
           setOpen(true)
         }}
@@ -88,6 +101,9 @@ export function BrandContextMenu({
               ? event.target
               : event.currentTarget
           focusFirstItemRef.current = true
+          setFinalFocus(
+            target === triggerRef.current ? triggerRef : { current: target },
+          )
           const rect = target.getBoundingClientRect()
           setPoint({ x: rect.left, y: rect.bottom })
           setOpen(true)
@@ -96,15 +112,18 @@ export function BrandContextMenu({
         {children}
         {showTrigger && (
           <Menu.Trigger
+            ref={triggerRef}
             type="button"
             className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:text-black focus:ring-2 focus:ring-blue-500 dark:focus:bg-gray-900 dark:focus:text-white"
             onKeyDown={(event) => {
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                setFinalFocus(triggerRef)
                 const rect = event.currentTarget.getBoundingClientRect()
                 setPoint({ x: rect.left, y: rect.bottom })
               }
             }}
             onClick={(event) => {
+              setFinalFocus(triggerRef)
               const rect = event.currentTarget.getBoundingClientRect()
               setPoint({ x: rect.left, y: rect.bottom })
             }}
@@ -122,6 +141,7 @@ export function BrandContextMenu({
           className="z-[1200]"
         >
           <Menu.Popup
+            finalFocus={finalFocus}
             onFocus={(event) => {
               if (
                 event.target === event.currentTarget &&

@@ -141,6 +141,8 @@ export function BrandContextMenu({
           className="z-[1200]"
         >
           <Menu.Popup
+            // Keep the trigger as a ref so focus follows its replacement when
+            // Redact remounts it while the menu is open (TanStack/redact#92).
             finalFocus={finalFocus}
             onFocus={(event) => {
               if (

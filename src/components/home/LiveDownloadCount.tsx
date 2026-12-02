@@ -1,4 +1,5 @@
 import type { Format } from '@number-flow/react'
+import { useHydrated } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { HomeStatNumber } from './HomeStatNumber'
 
@@ -13,7 +14,11 @@ export function LiveDownloadCount({
   fetchedAt: number
   format?: Format
 }) {
-  const [sampledAt, setSampledAt] = useState(0)
+  // During server render and hydration the sample stays at 0 so the markup
+  // matches. A count mounted later on the client starts from the current time,
+  // so it does not fall back to the fetched total until the first tick.
+  const hydrated = useHydrated()
+  const [sampledAt, setSampledAt] = useState(() => (hydrated ? Date.now() : 0))
   const isLive = ratePerDay > 0 && fetchedAt > 0
 
   useEffect(() => {

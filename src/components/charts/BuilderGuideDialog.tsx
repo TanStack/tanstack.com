@@ -20,11 +20,11 @@ import {
 export function BuilderGuideDialog({
   children,
 }: {
-  children: React.ReactNode
+  children: React.ReactElement
 }) {
   return (
     <Drawer>
-      <DrawerTrigger asChild>{children}</DrawerTrigger>
+      <DrawerTrigger render={children} />
       <DrawerContent side="right" size="2xl">
         <DrawerHeader
           title="Builder guide"

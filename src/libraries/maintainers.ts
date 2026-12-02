@@ -333,7 +333,7 @@ export const allMaintainers: Maintainer[] = [
       latitude: 37.5665,
       longitude: 126.978,
     },
-    maintainerOf: ['query', 'pacer', 'config', 'devtools'],
+    maintainerOf: ['query', 'pacer', 'devtools', 'config'],
     frameworkExpertise: ['react', 'preact'],
     specialties: ['TypeScript', 'Test', 'Documentation'],
     social: {

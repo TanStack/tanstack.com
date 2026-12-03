@@ -14,7 +14,15 @@ export function LibrariesOverlay({
   return (
     <Takeover
       open={open}
-      onOpenChange={(next) => {
+      onOpenChange={(next, details) => {
+        if (
+          details.reason === 'outside-press' &&
+          details.event.target instanceof Element &&
+          details.event.target.closest('[role="menu"]')
+        ) {
+          details.cancel()
+          return
+        }
         if (!next) onClose()
       }}
     >
@@ -33,12 +41,6 @@ export function LibrariesOverlay({
             </button>
           ) : null
         }
-        onInteractOutside={(event) => {
-          const target = event.detail.originalEvent.target
-          if (target instanceof Element && target.closest('[role="menu"]')) {
-            event.preventDefault()
-          }
-        }}
       >
         <LibrariesBrowser variant="dialog" />
       </TakeoverContent>

@@ -222,6 +222,7 @@ import { Route as LibraryHighlightVersionThemeEditorRouteImport } from './routes
 import { Route as LibraryHotkeysVersionIndexRouteImport } from './routes/_library/hotkeys.$version.index'
 import { Route as LibraryIntentVersionIndexRouteImport } from './routes/_library/intent.$version.index'
 import { Route as LibraryMarkdownVersionIndexRouteImport } from './routes/_library/markdown.$version.index'
+import { Route as LibraryOraclesVersionIndexRouteImport } from './routes/_library/oracles.$version.index'
 import { Route as LibraryPacerVersionIndexRouteImport } from './routes/_library/pacer.$version.index'
 import { Route as LibraryQueryVersionIndexRouteImport } from './routes/_library/query.$version.index'
 import { Route as LibraryRangerVersionIndexRouteImport } from './routes/_library/ranger.$version.index'
@@ -1427,6 +1428,12 @@ const LibraryMarkdownVersionIndexRoute =
     path: '/markdown/$version/',
     getParentRoute: () => LibraryRoute,
   } as any)
+const LibraryOraclesVersionIndexRoute =
+  LibraryOraclesVersionIndexRouteImport.update({
+    id: '/oracles/$version/',
+    path: '/oracles/$version/',
+    getParentRoute: () => LibraryRoute,
+  } as any)
 const LibraryPacerVersionIndexRoute =
   LibraryPacerVersionIndexRouteImport.update({
     id: '/pacer/$version/',
@@ -2304,6 +2311,7 @@ export interface FileRoutesByFullPath {
   '/hotkeys/$version/': typeof LibraryHotkeysVersionIndexRoute
   '/intent/$version/': typeof LibraryIntentVersionIndexRoute
   '/markdown/$version/': typeof LibraryMarkdownVersionIndexRoute
+  '/oracles/$version/': typeof LibraryOraclesVersionIndexRoute
   '/pacer/$version/': typeof LibraryPacerVersionIndexRoute
   '/query/$version/': typeof LibraryQueryVersionIndexRoute
   '/ranger/$version/': typeof LibraryRangerVersionIndexRoute
@@ -2615,6 +2623,7 @@ export interface FileRoutesByTo {
   '/hotkeys/$version': typeof LibraryHotkeysVersionIndexRoute
   '/intent/$version': typeof LibraryIntentVersionIndexRoute
   '/markdown/$version': typeof LibraryMarkdownVersionIndexRoute
+  '/oracles/$version': typeof LibraryOraclesVersionIndexRoute
   '/pacer/$version': typeof LibraryPacerVersionIndexRoute
   '/query/$version': typeof LibraryQueryVersionIndexRoute
   '/ranger/$version': typeof LibraryRangerVersionIndexRoute
@@ -2941,6 +2950,7 @@ export interface FileRoutesById {
   '/_library/hotkeys/$version/': typeof LibraryHotkeysVersionIndexRoute
   '/_library/intent/$version/': typeof LibraryIntentVersionIndexRoute
   '/_library/markdown/$version/': typeof LibraryMarkdownVersionIndexRoute
+  '/_library/oracles/$version/': typeof LibraryOraclesVersionIndexRoute
   '/_library/pacer/$version/': typeof LibraryPacerVersionIndexRoute
   '/_library/query/$version/': typeof LibraryQueryVersionIndexRoute
   '/_library/ranger/$version/': typeof LibraryRangerVersionIndexRoute
@@ -3267,6 +3277,7 @@ export interface FileRouteTypes {
     | '/hotkeys/$version/'
     | '/intent/$version/'
     | '/markdown/$version/'
+    | '/oracles/$version/'
     | '/pacer/$version/'
     | '/query/$version/'
     | '/ranger/$version/'
@@ -3578,6 +3589,7 @@ export interface FileRouteTypes {
     | '/hotkeys/$version'
     | '/intent/$version'
     | '/markdown/$version'
+    | '/oracles/$version'
     | '/pacer/$version'
     | '/query/$version'
     | '/ranger/$version'
@@ -3903,6 +3915,7 @@ export interface FileRouteTypes {
     | '/_library/hotkeys/$version/'
     | '/_library/intent/$version/'
     | '/_library/markdown/$version/'
+    | '/_library/oracles/$version/'
     | '/_library/pacer/$version/'
     | '/_library/query/$version/'
     | '/_library/ranger/$version/'
@@ -5628,6 +5641,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryMarkdownVersionIndexRouteImport
       parentRoute: typeof LibraryRoute
     }
+    '/_library/oracles/$version/': {
+      id: '/_library/oracles/$version/'
+      path: '/oracles/$version'
+      fullPath: '/oracles/$version/'
+      preLoaderRoute: typeof LibraryOraclesVersionIndexRouteImport
+      parentRoute: typeof LibraryRoute
+    }
     '/_library/pacer/$version/': {
       id: '/_library/pacer/$version/'
       path: '/pacer/$version'
@@ -6575,6 +6595,7 @@ interface LibraryRouteChildren {
   LibraryHotkeysVersionIndexRoute: typeof LibraryHotkeysVersionIndexRoute
   LibraryIntentVersionIndexRoute: typeof LibraryIntentVersionIndexRoute
   LibraryMarkdownVersionIndexRoute: typeof LibraryMarkdownVersionIndexRoute
+  LibraryOraclesVersionIndexRoute: typeof LibraryOraclesVersionIndexRoute
   LibraryPacerVersionIndexRoute: typeof LibraryPacerVersionIndexRoute
   LibraryQueryVersionIndexRoute: typeof LibraryQueryVersionIndexRoute
   LibraryRangerVersionIndexRoute: typeof LibraryRangerVersionIndexRoute
@@ -6603,6 +6624,7 @@ const LibraryRouteChildren: LibraryRouteChildren = {
   LibraryHotkeysVersionIndexRoute: LibraryHotkeysVersionIndexRoute,
   LibraryIntentVersionIndexRoute: LibraryIntentVersionIndexRoute,
   LibraryMarkdownVersionIndexRoute: LibraryMarkdownVersionIndexRoute,
+  LibraryOraclesVersionIndexRoute: LibraryOraclesVersionIndexRoute,
   LibraryPacerVersionIndexRoute: LibraryPacerVersionIndexRoute,
   LibraryQueryVersionIndexRoute: LibraryQueryVersionIndexRoute,
   LibraryRangerVersionIndexRoute: LibraryRangerVersionIndexRoute,

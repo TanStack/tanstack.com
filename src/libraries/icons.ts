@@ -10,6 +10,7 @@ import { GogglesIcon } from '@phosphor-icons/react/Goggles'
 import { HighlighterIcon } from '@phosphor-icons/react/Highlighter'
 import { MarkdownLogoIcon } from '@phosphor-icons/react/MarkdownLogo'
 import { PencilRulerIcon } from '@phosphor-icons/react/PencilRuler'
+import { ScalesIcon } from '@phosphor-icons/react/Scales'
 import { SealQuestionIcon } from '@phosphor-icons/react/SealQuestion'
 import { SlidersIcon } from '@phosphor-icons/react/Sliders'
 import { SmileyMeltingIcon } from '@phosphor-icons/react/SmileyMelting'
@@ -47,6 +48,7 @@ export const libraryIcons: Record<string, Icon> = {
   config: GearSixIcon,
   cli: TerminalWindowIcon,
   intent: CrosshairIcon,
+  oracles: ScalesIcon,
   ranger: SlidersIcon,
 }
 

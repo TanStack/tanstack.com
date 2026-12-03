@@ -805,6 +805,32 @@ export const intent: LibrarySlim = {
   },
 }
 
+export const oracles: LibrarySlim = {
+  id: 'oracles',
+  ...categoryStyles.tooling,
+  name: 'TanStack Oracles',
+  to: '/oracles/latest',
+  tagline: 'Find bugs. Preserve the behavior you intended.',
+  description:
+    'Oracle testing for TypeScript. State behavioral laws, generate histories, and compare real implementations with independent models. Help coding agents find bugs and strengthen the checks as you learn.',
+  badge: 'alpha',
+  repo: 'tanstack/oracles',
+  hasDiscussions: false,
+  frameworks: [],
+  corePackageName: '@tanstack/oracles',
+  npmPackageNames: ['@tanstack/oracles'],
+  latestVersion: 'v0',
+  latestBranch: 'main',
+  availableVersions: ['v0'],
+  docsRoot: 'packages/oracles/docs',
+  defaultDocs: 'overview',
+  statsAvailable: false,
+  sitemap: {
+    includeLandingPage: true,
+    includeDocsPages: true,
+  },
+}
+
 export const config: LibrarySlim = {
   id: 'config',
   scarfId: '6e4c7302-6e7d-45ec-b963-9ac66c70c6b2',
@@ -948,6 +974,7 @@ export const libraries: LibrarySlim[] = [
   db,
   ai,
   intent,
+  oracles,
   virtual,
   pacer,
   hotkeys,
@@ -1008,7 +1035,7 @@ export const librariesByGroup = {
   state: [query, db, store, ai],
   headlessUI: [table, charts, form, hotkeys, markdown, highlight],
   performance: [virtual, pacer],
-  tooling: [devtools, config, cli, intent],
+  tooling: [devtools, config, cli, intent, oracles],
 }
 
 export const librariesGroupNamesMap = {

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" role="img" aria-labelledby="economics-title economics-desc">
+  <title id="economics-title">The shifting economics of programming</title>
+  <desc id="economics-desc">A conceptual diagram, not measured data. Moving from mostly handwritten code to mostly agent-generated code, implementation effort falls while the relative emphasis on verification rises.</desc>
+  <rect width="1200" height="640" fill="#ffffff"/>
+  <g font-family="'Work Sans', sans-serif">
+    <text x="88" y="68" font-size="34" font-weight="600" fill="#111827">The shifting economics of programming</text>
+    <text x="116" y="119" font-size="21" fill="#52606a">Relative emphasis</text>
+    <path d="M116 142V490H1090" fill="none" stroke="#dce1e4" stroke-width="2"/>
+    <path d="M142 172C430 172 580 418 1064 418" fill="none" stroke="#52606a" stroke-width="8" stroke-linecap="round"/>
+    <path d="M142 418C430 418 580 172 1064 172" fill="none" stroke="#7908b7" stroke-width="8" stroke-linecap="round" stroke-dasharray="16 14"/>
+    <text x="1064" y="142" text-anchor="end" font-size="28" font-weight="600" fill="#7908b7">Verification</text>
+    <text x="1064" y="462" text-anchor="end" font-size="28" font-weight="600" fill="#52606a">Implementation</text>
+    <text x="116" y="534" font-size="23" fill="#111827">Mostly handwritten code</text>
+    <text x="1090" y="534" text-anchor="end" font-size="23" fill="#111827">Mostly agent-generated code</text>
+    <text x="600" y="602" text-anchor="middle" font-size="20" fill="#52606a">Conceptual illustration · not measured quantities</text>
+  </g>
+</svg>

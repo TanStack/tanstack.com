@@ -37,6 +37,7 @@ export const libraryCategories: Record<string, LibraryCategory> = {
   config: 'tooling',
   cli: 'tooling',
   intent: 'tooling',
+  oracles: 'tooling',
   ranger: 'tooling',
   mcp: 'tooling',
   workflow: 'tooling',

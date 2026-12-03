@@ -80,7 +80,7 @@ A single law can check behavior across many generated sequences of changes, rath
 </figcaption>
 </figure>
 
-A layout rule like Headroom's can be checked directly. What about behavior whose correct result changes after every edit?
+A layout rule like Headroom's can be checked directly: measure the header and compare it with the space its wrapper reserves. But what if determining the correct result requires calculating the effects of many interacting changes?
 
 ## One history, two answers
 
@@ -91,13 +91,6 @@ Easy enough.
 Now imagine displaying only the ten highest-priority open tasks, updating the list as tasks are added, completed, deleted, and reprioritized. Tasks with equal priority appear in ID order. TanStack DB maintains live queries incrementally, so it has to keep that result correct without filtering and sorting every task from scratch after each change.
 
 Suppose I add tasks A, B, and C, then complete C. C should disappear. But imagine the incremental implementation accidentally keeps it in the result.
-
-<figure>
-<img src="/blog-assets/introducing-tanstack-oracles/model-versus-production.svg" alt="Illustrative oracle failure: the same task edits run against production and an independent model. After completing C, the model returns A and B while production still includes C; shrinking reduces the history to adding and completing C." loading="lazy">
-<figcaption>
-Illustrative failure: the model expects [A, B], while production still includes completed task C.
-</figcaption>
-</figure>
 
 I could write a test for that exact sequence. But what about a tie at the tenth slot? A task that drops out of the list and returns? A batch that deletes one task and changes another's priority? There are far more sequences than I can write tests for individually.
 
@@ -118,9 +111,7 @@ function expectedTopTasks(tasks: Iterable<Task>) {
 }
 ```
 
-Here's one sequence of changes Oracles could generate.
-
-Start with three open tasks: A has priority 2, B has priority 1, and C has priority 3. The model expects `[C, A, B]`.
+Let's give those three tasks priorities: A gets 2, B gets 1, and C gets 3. The model calculates `[C, A, B]`.
 
 Complete C, and it expects `[A, B]`.
 
@@ -129,6 +120,13 @@ Now reopen C and raise B's priority to 4 in the same batch. The model expects `[
 I didn't have to write down the expected answer for each combination of edits. The model calculates it as the changes happen.
 
 Oracles runs the same sequence against the real TanStack DB query and compares the results after each batch. If production still includes C after completing it, the disagreement shows up immediately—even if a later change makes the final result correct.
+
+<figure>
+<img src="/blog-assets/introducing-tanstack-oracles/model-versus-production.svg" alt="Illustrative oracle failure: the same task edits run against production and an independent model. After completing C, the model returns A and B while production still includes C; shrinking reduces the history to adding and completing C." loading="lazy">
+<figcaption>
+Illustrative failure: the model expects [A, B], while production still includes completed task C.
+</figcaption>
+</figure>
 
 **One history. Two answers.**
 
@@ -207,7 +205,7 @@ The model still calculates the expected results. I don't have to write those ans
 
 Sometimes the law itself suggests where to look. Other times it's accumulated experience: bugs keep surfacing in one area, a subsystem is notoriously tricky, or a reviewing agent discovers a bug the oracle missed.
 
-Constructed histories capture that judgment, but they're also a workaround. Ultimately, I'd like agents to discover important situations and figure out how to reach them automatically.
+Constructed histories capture that judgment. I want Oracles to guide agents through these decisions as part of the framework: which situations matter, why they matter, and how to reach them.
 
 **Second, would the checker notice a wrong answer?**
 
@@ -217,13 +215,13 @@ That deliberately wrong observation is called a *corruption*. I'm not changing p
 
 Oracles handles the execution: it runs the original history, substitutes the wrong answer, and requires the ordering law to reject it. If the change doesn't take effect, the wrong law fires, or the test crashes for an unrelated reason, the calibration fails.
 
-That's useful, but someone still had to think of reversing the order. I'd like agents to discover these challenges automatically, too.
+That's useful, but someone still had to think of reversing the order. I want Oracles to guide agents toward useful calibrations, helping them decide which mistakes to simulate and which law should catch them.
 
 **What if I want to challenge the whole oracle?**
 
-Oracles can already go further by introducing plausible faults into copies of the production code an oracle claims to cover and seeing whether its laws catch them. This is **gap investigation**. For our task query, I could remove the ID tie-breaker from production and see whether the oracle detects the resulting misordering.
+Oracles already does this automatically through its `oracle-gaps` CLI. It makes small changes to copies of the production code an oracle owns, runs the oracle against each variant, and reports changes that no law rejects. This is **gap investigation**. For our task query, a generated change to the ID tie-breaker tests whether the oracle notices tasks returning in the wrong order.
 
-If a planted fault goes undetected, the agent investigates why. Did the histories miss the relevant situation? Did the driver fail to observe the consequences? Was the model or checker too weak? Or does the change preserve behavior the law already allows?
+Each reported gap comes with instructions for the agent to investigate why it went undetected. Did the histories miss the relevant situation? Did the driver fail to observe the consequences? Was the model or checker too weak? Or does the change preserve behavior the law already allows?
 
 **I don't allow enforcement gaps to be waived.** A surviving mutant might be a valid alternative implementation, but the agent has to establish that rather than dismissing it as harmless. Otherwise agents are remarkably good at finding reasons to excuse a failing check instead of fixing it.
 
@@ -251,8 +249,6 @@ The agent doesn't have to search through an architectural document hoping to dis
 
 And this memory can improve with every change. When an agent finds a bug the oracle missed, I ask it to investigate why. Maybe the model omitted an important case; maybe the history generator missed an interaction; maybe the checker ignored something that mattered. The fix to the oracle becomes part of what the next agent inherits.
 
-Feature requests drive the process too. Suppose someone asks for pinned tasks to remain visible even when they aren't among the ten highest-priority items. **That's not a regression. It's a new design decision.** Do pinned tasks count toward the limit, and where should they appear? The agent can explore the consequences, but I have to decide which behavior I want. Then the law, model, and checks can enforce that choice.
-
 I think of these as two connected loops. The **design loop** makes and revises decisions about what software should do, informed by bugs, feature requests, and experience using it. The **enforcement loop** checks whether production follows those decisions and whether the checking machinery is capable of detecting violations.
 
 Every resolved bug, feature request, and design decision can make that memory more precise. The next agent inherits not just more instructions, but more of the project's accumulated judgment—and a way to check its work against that judgment.
@@ -265,7 +261,7 @@ That's led me to think of an agent implementing against an oracle as a kind of c
 
 In pursuit of making that analogy more literal, I'd love to explore Oracles growing into an **agent-powered optimizing compiler**, progressively lowering high-level specifications into concrete plans and code while agents experiment with different implementations against the same laws.
 
-There's a lot to explore here, from using formal methods like Lean and TLA+ to strengthen models, to finding implementations that are faster, smaller, or use less memory.
+There's a lot to explore here, from using formal methods like Lean and TLA+ to strengthen models, to stronger verification, to finding implementations that are faster, smaller, or use less memory.
 
 But I don't think any one team is going to discover the best approaches to all of this.
 

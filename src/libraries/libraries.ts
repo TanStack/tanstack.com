@@ -810,7 +810,7 @@ export const oracles: LibrarySlim = {
   ...categoryStyles.tooling,
   name: 'TanStack Oracles',
   to: '/oracles/latest',
-  tagline: 'Define how software should behave. Put it to the test.',
+  tagline: 'Find bugs. Preserve the behavior you intended.',
   description:
     'Oracle testing for TypeScript. State behavioral laws, generate histories, and compare real implementations with independent models. Help coding agents find bugs and strengthen the checks as you learn.',
   badge: 'alpha',

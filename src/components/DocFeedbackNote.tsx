@@ -1,11 +1,7 @@
 import * as React from 'react'
 import { twMerge } from 'tailwind-merge'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import {
-  deleteDocFeedback,
-  updateDocFeedback,
-  updateDocFeedbackCollapsed,
-} from '~/utils/docFeedback.functions'
+import { useMutation } from '@tanstack/react-query'
+import { docFeedbackMutations } from '~/queries/docFeedback'
 import type { DocFeedback } from '~/db/types'
 import {
   CaretDownIcon,
@@ -23,23 +19,11 @@ interface DocFeedbackNoteProps {
   inline?: boolean
 }
 
-// Types for the query cache data structures
-interface DocPageCacheData {
-  userFeedback: DocFeedback[]
-}
-
-interface AccountPageCacheData {
-  feedback: DocFeedback[]
-}
-
-type DocFeedbackCacheData = DocPageCacheData | AccountPageCacheData | unknown
-
 export function DocFeedbackNote({
   note,
   anchorName,
   inline = false,
 }: DocFeedbackNoteProps) {
-  const queryClient = useQueryClient()
   const [isDeleting, setIsDeleting] = React.useState(false)
   const [deleteError, setDeleteError] = React.useState<string | null>(null)
   const [content, setContent] = React.useState(note.content)
@@ -86,197 +70,33 @@ export function DocFeedbackNote({
   const preview =
     firstLine.length > 60 ? firstLine.substring(0, 60) + '...' : firstLine
 
-  const deleteMutation = useMutation({
-    mutationFn: deleteDocFeedback,
-    onMutate: async () => {
-      // Cancel any outgoing refetches
-      await queryClient.cancelQueries({ queryKey: ['docFeedback'] })
+  const deleteMutation = useMutation(
+    docFeedbackMutations.delete({
+      noteId: note.id,
+      onError: (error) => {
+        setDeleteError(error.message)
+        setIsDeleting(false)
+      },
+    }),
+  )
 
-      // Snapshot the previous value
-      const previousData = queryClient.getQueriesData({
-        queryKey: ['docFeedback'],
-      })
+  const updateMutation = useMutation(
+    docFeedbackMutations.update({
+      noteId: note.id,
+      onSuccess: () => {
+        setIsSaving(false)
+        setSaveError(null)
+      },
+      onError: (error) => {
+        setSaveError(error.message)
+        setIsSaving(false)
+      },
+    }),
+  )
 
-      // Optimistically remove the note from all matching queries
-      queryClient.setQueriesData(
-        { queryKey: ['docFeedback'] },
-        (old: DocFeedbackCacheData) => {
-          if (!old || typeof old !== 'object') return old
-
-          // Handle doc page structure (userFeedback)
-          if ('userFeedback' in old && Array.isArray(old.userFeedback)) {
-            return {
-              ...old,
-              userFeedback: old.userFeedback.filter(
-                (f: DocFeedback) => f.id !== note.id,
-              ),
-            }
-          }
-
-          // Handle account/notes page structure (feedback)
-          if ('feedback' in old && Array.isArray(old.feedback)) {
-            return {
-              ...old,
-              feedback: old.feedback.filter(
-                (f: DocFeedback) => f.id !== note.id,
-              ),
-            }
-          }
-
-          return old
-        },
-      )
-
-      return { previousData }
-    },
-    onError: (error: Error, variables, context) => {
-      // Rollback on error
-      if (context?.previousData) {
-        context.previousData.forEach(([queryKey, data]) => {
-          queryClient.setQueryData(queryKey, data)
-        })
-      }
-      setDeleteError(error.message)
-      setIsDeleting(false)
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['docFeedback'] })
-    },
-  })
-
-  const updateMutation = useMutation({
-    mutationFn: updateDocFeedback,
-    onMutate: async (variables) => {
-      // Cancel any outgoing refetches
-      await queryClient.cancelQueries({ queryKey: ['docFeedback'] })
-
-      // Snapshot the previous value
-      const previousData = queryClient.getQueriesData({
-        queryKey: ['docFeedback'],
-      })
-
-      // Optimistically update the note content
-      queryClient.setQueriesData(
-        { queryKey: ['docFeedback'] },
-        (old: DocFeedbackCacheData) => {
-          if (!old || typeof old !== 'object') return old
-
-          // Handle doc page structure (userFeedback)
-          if ('userFeedback' in old && Array.isArray(old.userFeedback)) {
-            return {
-              ...old,
-              userFeedback: old.userFeedback.map((f: DocFeedback) =>
-                f.id === note.id
-                  ? {
-                      ...f,
-                      content: variables.data.content,
-                      updatedAt: new Date(),
-                    }
-                  : f,
-              ),
-            }
-          }
-
-          // Handle account/notes page structure (feedback)
-          if ('feedback' in old && Array.isArray(old.feedback)) {
-            return {
-              ...old,
-              feedback: old.feedback.map((f: DocFeedback) =>
-                f.id === note.id
-                  ? {
-                      ...f,
-                      content: variables.data.content,
-                      updatedAt: new Date(),
-                    }
-                  : f,
-              ),
-            }
-          }
-
-          return old
-        },
-      )
-
-      return { previousData }
-    },
-    onSuccess: () => {
-      setIsSaving(false)
-      setSaveError(null)
-    },
-    onError: (error: Error, variables, context) => {
-      // Rollback on error
-      if (context?.previousData) {
-        context.previousData.forEach(([queryKey, data]) => {
-          queryClient.setQueryData(queryKey, data)
-        })
-      }
-      setSaveError(error.message)
-      setIsSaving(false)
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['docFeedback'] })
-    },
-  })
-
-  const collapsedMutation = useMutation({
-    mutationFn: updateDocFeedbackCollapsed,
-    onMutate: async (variables) => {
-      // Cancel any outgoing refetches
-      await queryClient.cancelQueries({ queryKey: ['docFeedback'] })
-
-      // Snapshot the previous value
-      const previousData = queryClient.getQueriesData({
-        queryKey: ['docFeedback'],
-      })
-
-      // Optimistically toggle collapsed state
-      queryClient.setQueriesData(
-        { queryKey: ['docFeedback'] },
-        (old: DocFeedbackCacheData) => {
-          if (!old || typeof old !== 'object') return old
-
-          // Handle doc page structure (userFeedback)
-          if ('userFeedback' in old && Array.isArray(old.userFeedback)) {
-            return {
-              ...old,
-              userFeedback: old.userFeedback.map((f: DocFeedback) =>
-                f.id === note.id
-                  ? { ...f, isCollapsed: variables.data.isCollapsed }
-                  : f,
-              ),
-            }
-          }
-
-          // Handle account/notes page structure (feedback)
-          if ('feedback' in old && Array.isArray(old.feedback)) {
-            return {
-              ...old,
-              feedback: old.feedback.map((f: DocFeedback) =>
-                f.id === note.id
-                  ? { ...f, isCollapsed: variables.data.isCollapsed }
-                  : f,
-              ),
-            }
-          }
-
-          return old
-        },
-      )
-
-      return { previousData }
-    },
-    onError: (error, variables, context) => {
-      // Rollback on error
-      if (context?.previousData) {
-        context.previousData.forEach(([queryKey, data]) => {
-          queryClient.setQueryData(queryKey, data)
-        })
-      }
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['docFeedback'] })
-    },
-  })
+  const collapsedMutation = useMutation(
+    docFeedbackMutations.updateCollapsed({ noteId: note.id }),
+  )
 
   const handleToggle = () => {
     collapsedMutation.mutate({

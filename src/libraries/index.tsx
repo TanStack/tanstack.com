@@ -28,6 +28,7 @@ export {
   db,
   ai,
   intent,
+  oracles,
   config,
   devtools,
   workflow,

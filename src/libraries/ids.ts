@@ -16,6 +16,7 @@ export const libraryIds = [
   'db',
   'ai',
   'intent',
+  'oracles',
   'workflow',
   'config',
   'devtools',
@@ -45,4 +46,5 @@ export const SIDEBAR_LIBRARY_IDS = [
   'devtools',
   'cli',
   'intent',
+  'oracles',
 ] as const satisfies readonly LibraryId[]

@@ -208,7 +208,7 @@ export const allMaintainers: Maintainer[] = [
       latitude: 40.78,
       longitude: -111.911,
     },
-    creatorOf: ['db', 'intent'],
+    creatorOf: ['db', 'intent', 'oracles'],
     frameworkExpertise: ['react'],
     specialties: ['Sync Engines'],
   },

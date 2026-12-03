@@ -13,6 +13,7 @@ export type LandingLibraryId =
   | 'highlight'
   | 'intent'
   | 'markdown'
+  | 'oracles'
   | 'pacer'
   | 'redact'
   | 'query'

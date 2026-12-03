@@ -20,6 +20,7 @@ const expectedLegacyOverviewTargets: Record<string, string | null> = {
   hotkeys: 'overview',
   intent: null,
   markdown: 'overview',
+  oracles: null,
   pacer: 'overview',
   query: 'framework/react/overview',
   redact: 'overview',

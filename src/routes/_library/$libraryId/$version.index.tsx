@@ -44,6 +44,8 @@ function redirectToStaticLanding(libraryId: string, version: string) {
       throw redirect({ to: '/intent/$version', params: { version } })
     case 'markdown':
       throw redirect({ to: '/markdown/$version', params: { version } })
+    case 'oracles':
+      throw redirect({ to: '/oracles/$version', params: { version } })
     case 'pacer':
       throw redirect({ to: '/pacer/$version', params: { version } })
     case 'redact':

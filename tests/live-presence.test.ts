@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
 import { build } from 'esbuild'
+import { publicLibraries } from '../src/libraries/libraries'
 import { isLivePage, liveEventSchema } from '../src/utils/analytics/live.ts'
 
 const browserBundle = build({
@@ -150,6 +151,11 @@ test('presence accepts only public paths and named actions', () => {
     '/query/latest/docs/framework/react/overview',
     '/partners/scarf',
     '/start',
+    ...publicLibraries.flatMap((library) => [
+      `/${library.id}`,
+      `/${library.id}/latest`,
+      `/${library.id}/${library.latestVersion}/docs/${library.defaultDocs ?? 'overview'}`,
+    ]),
   ])
     assert.ok(isLivePage(page), page)
   for (const page of [
@@ -162,6 +168,13 @@ test('presence accepts only public paths and named actions', () => {
     '/query/#secret',
     '/query/../account',
     '/query/%2e%2e/account',
+    ...publicLibraries.flatMap((library) => [
+      `/${library.id}-private`,
+      `/${library.id}/latest?email=someone`,
+      `/${library.id}/#secret`,
+      `/${library.id}/../account`,
+      `/${library.id}/%2e%2e/account`,
+    ]),
   ])
     assert.equal(isLivePage(page), false, page)
   assert.equal(
@@ -176,6 +189,27 @@ test('presence accepts only public paths and named actions', () => {
     }).success,
     false,
   )
+})
+
+test('presence follows every public library and stops reporting on private pages', async () => {
+  const visitor = await browser()
+  const pages = publicLibraries.map((library) => library.to)
+  for (const page of pages) {
+    visitor.location.pathname = page
+    visitor.api.trackLiveAction('page_view')
+  }
+  assert.deepEqual(
+    (await visitor.messages()).map((event) => event.page),
+    ['/query/latest/docs/framework/react/overview', ...pages],
+  )
+  visitor.location.pathname = '/account'
+  visitor.api.trackLiveAction('page_view')
+  visitor.heartbeat()
+  const messages = await visitor.messages()
+  assert.equal(messages.length, pages.length + 2)
+  assert.equal(messages.at(-1)?.kind, 'leave')
+  assert.equal(messages.at(-1)?.page, pages.at(-1))
+  visitor.stop()
 })
 
 test('DNT and GPC prevent session cookies and beacons', async () => {

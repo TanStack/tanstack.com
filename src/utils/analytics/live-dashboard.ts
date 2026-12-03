@@ -69,6 +69,7 @@ const libraryNames: Record<string, string> = {
   ai: 'AI',
   charts: 'Charts',
   intent: 'Intent',
+  oracles: 'Oracles',
   devtools: 'Devtools',
   config: 'Config',
   cli: 'CLI',

@@ -27,11 +27,16 @@ export function Tooltip({
     <BaseTooltip.Root>
       <BaseTooltip.Trigger delay={delayDuration} render={children} />
       <BaseTooltip.Portal>
-        <BaseTooltip.Positioner side={side} align={align} sideOffset={5}>
+        <BaseTooltip.Positioner
+          side={side}
+          align={align}
+          sideOffset={5}
+          className="z-[var(--z-above-overlay)]"
+        >
           <BaseTooltip.Popup
             data-ds-pop=""
             className={twMerge(
-              'z-[var(--z-above-overlay)] rounded-lg px-3 py-2 text-xs',
+              'rounded-lg px-3 py-2 text-xs',
               'bg-background-inverse text-text-inverse',
               'shadow-lg',
               'origin-(--transform-origin)',

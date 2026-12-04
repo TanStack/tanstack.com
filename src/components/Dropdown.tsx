@@ -20,10 +20,8 @@ type DropdownContentProps = {
   className?: string
   align?: 'start' | 'center' | 'end'
   sideOffset?: number
-  portal?: boolean
   onFocus?: React.FocusEventHandler<HTMLDivElement>
   onPointerEnter?: React.PointerEventHandler<HTMLDivElement>
-  onPointerLeave?: React.PointerEventHandler<HTMLDivElement>
 }
 
 type DropdownItemProps = {
@@ -69,35 +67,32 @@ export function DropdownContent({
   className,
   align = 'end',
   sideOffset = 6,
-  portal = true,
   onFocus,
   onPointerEnter,
-  onPointerLeave,
 }: DropdownContentProps) {
-  const content = (
-    <Menu.Positioner align={align} sideOffset={sideOffset} className="z-[1200]">
-      <Menu.Popup
-        onFocus={onFocus}
-        onPointerEnter={onPointerEnter}
-        onPointerLeave={onPointerLeave}
-        className={twMerge(
-          'dropdown-content min-w-48 rounded-lg p-1.5',
-          'border border-gray-200 dark:border-gray-700',
-          'bg-white dark:bg-gray-800',
-          'shadow-lg',
-          className,
-        )}
+  return (
+    <Menu.Portal>
+      <Menu.Positioner
+        align={align}
+        sideOffset={sideOffset}
+        className="z-[1200]"
       >
-        {children}
-      </Menu.Popup>
-    </Menu.Positioner>
+        <Menu.Popup
+          onFocus={onFocus}
+          onPointerEnter={onPointerEnter}
+          className={twMerge(
+            'dropdown-content min-w-48 rounded-lg p-1.5',
+            'border border-gray-200 dark:border-gray-700',
+            'bg-white dark:bg-gray-800',
+            'shadow-lg',
+            className,
+          )}
+        >
+          {children}
+        </Menu.Popup>
+      </Menu.Positioner>
+    </Menu.Portal>
   )
-
-  if (!portal) {
-    return content
-  }
-
-  return <Menu.Portal>{content}</Menu.Portal>
 }
 
 export function DropdownItem({

@@ -6,7 +6,6 @@ interface TooltipProps {
   children: React.ReactElement
   content: React.ReactNode
   side?: 'top' | 'right' | 'bottom' | 'left'
-  align?: 'start' | 'center' | 'end'
   delayDuration?: number
   className?: string
 }
@@ -15,7 +14,6 @@ export function Tooltip({
   children,
   content,
   side = 'top',
-  align = 'center',
   delayDuration = 200,
   className,
 }: TooltipProps) {
@@ -27,7 +25,7 @@ export function Tooltip({
     <BaseTooltip.Root>
       <BaseTooltip.Trigger delay={delayDuration} render={children} />
       <BaseTooltip.Portal>
-        <BaseTooltip.Positioner side={side} align={align} sideOffset={5}>
+        <BaseTooltip.Positioner side={side} align="center" sideOffset={5}>
           <BaseTooltip.Popup
             data-ds-pop=""
             className={twMerge(

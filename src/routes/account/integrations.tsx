@@ -50,30 +50,8 @@ function IntegrationsPage() {
 
   const createMutation = useMutation({
     mutationFn: createMcpApiKey,
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] })
-      setNewlyCreatedKey(data.rawKey)
-      setIsCreating(false)
-      setNewKeyName('')
-      setExpiresInDays(undefined)
-      notify(
-        <div>
-          <div className="font-medium">API key created</div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            Copy it now, you won't see it again
-          </div>
-        </div>,
-      )
-    },
-    onError: (error) => {
-      notify(
-        <div>
-          <div className="font-medium">Error</div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            {error instanceof Error ? error.message : 'Failed to create key'}
-          </div>
-        </div>,
-      )
     },
   })
 
@@ -81,11 +59,6 @@ function IntegrationsPage() {
     mutationFn: revokeMcpApiKey,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] })
-      notify(
-        <div>
-          <div className="font-medium">API key revoked</div>
-        </div>,
-      )
     },
   })
 
@@ -93,11 +66,6 @@ function IntegrationsPage() {
     mutationFn: deleteMcpApiKey,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] })
-      notify(
-        <div>
-          <div className="font-medium">API key deleted</div>
-        </div>,
-      )
     },
   })
 
@@ -110,22 +78,47 @@ function IntegrationsPage() {
     mutationFn: revokeConnectedApp,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['connected-apps'] })
-      notify(
-        <div>
-          <div className="font-medium">App access revoked</div>
-        </div>,
-      )
     },
   })
 
   const handleCreate = () => {
     if (!newKeyName.trim()) return
-    createMutation.mutate({
-      data: {
-        name: newKeyName.trim(),
-        expiresInDays,
+    createMutation.mutate(
+      {
+        data: {
+          name: newKeyName.trim(),
+          expiresInDays,
+        },
       },
-    })
+      {
+        onSuccess: (data) => {
+          setNewlyCreatedKey(data.rawKey)
+          setIsCreating(false)
+          setNewKeyName('')
+          setExpiresInDays(undefined)
+          notify(
+            <div>
+              <div className="font-medium">API key created</div>
+              <div className="text-gray-500 dark:text-gray-400 text-xs">
+                Copy it now, you won't see it again
+              </div>
+            </div>,
+          )
+        },
+        onError: (error) => {
+          notify(
+            <div>
+              <div className="font-medium">Error</div>
+              <div className="text-gray-500 dark:text-gray-400 text-xs">
+                {error instanceof Error
+                  ? error.message
+                  : 'Failed to create key'}
+              </div>
+            </div>,
+          )
+        },
+      },
+    )
   }
 
   const handleCopy = async () => {
@@ -349,7 +342,20 @@ function IntegrationsPage() {
                 {key.isActive && (
                   <Button
                     onClick={() =>
-                      revokeMutation.mutate({ data: { keyId: key.id } })
+                      revokeMutation.mutate(
+                        { data: { keyId: key.id } },
+                        {
+                          onSuccess: () => {
+                            notify(
+                              <div>
+                                <div className="font-medium">
+                                  API key revoked
+                                </div>
+                              </div>,
+                            )
+                          },
+                        },
+                      )
                     }
                     disabled={revokeMutation.isPending}
                     title="Revoke key"
@@ -360,7 +366,18 @@ function IntegrationsPage() {
                 )}
                 <Button
                   onClick={() =>
-                    deleteMutation.mutate({ data: { keyId: key.id } })
+                    deleteMutation.mutate(
+                      { data: { keyId: key.id } },
+                      {
+                        onSuccess: () => {
+                          notify(
+                            <div>
+                              <div className="font-medium">API key deleted</div>
+                            </div>,
+                          )
+                        },
+                      },
+                    )
                   }
                   disabled={deleteMutation.isPending}
                   title="Delete key"
@@ -429,9 +446,22 @@ function IntegrationsPage() {
               <div className="flex items-center gap-2 shrink-0">
                 <Button
                   onClick={() =>
-                    revokeAppMutation.mutate({
-                      data: { clientId: app.clientId },
-                    })
+                    revokeAppMutation.mutate(
+                      {
+                        data: { clientId: app.clientId },
+                      },
+                      {
+                        onSuccess: () => {
+                          notify(
+                            <div>
+                              <div className="font-medium">
+                                App access revoked
+                              </div>
+                            </div>,
+                          )
+                        },
+                      },
+                    )
                   }
                   disabled={revokeAppMutation.isPending}
                   title="Revoke access"

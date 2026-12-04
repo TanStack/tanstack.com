@@ -91,14 +91,10 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
 
   const createMutation = useMutation({
     mutationFn: submitShowcase,
-    onSuccess,
-    onError,
   })
 
   const editMutation = useMutation({
     mutationFn: updateShowcase,
-    onSuccess,
-    onError,
   })
 
   const isPending = createMutation.isPending || editMutation.isPending
@@ -179,11 +175,14 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
     }
 
     if (isEditMode) {
-      editMutation.mutate({
-        data: { ...formData, showcaseId: showcase.id },
-      })
+      editMutation.mutate(
+        {
+          data: { ...formData, showcaseId: showcase.id },
+        },
+        { onSuccess, onError },
+      )
     } else {
-      createMutation.mutate({ data: formData })
+      createMutation.mutate({ data: formData }, { onSuccess, onError })
     }
   }
 

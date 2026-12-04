@@ -55,10 +55,7 @@ export function ProjectsPanel({ userId }: { userId: string }) {
       if (!project) throw new Error('This project template is unavailable.')
       return createBuilderProject(project)
     },
-    onSuccess: async (project) => {
-      await setSelected(project.id)
-      await client.invalidateQueries({ queryKey })
-    },
+    onSuccess: () => client.invalidateQueries({ queryKey }),
   })
   const active = selected ?? projects.data?.[0]?.id
   const open = async (id: string) => {
@@ -111,7 +108,11 @@ export function ProjectsPanel({ userId }: { userId: string }) {
         />
         <Button
           disabled={create.isPending || switching}
-          onClick={() => create.mutate()}
+          onClick={() =>
+            create.mutate(undefined, {
+              onSuccess: (project) => setSelected(project.id),
+            })
+          }
         >
           New project
         </Button>

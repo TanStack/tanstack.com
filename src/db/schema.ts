@@ -936,6 +936,7 @@ export const oauthAuthorizationCodes = pgTable(
       .notNull()
       .default('S256'),
     scope: text('scope').notNull().default('api'),
+    sourceTwoFactorAt: bigint('source_two_factor_at', { mode: 'number' }),
     expiresAt: timestamp('expires_at', {
       withTimezone: true,
       mode: 'date',
@@ -978,6 +979,7 @@ export const oauthAccessTokens = pgTable(
     resource: text('resource'),
     grantId: uuid('grant_id'),
     scope: text('scope').notNull().default('api'),
+    sourceTwoFactorAt: bigint('source_two_factor_at', { mode: 'number' }),
     expiresAt: timestamp('expires_at', {
       withTimezone: true,
       mode: 'date',
@@ -1022,6 +1024,7 @@ export const oauthRefreshTokens = pgTable(
     scope: text('scope').notNull().default('api'),
     consumedAt: timestamp('consumed_at', { withTimezone: true, mode: 'date' }),
     grantId: uuid('grant_id'),
+    sourceTwoFactorAt: bigint('source_two_factor_at', { mode: 'number' }),
     accessTokenId: uuid('access_token_id').references(
       () => oauthAccessTokens.id,
       { onDelete: 'set null' },

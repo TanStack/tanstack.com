@@ -8,7 +8,15 @@ import {
   createAuthorizationCode as createAuthorizationCodeService,
   validateRedirectUri as validateRedirectUriService,
   authorizationClientName,
+  verifiedGitHubIdentity,
 } from '~/auth/oauthClient.server'
+import {
+  sourceCheckRequest,
+  sourceCheckUrl,
+  sourceSharedSecret,
+  sourceTwoFactorRequired,
+  verifySourceCheck,
+} from '~/auth/source-two-factor.server'
 
 /**
  * List the current user's connected OAuth apps
@@ -57,6 +65,7 @@ export const createAuthorizationCode = createServerFn({ method: 'POST' })
       codeChallengeMethod: v.optional(v.string()),
       scope: v.optional(v.string()),
       resource: v.optional(v.string()),
+      sourceCheck: v.optional(v.pipe(v.string(), v.maxLength(4096))),
     }),
   )
   .handler(async ({ data }) => {
@@ -79,9 +88,52 @@ export const createAuthorizationCode = createServerFn({ method: 'POST' })
       codeChallengeMethod: data.codeChallengeMethod || 'S256',
       scope: data.scope,
       resource: data.resource,
+      sourceCheck: data.sourceCheck,
     })
 
     return { code }
+  })
+
+/**
+ * Null when TanStack Source does not ask for its two-factor check before a
+ * `source` grant; otherwise whether `sourceCheck` is a valid answer for this
+ * request, and the Source URL that runs the check
+ */
+export const checkSourceTwoFactor = createServerFn({ method: 'POST' })
+  .validator(
+    v.object({
+      clientId: v.string(),
+      redirectUri: v.string(),
+      codeChallenge: v.string(),
+      returnUrl: v.string(),
+      sourceCheck: v.optional(v.pipe(v.string(), v.maxLength(4096))),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireAuth()
+    const githubId = await verifiedGitHubIdentity(user.userId)
+    if (!(await sourceTwoFactorRequired(user.userId, githubId))) return null
+
+    const request = sourceCheckRequest(
+      data.clientId,
+      data.redirectUri,
+      data.codeChallenge,
+    )
+    const confirmed =
+      !!data.sourceCheck &&
+      verifySourceCheck(data.sourceCheck, await sourceSharedSecret(), {
+        sub: user.userId,
+        request,
+      }).valid
+    return {
+      confirmed,
+      checkUrl: sourceCheckUrl({
+        sub: user.userId,
+        githubId,
+        request,
+        returnUrl: data.returnUrl,
+      }),
+    }
   })
 
 export const validateAuthorizationRequest = createServerFn({ method: 'GET' })

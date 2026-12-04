@@ -71,6 +71,10 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f harness-tests/postgres/site-baseline.sql
       - name: Migrate disposable database
         run: pnpm db:migrate
+      - name: Check Source two-factor grants
+        env:
+          SOURCE_OAUTH_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: pnpm exec tsx --test tests/source-two-factor-grant.integration.test.ts
       - name: Check cascade lifecycle
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f harness-tests/postgres/cascade-lifecycle.sql
       - name: Run conversation runtime tests

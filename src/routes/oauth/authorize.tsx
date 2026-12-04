@@ -3,11 +3,13 @@ import {
   ClientOnly,
   redirect,
   useNavigate,
+  useRouter,
   createFileRoute,
 } from '@tanstack/react-router'
 import * as v from 'valibot'
 import { SITE_URL } from '~/utils/site'
 import {
+  checkSourceTwoFactor,
   createAuthorizationCode,
   validateAuthorizationRequest,
 } from '~/utils/oauthClient.functions'
@@ -70,6 +72,7 @@ const searchSchema = v.object({
   scope: v.optional(v.pipe(v.string(), v.maxLength(512))),
   response_type: v.optional(v.pipe(v.string(), v.maxLength(64))),
   resource: v.optional(v.pipe(v.string(), v.maxLength(2048))),
+  source_check: v.optional(v.pipe(v.string(), v.maxLength(4096))),
 })
 
 export const Route = createFileRoute('/oauth/authorize')({
@@ -85,6 +88,7 @@ export const Route = createFileRoute('/oauth/authorize')({
     scope: search.scope,
     response_type: search.response_type,
     resource: search.resource,
+    source_check: search.source_check,
   }),
   loader: async ({ deps }) => {
     // Validate required params
@@ -141,38 +145,57 @@ export const Route = createFileRoute('/oauth/authorize')({
           'Check the registered client, resource, scope and S256 challenge.',
       }
 
+    // The current URL with all params, without source_check
+    const currentUrl = new URL('/oauth/authorize', 'https://tanstack.com')
+    currentUrl.searchParams.set('client_id', deps.client_id)
+    currentUrl.searchParams.set('redirect_uri', deps.redirect_uri)
+    currentUrl.searchParams.set('code_challenge', deps.code_challenge)
+    if (deps.resource) currentUrl.searchParams.set('resource', deps.resource)
+    if (deps.response_type)
+      currentUrl.searchParams.set('response_type', deps.response_type)
+    if (deps.code_challenge_method) {
+      currentUrl.searchParams.set(
+        'code_challenge_method',
+        deps.code_challenge_method,
+      )
+    }
+    if (deps.state) {
+      currentUrl.searchParams.set('state', deps.state)
+    }
+    if (deps.scope) {
+      currentUrl.searchParams.set('scope', deps.scope)
+    }
+
     // Check if user is logged in
     const user = await getCurrentUser()
 
     if (!user) {
-      // Build the current URL with all params to redirect back after login
-      const currentUrl = new URL('/oauth/authorize', 'https://tanstack.com')
-      currentUrl.searchParams.set('client_id', deps.client_id)
-      currentUrl.searchParams.set('redirect_uri', deps.redirect_uri)
-      currentUrl.searchParams.set('code_challenge', deps.code_challenge)
-      if (deps.resource) currentUrl.searchParams.set('resource', deps.resource)
-      if (deps.response_type)
-        currentUrl.searchParams.set('response_type', deps.response_type)
-      if (deps.code_challenge_method) {
-        currentUrl.searchParams.set(
-          'code_challenge_method',
-          deps.code_challenge_method,
-        )
-      }
-      if (deps.state) {
-        currentUrl.searchParams.set('state', deps.state)
-      }
-      if (deps.scope) {
-        currentUrl.searchParams.set('scope', deps.scope)
-      }
+      // Redirect back with all params after login
+      const loginReturnUrl = new URL(currentUrl)
+      if (deps.source_check)
+        loginReturnUrl.searchParams.set('source_check', deps.source_check)
 
       throw redirect({
         to: '/login',
         search: {
-          redirect: currentUrl.pathname + currentUrl.search,
+          redirect: loginReturnUrl.pathname + loginReturnUrl.search,
         },
       })
     }
+
+    // TanStack Source may ask for its own two-factor check before a source grant
+    const sourceTwoFactor =
+      checked.scope === 'source'
+        ? await checkSourceTwoFactor({
+            data: {
+              clientId: deps.client_id,
+              redirectUri: deps.redirect_uri,
+              codeChallenge: deps.code_challenge,
+              returnUrl: currentUrl.toString(),
+              sourceCheck: deps.source_check,
+            },
+          })
+        : null
 
     return {
       user: {
@@ -188,6 +211,8 @@ export const Route = createFileRoute('/oauth/authorize')({
       scope: checked.scope,
       resource: deps.resource,
       clientName: checked.clientName,
+      sourceTwoFactor,
+      sourceCheck: deps.source_check,
     }
   },
 })
@@ -213,6 +238,7 @@ function SplashImage() {
 function AuthorizePage() {
   const data = Route.useLoaderData()
   const navigate = useNavigate()
+  const router = useRouter()
   const [isSubmitting, setIsSubmitting] = React.useState(false)
 
   // Handle error state
@@ -245,6 +271,9 @@ function AuthorizePage() {
           codeChallengeMethod: data.codeChallengeMethod,
           scope: data.scope,
           resource: data.resource,
+          sourceCheck: data.sourceTwoFactor?.confirmed
+            ? data.sourceCheck
+            : undefined,
         },
       })
 
@@ -259,6 +288,8 @@ function AuthorizePage() {
       window.location.href = redirectUrl.toString()
     } catch {
       setIsSubmitting(false)
+      // An expired Source check shows the confirm button again
+      if (data.sourceTwoFactor) await router.invalidate()
     }
   }
 
@@ -279,6 +310,11 @@ function AuthorizePage() {
 
   // Format client ID for display (often looks like a technical identifier)
   const displayClientId = data.clientName
+  // A passed Source check only unlocks Authorize; the person still clicks it
+  const sourceCheckUrl =
+    data.sourceTwoFactor && !data.sourceTwoFactor.confirmed
+      ? data.sourceTwoFactor.checkUrl
+      : null
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4">
@@ -321,14 +357,31 @@ function AuthorizePage() {
           Returns to {data.redirectUri}
         </p>
 
+        {data.sourceTwoFactor?.confirmed ? (
+          <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+            Confirmed in TanStack Source.
+          </p>
+        ) : null}
+
         <div className="flex gap-3">
-          <Button
-            onClick={handleAuthorize}
-            disabled={isSubmitting}
-            className="flex-1 bg-blue-600 text-white border-blue-600 hover:bg-blue-700 disabled:opacity-50"
-          >
-            {isSubmitting ? 'Authorizing...' : 'Authorize'}
-          </Button>
+          {sourceCheckUrl ? (
+            <Button
+              onClick={() => {
+                window.location.href = sourceCheckUrl
+              }}
+              className="flex-1 bg-blue-600 text-white border-blue-600 hover:bg-blue-700"
+            >
+              Confirm in TanStack Source
+            </Button>
+          ) : (
+            <Button
+              onClick={handleAuthorize}
+              disabled={isSubmitting}
+              className="flex-1 bg-blue-600 text-white border-blue-600 hover:bg-blue-700 disabled:opacity-50"
+            >
+              {isSubmitting ? 'Authorizing...' : 'Authorize'}
+            </Button>
+          )}
           <Button
             variant="secondary"
             onClick={handleDeny}

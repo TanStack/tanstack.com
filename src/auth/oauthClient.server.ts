@@ -12,7 +12,13 @@ import {
   authorizationGrant,
   SOURCE_CLIENT,
   SOURCE_CALLBACK,
+  SOURCE_RESOURCE,
 } from './oauth-resources'
+import {
+  sourceCheckRequest,
+  sourceSharedSecret,
+  verifySourceCheck,
+} from './source-two-factor.server'
 import { sha256Hex } from '~/utils/hash'
 import { envFunctions } from '~/utils/env.functions'
 
@@ -313,6 +319,7 @@ export async function createAuthorizationCode(params: {
   codeChallengeMethod?: string
   scope?: string
   resource?: string
+  sourceCheck?: string
 }): Promise<string> {
   if (
     !(await validateOAuthClientRedirectUri(params.clientId, params.redirectUri))
@@ -328,6 +335,25 @@ export async function createAuthorizationCode(params: {
   if (!/^[A-Za-z0-9_-]{43}$/.test(params.codeChallenge))
     throw new Error('invalid_request')
   const grant = authorizationGrant(params.resource, params.scope)
+  // A Source grant carries the time of the person's Source two-factor check,
+  // taken only from an assertion verified here.
+  let sourceTwoFactorAt: number | null = null
+  if (grant.resource === SOURCE_RESOURCE && params.sourceCheck) {
+    const check = verifySourceCheck(
+      params.sourceCheck,
+      await sourceSharedSecret(),
+      {
+        sub: params.userId,
+        request: sourceCheckRequest(
+          params.clientId,
+          params.redirectUri,
+          params.codeChallenge,
+        ),
+      },
+    )
+    if (!check.valid) throw new Error('invalid_source_check')
+    sourceTwoFactorAt = check.twoFactorAt
+  }
   const code = generateToken('')
   const codeHash = await hashToken(code)
   const expiresAt = new Date(Date.now() + AUTH_CODE_TTL_MS)
@@ -341,6 +367,7 @@ export async function createAuthorizationCode(params: {
     codeChallengeMethod: params.codeChallengeMethod || 'S256',
     scope: grant.scope,
     resource: grant.resource,
+    sourceTwoFactorAt,
     expiresAt,
   })
 
@@ -426,6 +453,7 @@ export async function exchangeAuthorizationCode(params: {
       clientId: authCode.clientId,
       scope: authCode.scope,
       resource: authCode.resource,
+      sourceTwoFactorAt: authCode.sourceTwoFactorAt,
       grantId,
       expiresAt: accessExpiresAt,
     })
@@ -439,6 +467,7 @@ export async function exchangeAuthorizationCode(params: {
     accessTokenId: accessTokenResult[0].id,
     scope: authCode.scope,
     resource: authCode.resource,
+    sourceTwoFactorAt: authCode.sourceTwoFactorAt,
     grantId,
     expiresAt: refreshExpiresAt,
   })
@@ -746,6 +775,7 @@ async function rotateResourceToken(tokenHash: string): Promise<
         clientId: token.clientId,
         resource: token.resource,
         scope: token.scope,
+        sourceTwoFactorAt: token.sourceTwoFactorAt,
         grantId: token.grantId,
         expiresAt: new Date(Date.now() + ACCESS_TOKEN_TTL_MS),
       })
@@ -756,6 +786,7 @@ async function rotateResourceToken(tokenHash: string): Promise<
       clientId: token.clientId,
       resource: token.resource,
       scope: token.scope,
+      sourceTwoFactorAt: token.sourceTwoFactorAt,
       grantId: token.grantId,
       accessTokenId: access.id,
       expiresAt: token.expiresAt,
@@ -778,6 +809,7 @@ export async function introspectSourceToken(token: string) {
       scope: oauthAccessTokens.scope,
       exp: oauthAccessTokens.expiresAt,
       client_id: oauthAccessTokens.clientId,
+      twoFactorAt: oauthAccessTokens.sourceTwoFactorAt,
     })
     .from(oauthAccessTokens)
     .where(eq(oauthAccessTokens.tokenHash, await hashToken(token)))
@@ -789,8 +821,10 @@ export async function introspectSourceToken(token: string) {
     row.scope !== 'source'
   )
     return { active: false }
+  const { twoFactorAt, ...claims } = row
   return {
-    ...row,
+    ...claims,
+    ...(twoFactorAt === null ? {} : { source_two_factor_at: twoFactorAt }),
     github_id: await verifiedGitHubIdentity(row.sub),
     active: true,
     iss: 'https://tanstack.com',

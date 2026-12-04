@@ -56,3 +56,12 @@ CREATE TABLE oauth_mcp_refresh_tokens (
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Source token introspection reads a person's GitHub identity from here.
+CREATE TABLE oauth_accounts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider text NOT NULL,
+  provider_account_id varchar(255) NOT NULL,
+  UNIQUE (provider, provider_account_id)
+);

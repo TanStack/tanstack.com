@@ -39,7 +39,11 @@ const sizeStyles: Record<DialogSize, string> = {
   xl: 'max-w-xl',
 }
 
+export type RestoreFocusRef = React.RefObject<HTMLElement | null>
+
 type DialogContentProps = {
+  /** Explicit opener or fallback for externally controlled dialogs. */
+  restoreFocusRef?: RestoreFocusRef
   children: React.ReactNode
   size?: DialogSize
   className?: string
@@ -48,7 +52,10 @@ type DialogContentProps = {
 export const DialogContent = React.forwardRef<
   HTMLDivElement,
   DialogContentProps
->(function DialogContent({ children, size = 'sm', className }, ref) {
+>(function DialogContent(
+  { children, size = 'sm', className, restoreFocusRef },
+  ref,
+) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop
@@ -58,6 +65,9 @@ export const DialogContent = React.forwardRef<
       <DialogPrimitive.Popup
         ref={ref}
         data-ds-dialog-panel=""
+        finalFocus={() =>
+          restoreFocusRef?.current?.isConnected ? restoreFocusRef.current : true
+        }
         className={twMerge(
           // Centring uses the independent `translate` property (that is what
           // Tailwind v4 compiles these to), which leaves `transform` free for

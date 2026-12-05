@@ -6,6 +6,7 @@ import {
   partners as allPartners,
   type PartnerTier,
 } from '~/utils/partners'
+import { PARTNER_LOGO_TIER_STEP } from '~/components/ds/ui/PartnerTierLogo'
 import {
   getPartnerPlacementAnalyticsMetadata,
   getPartnerTierGroupsForPlacement,
@@ -30,19 +31,33 @@ export const partnerRuleHeadingClassName =
 // Equal visual weight: every logo in a tier is drawn at the same *area*, not
 // fitted into the same box. A box makes a wide wordmark tiny and a compact mark
 // huge; a fixed area gives the wide one more width and the compact one more
-// height, so they read as the same size. Each tier steps down by 0.75 linear
-// (0.5625 area), matching the DS partner-logo rubric.
+// height, so they read as the same size.
+//
+// One ladder sizes the whole block. Gold is the only knob: each rung below it
+// (silver, bronze, then the largest OSS sponsor tile) is 0.75 the linear size,
+// so 0.5625 the area, of the rung above.
+const GOLD_AREA = 20200
+const rungArea = (rung: number) =>
+  GOLD_AREA * PARTNER_LOGO_TIER_STEP ** (2 * rung)
+
 const tierArea: Record<PartnerTier, number> = {
-  gold: 12000,
-  silver: 6750,
-  bronze: 3800,
+  gold: rungArea(0),
+  silver: rungArea(1),
+  bronze: rungArea(2),
 }
 
+// OSS sponsor tiles are squares. The largest sits half a rung under bronze
+// (a square reads smaller than a wordmark of the same area) and the smallest
+// is 2.5x narrower, the floor at which an avatar stays legible.
+const ossMaxTile = Math.sqrt(rungArea(2.5))
+export const ossTileSizeRange = { min: ossMaxTile / 2.5, max: ossMaxTile }
+
 // Tallest a logo may get, so a near-square mark can't outgrow its row.
+const GOLD_MAX_HEIGHT = 91
 const tierMaxHeight: Record<PartnerTier, number> = {
-  gold: 70,
-  silver: 54,
-  bronze: 40,
+  gold: GOLD_MAX_HEIGHT,
+  silver: GOLD_MAX_HEIGHT * PARTNER_LOGO_TIER_STEP,
+  bronze: GOLD_MAX_HEIGHT * PARTNER_LOGO_TIER_STEP ** 2,
 }
 
 const FALLBACK_ASPECT = 4
@@ -111,18 +126,17 @@ function AreaLogo({
 // Logos are sized for the widest layout and scaled down as one group through
 // `--logo-scale`, so every logo shrinks by the same factor and the tiers keep
 // their relative weight. Each step is the largest scale at which the widest
-// gold wordmark still fits its cell at that breakpoint's column count.
-const logoScaleClassName =
-  '[--logo-scale:0.55] sm:[--logo-scale:0.65] md:[--logo-scale:0.78] lg:[--logo-scale:0.8] xl:[--logo-scale:1]'
+// gold wordmark still fits its cell at that breakpoint's column count. Set on
+// the whole partners block so the OSS sponsor tiles shrink with the logos.
+export const logoScaleClassName =
+  '[--logo-scale:0.42] sm:[--logo-scale:0.65] md:[--logo-scale:0.78] lg:[--logo-scale:0.8] xl:[--logo-scale:1]'
 
 // `min-w-0` lets a cell be narrower than its logo's preferred width; without it
 // the flex row drops to fewer columns instead of shrinking the logo.
 const tierItem: Record<PartnerTier, string> = {
-  gold: 'min-w-0 h-[calc(110px*var(--logo-scale))] basis-1/2 sm:basis-1/3 lg:basis-1/4',
-  silver:
-    'min-w-0 h-[calc(92px*var(--logo-scale))] basis-1/2 sm:basis-1/3 xl:basis-1/5',
-  bronze:
-    'min-w-0 h-[calc(74px*var(--logo-scale))] basis-1/2 sm:basis-1/4 xl:basis-1/6',
+  gold: 'min-w-0 basis-1/2 lg:basis-1/3',
+  silver: 'min-w-0 basis-1/2 sm:basis-1/3',
+  bronze: 'min-w-0 basis-1/2 sm:basis-1/3 xl:basis-1/5',
 }
 
 /** A hairline rule with a heading set in the middle of it. */
@@ -166,7 +180,7 @@ export function PartnersPyramid({
   }))
 
   return (
-    <div className={`space-y-12 ${logoScaleClassName}`}>
+    <div className="space-y-12">
       {tiers.map((row) => (
         <section key={row.tier}>
           {/* Same gap above the logos as `space-y-12` leaves below them. */}
@@ -177,7 +191,13 @@ export function PartnersPyramid({
           </div>
           <ul className="flex flex-wrap justify-center">
             {row.partners.map(({ partner, index }) => (
-              <li key={partner.id} className={tierItem[row.tier]}>
+              <li
+                key={partner.id}
+                className={tierItem[row.tier]}
+                style={{
+                  height: `calc(${Math.round(tierMaxHeight[row.tier] * 1.5)}px * var(--logo-scale))`,
+                }}
+              >
                 <PartnerPyramidLink
                   analyticsPlacement={analyticsPlacement}
                   placementContext={placementContext}

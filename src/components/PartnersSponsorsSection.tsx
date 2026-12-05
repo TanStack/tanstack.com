@@ -4,11 +4,13 @@ import { Hydrate } from '@tanstack/react-start'
 import { visible } from '@tanstack/react-start/hydration'
 import { ArrowRightIcon } from '@phosphor-icons/react/ArrowRight'
 import { Button } from '~/components/ds/ui'
-import { OssSponsorsWithQuery } from '~/components/OssSponsorsSection'
+import OssSponsors from '~/components/OssSponsors'
 import { getOssSponsors } from '~/utils/sponsors.functions'
 import {
   PartnerRuleHeading,
   PartnersPyramid,
+  logoScaleClassName,
+  ossTileSizeRange,
 } from '~/components/PartnersPyramid'
 import type { PartnerPlacement } from '~/utils/analytics'
 
@@ -23,24 +25,21 @@ type PartnersSponsorsSectionProps = {
 }
 
 function OssSponsorsBand() {
-  // Same query OssSponsorsWithQuery runs (deduped by key). With no sponsors to
-  // draw, skip the fixed-height canvas so the band doesn't hold empty space.
   const { data: sponsors } = useQuery({
     queryKey: ['sponsors'],
     queryFn: () => getOssSponsors(),
     staleTime: 5 * 60 * 1000,
   })
-  const hasNoSponsors = sponsors?.length === 0
 
   return (
     <div id="sponsors" className="scroll-mt-24">
       <PartnerRuleHeading>OSS Sponsors</PartnerRuleHeading>
       <div className="px-4 py-10">
-        {hasNoSponsors ? null : (
-          <div className="relative mx-auto mb-8 h-[420px] w-full overflow-hidden sm:h-[480px] lg:h-[540px] [&>div]:h-full [&>div]:w-full">
-            <OssSponsorsWithQuery />
+        {sponsors?.length ? (
+          <div className="mx-auto mb-8 max-w-[calc(768px*var(--logo-scale))]">
+            <OssSponsors sponsors={sponsors} tileSizeRange={ossTileSizeRange} />
           </div>
-        )}
+        ) : null}
         <p className="mx-auto max-w-(--breakpoint-sm) text-center text-ds-body-md text-text-secondary">
           <Link
             to="/partners"
@@ -67,7 +66,7 @@ export function PartnersSponsorsContent({
   return (
     <div
       id="partners"
-      className="scroll-mt-24 px-4 md:mx-auto lg:max-w-(--breakpoint-lg) xl:max-w-(--breakpoint-xl)"
+      className={`scroll-mt-24 px-4 md:mx-auto lg:max-w-(--breakpoint-lg) xl:max-w-(--breakpoint-xl) ${logoScaleClassName}`}
     >
       <PartnersPyramid analyticsPlacement={analyticsPlacement} />
       <div className="mt-12">

@@ -254,74 +254,116 @@ function layoutSponsorSquares({
 
 export default function OssSponsors({
   sponsors,
+  tileSizeRange,
 }: {
   sponsors: Array<OssSponsor>
+  /**
+   * Smallest and largest tile side in px at `--logo-scale: 1`. When set, tiles
+   * are drawn at these absolute sizes and the grid grows as tall as it needs.
+   * Without it, tiles scale up to fill the parent's fixed height.
+   */
+  tileSizeRange?: { min: number; max: number }
 }) {
+  const ref = React.useRef<HTMLDivElement>(null)
   const weightedSponsors = React.useMemo(
     () =>
       sponsors
-        .map((sponsor, index) => ({
-          id: `${sponsor.login}-${index}`,
-          sponsor,
-          weight:
-            Math.min(sponsor.size, maximumSponsorSize) + minimumSponsorWeight,
-        }))
+        .map((sponsor, index) => {
+          const size = Math.min(sponsor.size, maximumSponsorSize)
+          return {
+            id: `${sponsor.login}-${index}`,
+            sponsor,
+            // Area tracks the sponsored amount in both modes; a fixed range
+            // makes the weight the tile's own area in px².
+            weight: tileSizeRange
+              ? tileSizeRange.min ** 2 +
+                (size / maximumSponsorSize) *
+                  (tileSizeRange.max ** 2 - tileSizeRange.min ** 2)
+              : size + minimumSponsorWeight,
+          }
+        })
         .sort((a, b) => b.weight - a.weight),
-    [sponsors],
+    [sponsors, tileSizeRange],
   )
 
   return (
-    <ParentSize>
-      {({ height, width }) => {
-        if (width < 10 || height < 10) return null
+    <div ref={ref} className="h-full w-full">
+      <ParentSize>
+        {({ height, width }) => {
+          if (width < 10 || (!tileSizeRange && height < 10)) return null
 
-        const gap = Math.max(1, Math.round(Math.min(width, height) * 0.004))
-        const squares = layoutSponsorSquares({
-          gap,
-          height,
-          sponsors: weightedSponsors,
-          width,
-        })
+          const gap = tileSizeRange
+            ? 2
+            : Math.max(1, Math.round(Math.min(width, height) * 0.004))
+          // The parent resizes whenever `--logo-scale` steps, so this is read
+          // fresh on every re-render that matters.
+          const logoScale =
+            (ref.current &&
+              Number(
+                getComputedStyle(ref.current).getPropertyValue('--logo-scale'),
+              )) ||
+            1
+          const squares = tileSizeRange
+            ? (packSponsorSquares({
+                gap,
+                height: Infinity,
+                scale: logoScale,
+                sponsors: weightedSponsors,
+                width,
+              }) ?? [])
+            : layoutSponsorSquares({
+                gap,
+                height,
+                sponsors: weightedSponsors,
+                width,
+              })
+          const contentHeight = tileSizeRange
+            ? Math.max(0, ...squares.map((square) => square.top + square.size))
+            : undefined
 
-        return (
-          <div className="relative h-full w-full overflow-hidden rounded-2xl [&:hover_img]:opacity-100 [&:hover_img]:grayscale-0 [&:focus-within_img]:opacity-100 [&:focus-within_img]:grayscale-0">
-            {squares.map(({ id, left, size, sponsor, top }) => {
-              const name = sponsor.name || sponsor.login
+          return (
+            <div
+              className="relative h-full w-full overflow-hidden rounded-2xl [&:hover_img]:opacity-100 [&:hover_img]:grayscale-0 [&:focus-within_img]:opacity-100 [&:focus-within_img]:grayscale-0"
+              style={{ height: contentHeight }}
+            >
+              {squares.map(({ id, left, size, sponsor, top }) => {
+                const name = sponsor.name || sponsor.login
 
-              return (
-                <Tooltip key={id} content={name}>
-                  <a
-                    href={
-                      sponsor.linkUrl || `https://github.com/${sponsor.login}`
-                    }
-                    aria-label={`Visit ${name}`}
-                    className="group absolute overflow-hidden bg-transparent focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus"
-                    style={{
-                      borderRadius: Math.min(10, Math.max(2, size * 0.06)),
-                      height: size,
-                      left,
-                      top,
-                      width: size,
-                    }}
-                  >
-                    <img
-                      src={
-                        sponsor.imageUrl ||
-                        `https://avatars.githubusercontent.com/${sponsor.login}`
+                return (
+                  <Tooltip key={id} content={name}>
+                    <a
+                      href={
+                        sponsor.linkUrl || `https://github.com/${sponsor.login}`
                       }
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      draggable={false}
-                      className="h-full w-full object-contain opacity-75 grayscale transition-[filter,opacity] duration-1000 motion-reduce:transition-none"
-                    />
-                  </a>
-                </Tooltip>
-              )
-            })}
-          </div>
-        )
-      }}
-    </ParentSize>
+                      aria-label={`Visit ${name}`}
+                      className="group absolute overflow-hidden bg-transparent focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-focus"
+                      style={{
+                        borderRadius: Math.min(10, Math.max(2, size * 0.06)),
+                        height: size,
+                        left,
+                        top,
+                        width: size,
+                      }}
+                    >
+                      <img
+                        src={
+                          sponsor.imageUrl ||
+                          `https://avatars.githubusercontent.com/${sponsor.login}`
+                        }
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        draggable={false}
+                        className="h-full w-full object-contain opacity-75 grayscale transition-[filter,opacity] duration-1000 motion-reduce:transition-none"
+                      />
+                    </a>
+                  </Tooltip>
+                )
+              })}
+            </div>
+          )
+        }}
+      </ParentSize>
+    </div>
   )
 }

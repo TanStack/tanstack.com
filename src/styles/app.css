@@ -1696,6 +1696,15 @@ button {
       -webkit-text-fill-color: var(--color-text-primary);
     }
 
+    /* Home CTA (and DS specimens) force a light island via .ds-mode-light,
+       which darkens --color-text-primary without resetting
+       --color-status-info-bg. Pair that ink with the light info wash. */
+    & .ds-mode-light ::selection {
+      background-color: var(--color-ds-blue-100);
+      color: var(--color-text-primary);
+      -webkit-text-fill-color: var(--color-text-primary);
+    }
+
     &,
     * {
       scrollbar-color: var(--color-gray-700) var(--color-gray-800);

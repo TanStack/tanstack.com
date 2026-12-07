@@ -1,16 +1,16 @@
-import type { ConsentRootProps } from '@c15t/tanstack-start'
+import type { InthProviderProps } from '@inth/tanstack-start'
 import { trackLiveAction } from './live-browser'
 import type { AnalyticsProvider } from './types'
 
 const SCARF_ENDPOINT = 'https://tanstack.gateway.scarf.sh/site-events'
 const CLIPBOARD_TEXT_LIMIT = 512
 
-type ConsentScript = NonNullable<ConsentRootProps['scripts']>[number]
+type ConsentScript = NonNullable<InthProviderProps['scripts']>[number]
 type ConsentScriptInfo = Parameters<
   NonNullable<ConsentScript['onConsentChange']>
 >[0]
 
-// Undecided until c15t's script loader starts after hydration. Beacons from
+// Undecided until Inth's script loader starts after hydration. Beacons from
 // the first render wait for the decision instead of being sent or dropped.
 let scarfAllowed: boolean | undefined
 const pendingBeacons: Array<() => void> = []
@@ -32,14 +32,14 @@ function sendWhenAllowed(send: () => void) {
 }
 
 /**
- * Scarf as a c15t integration, registered in src/utils/consent.ts. Scarf has
+ * Scarf as an Inth integration, registered in src/utils/consent.ts. Scarf has
  * no SDK to load: this module sends its beacons and <Scarf /> its pixel, so
- * c15t adds no script element and only reports the visitor's decision.
+ * Inth adds no script element and only reports the visitor's decision.
  */
 export function scarf(): ConsentScript {
   return {
     id: 'scarf',
-    category: 'measurement',
+    category: 'analytics',
     callbackOnly: true,
     // Run the callbacks while Analytics is denied too, so held beacons are dropped.
     alwaysLoad: true,

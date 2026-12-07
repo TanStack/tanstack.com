@@ -18,12 +18,11 @@ import {
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import {
   ConsentBanner,
-  ConsentDialog,
-  ConsentRoot,
-  type ConsentRootProps,
+  InthProvider,
+  type InthProviderProps,
   useConsent,
-} from '@c15t/tanstack-start'
-import { consentLoaderOptions } from '@c15t/tanstack-start/server'
+} from '@inth/tanstack-start'
+import { consentLoaderOptions } from '@inth/tanstack-start/server'
 import { createThemeCss, type HighlightTheme } from '@tanstack/highlight/theme'
 import { auroraXTheme } from '@tanstack/highlight/themes/aurora-x'
 import { githubLightTheme } from '@tanstack/highlight/themes/github-light'
@@ -69,58 +68,31 @@ import {
   trackScarfPageView,
 } from '~/utils/analytics/scarf'
 import { createPartnerPlacementSessionSeed } from '~/utils/partner-placement'
-import { consentScripts } from '~/utils/consent'
+import { consentCategories, consentScripts } from '~/utils/consent'
 import { getConsentState } from '~/utils/consent.functions'
 import { twMerge } from 'tailwind-merge'
 import { DOCS_WIDTH_BOOTSTRAP } from '~/utils/docs-width'
 
 const THEME_BOOTSTRAP = `(function(){try{var t=localStorage.getItem('theme')||'auto';var v=['light','dark','auto'].includes(t)?t:'auto';var r=v==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):v;if(document.documentElement){document.documentElement.classList.add(r);if(v==='auto')document.documentElement.classList.add('auto');document.documentElement.style.colorScheme=r}}catch(e){if(document.documentElement){var r=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.classList.add(r,'auto');document.documentElement.style.colorScheme=r}}})()`
 
-// The homepage renders the banner as a bar (variant="bar"); other pages get
-// c15t's floating card. The bar classes key off the root's data-variant, so
-// the card keeps c15t's layout. On the homepage the bar takes the hero frame's
-// inset and corners. On large windows it replaces the stats strip under the
-// hero and sticks below the navbar once scrolled there (see the consent block
-// in app.css); elsewhere it keeps c15t's card surface, border and shadow so it
-// has an edge wherever it lands. The copy and buttons sit side by side from
-// lg, where c15t's bar stops stretching its button row to full width;
-// switching earlier squeezes the copy into a narrow column.
+// The policy in Inth sets the banner's shape: a bottom bar on every page, laid
+// out by Inth. On large windows the homepage bar replaces the stats strip under
+// the hero and sticks below the navbar once scrolled there (see the consent
+// block in app.css). These options only bring the banner onto the site's
+// type and buttons.
 const CONSENT_UI_OPTIONS = {
-  // Scripts declare measurement, but only in production builds. Marketing
-  // has no script; it covers the YouTube and Vimeo embeds.
-  consentCategories: ['measurement', 'marketing'],
+  consentCategories,
   components: {
     banner: {
-      root: { className: 'group/banner' },
-      cardShell: {
-        className:
-          'sm:group-data-[variant=bar]/banner:mx-2 sm:group-data-[variant=bar]/banner:mb-2 sm:group-data-[variant=bar]/banner:w-auto',
-      },
-      card: {
-        className:
-          'group-data-[variant=bar]/banner:flex group-data-[variant=bar]/banner:flex-col group-data-[variant=bar]/banner:gap-3 group-data-[variant=bar]/banner:rounded-none group-data-[variant=bar]/banner:px-6 group-data-[variant=bar]/banner:pt-4 group-data-[variant=bar]/banner:pb-[max(1rem,env(safe-area-inset-bottom))] sm:group-data-[variant=bar]/banner:rounded-2xl sm:group-data-[variant=bar]/banner:px-10 sm:group-data-[variant=bar]/banner:py-4 lg:group-data-[variant=bar]/banner:flex-row lg:group-data-[variant=bar]/banner:items-center lg:group-data-[variant=bar]/banner:justify-between lg:group-data-[variant=bar]/banner:gap-8 xl:group-data-[variant=bar]/banner:px-16',
-      },
-      header: {
-        className:
-          'group-data-[variant=bar]/banner:flex-row group-data-[variant=bar]/banner:flex-wrap group-data-[variant=bar]/banner:items-baseline group-data-[variant=bar]/banner:gap-x-3 group-data-[variant=bar]/banner:gap-y-1 group-data-[variant=bar]/banner:p-0',
-      },
-      title: {
-        className:
-          'font-ds-display font-semibold group-data-[variant=bar]/banner:text-ds-heading-6',
-      },
-      footer: {
-        className:
-          'group-data-[variant=bar]/banner:shrink-0 group-data-[variant=bar]/banner:border-0 group-data-[variant=bar]/banner:bg-transparent group-data-[variant=bar]/banner:p-0',
-      },
+      title: { className: 'font-ds-display font-semibold' },
     },
     description: {
-      banner: { className: 'group-data-[variant=bar]/banner:text-ds-body-sm' },
       dialog: { className: 'text-ds-body-sm' },
     },
     dialog: {
       title: { className: 'font-ds-display font-semibold text-ds-heading-4' },
     },
-    // Drop the margin c15t adds on top of the footer's own padding, which
+    // Drop the margin Inth adds on top of the footer's own padding, which
     // left a gap under the categories that looked like a missing row.
     manager: {
       actions: { className: 'mt-0' },
@@ -139,7 +111,7 @@ const CONSENT_UI_OPTIONS = {
       },
     },
   },
-} satisfies ConsentRootProps['options']
+} satisfies InthProviderProps['options']
 
 const DOCUMENT_CACHE_HEADERS = {
   'Cache-Control': 'public, max-age=0, must-revalidate',
@@ -457,7 +429,7 @@ function ShellComponent({ children }: { children: React.ReactNode }) {
       </head>
       <body className="overflow-x-hidden">
         <RouterContextProvider router={router}>
-          <ConsentRoot
+          <InthProvider
             state={consent}
             scripts={consentScripts}
             options={CONSENT_UI_OPTIONS}
@@ -524,14 +496,10 @@ function ShellComponent({ children }: { children: React.ReactNode }) {
             </QueryClientProvider>
             {/* Embeds render inside other sites' iframes; keep them clear. */}
             {hasBaseParent ? null : (
-              <ConsentBanner
-                variant={pathname === '/' ? 'bar' : 'floating'}
-                // Accept and Reject carry equal weight under the policy.
-                primaryButton={['accept', 'reject']}
-              />
+              // The banner also holds the settings that the footer link reopens.
+              <ConsentBanner />
             )}
-            <ConsentDialog />
-          </ConsentRoot>
+          </InthProvider>
           <Scripts />
         </RouterContextProvider>
       </body>
@@ -551,7 +519,7 @@ function PageViewTracker() {
   const live = Route.useLoaderData()?.live
   const presenceEnabled = live?.presenceEnabled === true
   const chatEnabled = live?.chatEnabled === true
-  const measurementAllowed = useConsent('measurement')
+  const analyticsAllowed = useConsent('analytics')
   const pagePath = useRouterState({
     select: (s) => {
       if (!s.resolvedLocation) {
@@ -586,9 +554,9 @@ function PageViewTracker() {
   // Presence sets the tanstack_live cookie, so it waits for Analytics consent
   // and stops (sending a leave) if the visitor withdraws it.
   React.useEffect(() => {
-    if (!presenceEnabled || !measurementAllowed) return
+    if (!presenceEnabled || !analyticsAllowed) return
     return startLivePresence()
-  }, [presenceEnabled, measurementAllowed])
+  }, [presenceEnabled, analyticsAllowed])
 
   React.useEffect(() => {
     // Skip until the router has resolved a location, and never send the same

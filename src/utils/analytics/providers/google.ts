@@ -1,7 +1,7 @@
 import { TRAFFIC_QUALITY_BOOTSTRAP } from '../traffic-quality'
 import type { AnalyticsProvider, EventPayload } from '../types'
 
-// Matches the declaration in @c15t/integrations/google-tag, which defines
+// Matches the declaration in @inth/integrations/google-tag, which defines
 // gtag once Analytics is allowed.
 declare global {
   interface Window {
@@ -9,12 +9,12 @@ declare global {
   }
 }
 
-// Page views can arrive before c15t defines gtag: before the visitor chooses,
+// Page views can arrive before Inth defines gtag: before the visitor chooses,
 // or before hydration starts the loader. Hold them until gtag exists.
 const pendingEvents: Array<[string, EventPayload]> = []
 let trafficQualityInstalled = false
 
-// c15t defines gtag either from the server HTML or from its script loader.
+// Inth defines gtag either from the server HTML or from its script loader.
 // Either way, wrap it so every event carries traffic_quality, then send the
 // held events in order.
 export function flushPendingGoogleAnalyticsEvents() {

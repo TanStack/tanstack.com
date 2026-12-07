@@ -1,5 +1,5 @@
 import type * as React from 'react'
-import { ConsentGate } from '@c15t/tanstack-start'
+import { ConsentGate } from '@inth/tanstack-start'
 import { ArrowUpRightIcon } from '@phosphor-icons/react/ArrowUpRight'
 import { PlayCircleIcon } from '@phosphor-icons/react/PlayCircle'
 import { YoutubeLogoIcon } from '@phosphor-icons/react/YoutubeLogo'

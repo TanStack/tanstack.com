@@ -624,23 +624,13 @@ const agGrid = ((): Partner => {
     name: 'AG Grid',
     id: 'ag-grid',
     relatedProducts: ['table'] as const,
-    status: 'active' as const,
+    status: 'inactive' as const,
+    startDate: 'Jun 2022',
+    endDate: 'Jun 2026',
     lastReviewedAt: currentPartnerReviewDate,
     tier: 'silver' as const,
     href,
     canonicalHref: 'https://www.ag-grid.com/',
-    resources: [
-      {
-        kind: 'documentation',
-        label: 'AG Grid with TanStack Table',
-        href: '/table/latest/docs/enterprise/ag-grid',
-      },
-      {
-        kind: 'announcement',
-        label: 'TanStack + AG Grid partnership',
-        href: '/blog/ag-grid-partnership',
-      },
-    ],
     brandColor: '#FF8C00',
     tagline: 'Enterprise Data Grid',
     applicationStarterIcon: {
@@ -668,16 +658,6 @@ const agGrid = ((): Partner => {
           aggregation, Excel export, integrated charts, and a server-side row
           model when a basic table UI is not enough.
         </div>
-        {/* Has to be button for separate link than parent anchor to be valid HTML */}
-        <button
-          type="button"
-          onClick={() => {
-            window.location.href = '/blog/ag-grid-partnership'
-          }}
-          className="text-blue-500 uppercase font-black text-sm"
-        >
-          Learn More
-        </button>
       </>
     ),
   }

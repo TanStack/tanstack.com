@@ -48,7 +48,6 @@ We plan to cut 1.0 shortly after collecting RC feedback. Expect a few small RC i
 We’re fortunate to build alongside an incredible lineup of partners whose support keeps TanStack open and moving fast:
 
 - [Cloudflare](https://www.cloudflare.com?utm_source=tanstack)
-- [AG Grid](https://ag-grid.com/react-data-grid/?utm_source=reacttable&utm_campaign=githubreacttable)
 - [Netlify](https://netlify.com?utm_source=tanstack)
 - [Neon](https://neon.tech?utm_source=tanstack)
 - [Clerk](https://go.clerk.com/wOwHtuJ)

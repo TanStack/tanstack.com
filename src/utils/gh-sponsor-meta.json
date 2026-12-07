@@ -303,11 +303,6 @@
     "linkUrl": "https://workflowgen.com?utm_source=tanstack"
   },
   {
-    "login": "ag-grid",
-    "imageUrl": "https://github.com/tannerlinsley/files/raw/master/sponsorships/sponsor-aggrid.png",
-    "linkUrl": "https://ag-grid.com/react-data-grid/?utm_source=reacttable&utm_campaign=githubreacttable"
-  },
-  {
     "login": "retool",
     "name": "Retool",
     "imageUrl": "https://raw.githubusercontent.com/tannerlinsley/files/master/images/patreon/sponsor-retool.png",

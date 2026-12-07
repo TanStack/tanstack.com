@@ -13,11 +13,6 @@ const contributions: Record<string, { href: string; description: string }> = {
     description:
       'built an AuthKit package for TanStack Start, with authentication, session management, and route protection.',
   },
-  'ag-grid': {
-    href: 'https://tanstack.com/blog/ag-grid-partnership',
-    description:
-      'has supported TanStack for years through its Table partnership, helping fund the broader open-source work we do.',
-  },
   serpapi: {
     href: 'https://github.com/serpapi/local-llm-web-search',
     description:

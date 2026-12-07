@@ -17,6 +17,7 @@ test('retrospective partner posts stay out of RSS while regular posts remain', (
     'electric',
     'prisma',
     'coderabbit',
+    'ag-grid',
     'cloudflare',
     'workos',
     'railway',

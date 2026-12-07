@@ -1,9 +1,9 @@
-import { useConsent } from '@c15t/tanstack-start'
+import { useConsent } from '@inth/tanstack-start'
 import { useRouterState } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 
 export function Scarf({ id, path }: { id: string; path: string }) {
-  const scarfAllowed = useConsent('measurement')
+  const scarfAllowed = useConsent('analytics')
   const visit = useRouterState({
     select: (state) => {
       const location = state.resolvedLocation

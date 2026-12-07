@@ -9,7 +9,7 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import tailwindcss from '@tailwindcss/vite'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import type { WorkerConfig } from '@cloudflare/vite-plugin'
-import { consentManifest } from '@c15t/tanstack-start/build'
+import { consentManifest } from '@inth/tanstack-start/build'
 import { analyzer } from 'vite-bundle-analyzer'
 import viteReact from '@vitejs/plugin-react'
 import { createHash, randomUUID } from 'node:crypto'
@@ -142,20 +142,20 @@ function isPathInside(parent: string, child: string) {
   )
 }
 
-// @c15t/tanstack-start/server maps the `browser` export condition to a stub
+// @inth/tanstack-start/server maps the `browser` export condition to a stub
 // that throws, and Cloudflare's Worker environment resolves `browser`. Give
 // the Worker the real server entry; the client keeps the stub.
-function c15tWorkerServerEntry(): PluginOption {
+function inthWorkerServerEntry(): PluginOption {
   const serverEntry = fileURLToPath(
-    import.meta.resolve('@c15t/tanstack-start/server'),
+    import.meta.resolve('@inth/tanstack-start/server'),
   )
 
   return {
-    name: 'tanstack-c15t-worker-server-entry',
+    name: 'tanstack-inth-worker-server-entry',
     enforce: 'pre',
     applyToEnvironment: (environment) => environment.name === 'ssr',
     resolveId(id) {
-      return id === '@c15t/tanstack-start/server' ? serverEntry : undefined
+      return id === '@inth/tanstack-start/server' ? serverEntry : undefined
     },
   }
 }
@@ -325,10 +325,10 @@ export default defineConfig(async ({ command, mode }) => {
         '@tanstack/create',
         // Don't pre-bundle CLI so we always get fresh changes during dev
         ...(isDev ? ['@tanstack/cli'] : []),
-        // Start serves @c15t/tanstack-start unbundled, along with the
-        // @c15t/react it uses. Pre-bundling @c15t/react/devtools on its own
+        // Start serves @inth/tanstack-start unbundled, along with the
+        // @inth/react it uses. Pre-bundling @inth/react/devtools on its own
         // would give it a second copy of the consent context.
-        '@c15t/react',
+        '@inth/react',
       ],
     },
     build: {
@@ -518,12 +518,12 @@ export default defineConfig(async ({ command, mode }) => {
             }),
           ]
         : []),
-      c15tWorkerServerEntry(),
+      inthWorkerServerEntry(),
       // Bundles the consent policy into the server build so the server never
       // fetches it per request. Rebuild after changing policies in Inth. The
-      // consent state carries this backend URL to the browser.
+      // project URL is public; the consent state carries it to the browser.
       consentManifest({
-        backendURL: 'https://tanstack-tanstack.inth.app',
+        projectUrl: 'https://tanstack-tanstack.inth.app',
       }),
       tanstackStart({
         server: {

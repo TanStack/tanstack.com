@@ -1004,79 +1004,66 @@ html.dark {
   --color-divider-on-inverse: #1e1e1e;
 }
 
-/* c15t consent banner and dialog, mapped onto the DS semantic tokens so they
-   follow the site theme. c15t sets its tokens on :root and :root.dark; the
-   extra :root outranks both, whatever order dev serves the sheets in. */
+/* Inth consent banner, mapped onto the DS semantic tokens so it follows the
+   site theme. Inth sets its tokens on :root and :root.dark; the extra :root
+   outranks both, whatever order dev serves the sheets in. */
 :root:root:root {
-  --c15t-primary: var(--color-background-inverse);
-  --c15t-primary-hover: color-mix(
+  --inth-primary: var(--color-background-inverse);
+  --inth-primary-hover: color-mix(
     in srgb,
     var(--color-background-inverse) 90%,
     transparent
   );
-  --c15t-text-on-primary: var(--color-text-inverse);
-  --c15t-surface: var(--color-background-surface);
-  --c15t-surface-hover: var(--color-background-subtle);
-  --c15t-border: var(--color-border-subtle);
-  --c15t-border-hover: var(--color-border-default);
-  --c15t-text: var(--color-text-primary);
-  --c15t-text-muted: var(--color-text-secondary);
-  --c15t-overlay: var(--color-scrim);
-  --c15t-switch-track: var(--color-text-muted);
-  --c15t-switch-track-active: var(--color-background-inverse);
-  --c15t-switch-thumb: var(--color-background-default);
-  --c15t-font-family: var(--font-sans);
-  --c15t-radius-lg: 1rem;
-  /* The "Secured by c15t" tag takes the card's surface and edge, so it reads
-     as a tab on the card. c15t's default inverse fill made it the loudest
-     thing in the banner. */
-  --consent-branding-tag-background-color: var(--c15t-surface);
-  --consent-branding-tag-border-color: var(--c15t-border);
-  --consent-branding-tag-text-color: var(--c15t-text-muted);
-  --consent-branding-tag-mark-color: var(--c15t-text);
-  --consent-branding-tag-shadow: none;
+  --inth-text-on-primary: var(--color-text-inverse);
+  --inth-surface: var(--color-background-surface);
+  --inth-surface-hover: var(--color-background-subtle);
+  --inth-border: var(--color-border-subtle);
+  --inth-border-hover: var(--color-border-default);
+  --inth-text: var(--color-text-primary);
+  --inth-text-muted: var(--color-text-secondary);
+  --inth-overlay: var(--color-scrim);
+  --inth-switch-track: var(--color-text-muted);
+  --inth-switch-track-active: var(--color-background-inverse);
+  --inth-switch-thumb: var(--color-background-default);
+  --inth-font-family: var(--font-sans);
+  --inth-radius-lg: 1rem;
 }
 
-/* In dark mode c15t's shadows vanish and the card surface is within a shade
+/* In dark mode Inth's shadows vanish and the card surface is within a shade
    of the page, so the banner sat flat on the homepage stats strip. A faint
-   white edge separates the cards; the tag shares it to stay attached. */
+   white edge separates the cards. */
 :root:root:root.dark {
   --consent-banner-border-color-dark: rgb(255 255 255 / 0.09);
   --consent-dialog-border-color-dark: rgb(255 255 255 / 0.09);
-  --consent-branding-tag-border-color: rgb(255 255 255 / 0.09);
 }
 
-/* The homepage bar takes the place of the stats strip under the hero when the
-   window is big enough to show it: wide enough for the bar to fit on one row
-   (72px, the strip's height) and tall enough that the strip is on screen. It
-   scrolls with the page and takes the hero frame's background, so it reads as
-   part of the frame. The bar's bottom edge, with its 8px margin, sits on the
-   frame's: the navbar, the frame's 4px padding, the hero at its 720px max
-   height, the 72px strip, the frame's bottom padding, then the margin. On a
-   window a few pixels shorter than that the bar sits on the window's bottom
-   edge instead. Once it scrolls up to the navbar it sticks below it and joins
-   it: full width, square, the navbar's glass, an edge along the bottom only,
-   and the branding tag flipped to hang from that edge. The homepage sets
-   data-consent-bar-stuck. Smaller windows keep the fixed card. */
-@media (min-width: 90rem) and (min-height: 850px) {
-  :root:root:root [data-testid='consent-banner-root'][data-variant='bar'] {
+/* On large windows the homepage bar sits over the stats strip at the bottom of
+   the hero, which fills the window, and scrolls with the page in the hero
+   frame's background, so it reads as part of the frame. Once it scrolls up to
+   the navbar it sticks below it and joins it: square, the navbar's glass and
+   an edge along the bottom only. The homepage sets data-consent-bar-stuck.
+   Smaller windows, and every other page, keep the bar fixed to the bottom of
+   the window. */
+@media (min-width: 90rem) {
+  :root:root:root:has([data-homepage])
+    [data-testid='consent-banner-root'][data-placement='banner-bottom'] {
     position: absolute;
-    top: min(calc(var(--navbar-height) + 808px), 100svh);
+    top: 100svh;
     bottom: auto;
     translate: 0 -100%;
-    /* Under the navbar, so the tag slides beneath it on the way up. */
+    /* Under the navbar, so the bar slides beneath it on the way up. */
     --consent-banner-z-index: 99;
   }
 
   :root:root:root[data-consent-bar-stuck]
-    [data-testid='consent-banner-root'][data-variant='bar'] {
+    [data-testid='consent-banner-root'][data-placement='banner-bottom'] {
     position: fixed;
     top: var(--navbar-height);
     translate: none;
   }
 
-  :root:root:root:not([data-consent-bar-stuck])
-    [data-testid='consent-banner-root'][data-variant='bar']
+  :root:root:root:has([data-homepage]):not([data-consent-bar-stuck])
+    [data-testid='consent-banner-root'][data-placement='banner-bottom']
     [data-testid='consent-banner-card'] {
     background-color: var(--color-background-subtle);
     border-color: transparent;
@@ -1084,13 +1071,13 @@ html.dark {
   }
 
   :root:root:root[data-consent-bar-stuck]
-    [data-testid='consent-banner-root'][data-variant='bar']
+    [data-testid='consent-banner-root'][data-placement='banner-bottom']
     > :has(> [data-testid='consent-banner-card']) {
     margin: 0;
   }
 
   :root:root:root[data-consent-bar-stuck]
-    [data-testid='consent-banner-root'][data-variant='bar']
+    [data-testid='consent-banner-root'][data-placement='banner-bottom']
     [data-testid='consent-banner-card'] {
     border-width: 0 0 1px;
     border-radius: 0;
@@ -1100,18 +1087,9 @@ html.dark {
   }
 
   :root:root:root.dark[data-consent-bar-stuck]
-    [data-testid='consent-banner-root'][data-variant='bar']
+    [data-testid='consent-banner-root'][data-placement='banner-bottom']
     [data-testid='consent-banner-card'] {
     background-color: rgb(0 0 0 / 0.9);
-  }
-
-  :root:root:root[data-consent-bar-stuck]
-    [data-testid='consent-banner-root'][data-variant='bar']
-    [data-testid='consent-banner-branding'] {
-    order: 1;
-    margin-block: -1px 0;
-    border-width: 0 1px 1px;
-    border-radius: 0 0 0.75rem 0.75rem;
   }
 }
 

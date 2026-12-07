@@ -39,18 +39,6 @@ importers:
       '@base-ui/react':
         specifier: ^1.8.0
         version: 1.8.0(@types/react@19.2.14)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
-      '@c15t/core':
-        specifier: 3.2.2
-        version: 3.2.2(typescript@6.0.2)
-      '@c15t/integrations':
-        specifier: 3.2.2
-        version: 3.2.2(typescript@6.0.2)
-      '@c15t/react':
-        specifier: 3.2.2
-        version: 3.2.2(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)
-      '@c15t/tanstack-start':
-        specifier: 3.2.2
-        version: 3.2.2(@tanstack/react-router@1.170.41(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(@tanstack/react-start@1.168.60(esbuild@0.27.4)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(rolldown@1.0.3)(vite@8.0.16(@types/node@25.5.0)(esbuild@0.27.4)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.0)))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)
       '@cfworker/json-schema':
         specifier: ^4.1.1
         version: 4.1.1
@@ -87,6 +75,12 @@ importers:
       '@durable-streams/tanstack-ai-transport':
         specifier: ^0.0.10
         version: 0.0.10
+      '@inth/integrations':
+        specifier: 1.0.0
+        version: 1.0.0(typescript@6.0.2)
+      '@inth/tanstack-start':
+        specifier: 1.0.0
+        version: 1.0.0(@tanstack/react-router@1.170.41(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(@tanstack/react-start@1.168.60(esbuild@0.27.4)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(rolldown@1.0.3)(vite@8.0.16(@types/node@25.5.0)(esbuild@0.27.4)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.0)))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)
       '@js-temporal/polyfill':
         specifier: ^0.5.1
         version: 0.5.1
@@ -697,55 +691,6 @@ packages:
 
   '@braintree/sanitize-url@7.1.2':
     resolution: {integrity: sha512-jigsZK+sMF/cuiB7sERuo9V7N9jx+dhmHHnQyDSVdpZwVutaBu7WvNYqMDLSgFgfB30n452TP3vjDAvFC973mA==}
-
-  '@c15t/core@3.2.2':
-    resolution: {integrity: sha512-GqMuXlTUqz8CHUvuof8+boAi0o4b/Qmhuh599gB05EerWzU78TywVqEOT48ymEhzZHMiPwhZO8J29nVm91kdVA==}
-
-  '@c15t/dev-tools@3.2.2':
-    resolution: {integrity: sha512-K+yO0sF77b4s8UlSMU788huSU7M1KMzWJi4LiJk0GTLU1UcJUBMH/cLA4+xSTRVP6QRCG9EW+mrQQTZfKh4qJw==}
-
-  '@c15t/iab@3.2.2':
-    resolution: {integrity: sha512-67Cun+PxdJPYHMuSgZHrje88XtqokDF7s3P18r00vTPl+aoQfpr1qGanFFmGXLAP3zjt1JAJr67Nw33+RzhNnw==}
-
-  '@c15t/integrations@3.2.2':
-    resolution: {integrity: sha512-XZ15go4p8uxycLaOMcXz/wYlOcBGrLn14oDNm7pF3QPBgMKAkKDrWSZUixYvU7T/NzvcIvUHBBTCc5deqjz50Q==}
-
-  '@c15t/react@3.2.2':
-    resolution: {integrity: sha512-afO5v1F/N4ZGGrZhPZd3y+boQMWKKRMfbM4x5YthlP69bXL7smKRQV9YY2QOxm/9BqLUCqDWD0Y3be3n4kqJ0g==}
-    peerDependencies:
-      react: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
-      react-dom: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      react:
-        optional: true
-      react-dom:
-        optional: true
-
-  '@c15t/schema@3.1.3':
-    resolution: {integrity: sha512-ZRa32yJgblybMF4SZQItPgRdMU+wRxu5NFYcg6vJHHhiWkutXszF8DZYmUrAzv/AtUcoxaftyVQd6s5ZksTRwg==}
-
-  '@c15t/tanstack-start@3.2.2':
-    resolution: {integrity: sha512-k2qaYR+ckMxbI6y9NrZ1eZLK8KPFikyCsGxvlTtPAeAIq0WYmRIBcUMDohqtjEpUhS25kiGKY3+tWxx+lnI9TQ==}
-    peerDependencies:
-      '@tanstack/react-router': ^1.170.41
-      '@tanstack/react-start': ^1.168.60
-      react: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
-      react-dom: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@tanstack/react-router':
-        optional: true
-      '@tanstack/react-start':
-        optional: true
-      react:
-        optional: true
-      react-dom:
-        optional: true
-
-  '@c15t/translations@3.2.2':
-    resolution: {integrity: sha512-hjtwHbyOFtbG0iEIBmgiyZH1fQpxxnKR4voQTywZD+uKd0Vb1asgzb27WcL+Dua3pBcNFw0nbH6KTxwe+d3vHg==}
-
-  '@c15t/ui@3.1.2':
-    resolution: {integrity: sha512-xo758DbRhhlXAGLVRkwdgA6Ke6Zzx+C9EKt28a2WnVMXqXR+FyUy3ko4OE0CVgiBB8zYvCbJupGA2NrN7uZvsg==}
 
   '@cfworker/json-schema@4.1.1':
     resolution: {integrity: sha512-gAmrUZSGtKc3AiBL71iNWxDsyUC5uMaKKGdvzYsBoTW/xi42JQHl7eKV2OYzCUqvc+D2RCcf7EXY2iCyFIk6og==}
@@ -1977,6 +1922,40 @@ packages:
     engines: {node: '>=20.9.0'}
     cpu: [x64]
     os: [win32]
+
+  '@inth/integrations@1.0.0':
+    resolution: {integrity: sha512-Sx22RiaQkMoXsrux736FQOL3OGmYnlGDzdkty466EF0c5/zqFcHN0pwIXGVpISuL+GFZrXZ7FjKF6EfSlNrj0w==}
+
+  '@inth/react@1.0.0':
+    resolution: {integrity: sha512-Wh5Igo1uI+Q2AXzDPCynRnQ0iB0d2072DfQ7smkQiYYd3OlGeFMH6MOcFGhgkKewpGfB3q62X+HGohjzjFwCvQ==}
+    peerDependencies:
+      react: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
+      react-dom: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      react:
+        optional: true
+      react-dom:
+        optional: true
+
+  '@inth/sdk@1.0.0':
+    resolution: {integrity: sha512-e/6bXf++KtNJVf0J5s08wQk6Va0IH5j9rmKMEox23ZLR3/LncKL1gkIqRlIh66ZoTmnAQ6mRTmH2C3F2uIKuGQ==}
+
+  '@inth/tanstack-start@1.0.0':
+    resolution: {integrity: sha512-MyXI5XiyyK7LF2oqGcuoiXENRIxKg7k3mz9EL19QsI7WAaEVlvdBuKU/gAukmryZZQqQk+DM99KHj3VtpBdhgw==}
+    peerDependencies:
+      '@tanstack/react-router': ^1.170.41
+      '@tanstack/react-start': ^1.168.60
+      react: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
+      react-dom: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@tanstack/react-router':
+        optional: true
+      '@tanstack/react-start':
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
 
   '@isaacs/fs-minipass@4.0.1':
     resolution: {integrity: sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==}
@@ -7556,6 +7535,13 @@ packages:
     resolution: {integrity: sha512-LgO3D9yZJjApUiuUfl9iFAwrtaX4+lok3wJIqttGoKCHlWUqHqbQpnxCf82L8FjgKsh4iGo78hqJwgL8F6To2A==}
     engines: {node: '>=14.0.0'}
 
+  tldts-core@7.6.6:
+    resolution: {integrity: sha512-WcgEuYSUY9eVtmGxUBFaKiTsjagUcZnyJJQMcP8db+s4jVItviIr6xScEoXHYrncORvePkWp+1r2jINTAJ/v4g==}
+
+  tldts@7.5.5:
+    resolution: {integrity: sha512-Hy6IImaWALzJOgCIss4gIFi4G0M9lqk95pFKCUVxQPZw+biZ1Pv6f28JpYgahpJB+BufA0HYsIU/aP/WIx3KRg==}
+    hasBin: true
+
   tmp-promise@3.0.3:
     resolution: {integrity: sha512-RwM7MoPojPxsOBYnyd2hy0bxtIlVrihNs9pj5SUvY8Zz1sQcQG2tG1hSr8PDxfgEB8RNKDhqbIlroIarSNDNsQ==}
 
@@ -8428,79 +8414,6 @@ snapshots:
       '@types/react': 19.2.14
 
   '@braintree/sanitize-url@7.1.2': {}
-
-  '@c15t/core@3.2.2(typescript@6.0.2)':
-    dependencies:
-      '@c15t/schema': 3.1.3(typescript@6.0.2)
-      '@c15t/translations': 3.2.2
-    transitivePeerDependencies:
-      - typescript
-
-  '@c15t/dev-tools@3.2.2(typescript@6.0.2)':
-    dependencies:
-      '@c15t/core': 3.2.2(typescript@6.0.2)
-    transitivePeerDependencies:
-      - typescript
-
-  '@c15t/iab@3.2.2(typescript@6.0.2)':
-    dependencies:
-      '@c15t/core': 3.2.2(typescript@6.0.2)
-      '@c15t/schema': 3.1.3(typescript@6.0.2)
-      '@iabtechlabtcf/core': 1.5.22
-    transitivePeerDependencies:
-      - typescript
-
-  '@c15t/integrations@3.2.2(typescript@6.0.2)':
-    dependencies:
-      '@c15t/core': 3.2.2(typescript@6.0.2)
-    transitivePeerDependencies:
-      - typescript
-
-  '@c15t/react@3.2.2(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)':
-    dependencies:
-      '@c15t/core': 3.2.2(typescript@6.0.2)
-      '@c15t/dev-tools': 3.2.2(typescript@6.0.2)
-      '@c15t/iab': 3.2.2(typescript@6.0.2)
-      '@c15t/schema': 3.1.3(typescript@6.0.2)
-      '@c15t/translations': 3.2.2
-      '@c15t/ui': 3.1.2(typescript@6.0.2)
-      '@types/google.maps': 3.65.3
-    optionalDependencies:
-      react: 19.2.3
-      react-dom: 19.2.3(react@19.2.3)
-    transitivePeerDependencies:
-      - typescript
-
-  '@c15t/schema@3.1.3(typescript@6.0.2)':
-    dependencies:
-      '@c15t/translations': 3.2.2
-      base-x: 5.0.1
-      valibot: 1.4.2(typescript@6.0.2)
-    transitivePeerDependencies:
-      - typescript
-
-  '@c15t/tanstack-start@3.2.2(@tanstack/react-router@1.170.41(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(@tanstack/react-start@1.168.60(esbuild@0.27.4)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(rolldown@1.0.3)(vite@8.0.16(@types/node@25.5.0)(esbuild@0.27.4)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.0)))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)':
-    dependencies:
-      '@c15t/core': 3.2.2(typescript@6.0.2)
-      '@c15t/react': 3.2.2(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)
-      '@c15t/schema': 3.1.3(typescript@6.0.2)
-      '@c15t/translations': 3.2.2
-    optionalDependencies:
-      '@tanstack/react-router': 1.170.41(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
-      '@tanstack/react-start': 1.168.60(esbuild@0.27.4)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(rolldown@1.0.3)(vite@8.0.16(@types/node@25.5.0)(esbuild@0.27.4)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.0))
-      react: 19.2.3
-      react-dom: 19.2.3(react@19.2.3)
-    transitivePeerDependencies:
-      - typescript
-
-  '@c15t/translations@3.2.2': {}
-
-  '@c15t/ui@3.1.2(typescript@6.0.2)':
-    dependencies:
-      '@c15t/core': 3.2.2(typescript@6.0.2)
-      '@c15t/translations': 3.2.2
-    transitivePeerDependencies:
-      - typescript
 
   '@cfworker/json-schema@4.1.1': {}
 
@@ -9438,6 +9351,42 @@ snapshots:
 
   '@img/sharp-win32-x64@0.35.4':
     optional: true
+
+  '@inth/integrations@1.0.0(typescript@6.0.2)':
+    dependencies:
+      '@inth/sdk': 1.0.0(typescript@6.0.2)
+    transitivePeerDependencies:
+      - typescript
+
+  '@inth/react@1.0.0(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)':
+    dependencies:
+      '@inth/sdk': 1.0.0(typescript@6.0.2)
+    optionalDependencies:
+      react: 19.2.3
+      react-dom: 19.2.3(react@19.2.3)
+    transitivePeerDependencies:
+      - typescript
+
+  '@inth/sdk@1.0.0(typescript@6.0.2)':
+    dependencies:
+      '@iabtechlabtcf/core': 1.5.22
+      base-x: 5.0.1
+      tldts: 7.5.5
+      valibot: 1.4.2(typescript@6.0.2)
+    transitivePeerDependencies:
+      - typescript
+
+  '@inth/tanstack-start@1.0.0(@tanstack/react-router@1.170.41(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(@tanstack/react-start@1.168.60(esbuild@0.27.4)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(rolldown@1.0.3)(vite@8.0.16(@types/node@25.5.0)(esbuild@0.27.4)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.0)))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)':
+    dependencies:
+      '@inth/react': 1.0.0(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)
+      '@inth/sdk': 1.0.0(typescript@6.0.2)
+    optionalDependencies:
+      '@tanstack/react-router': 1.170.41(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+      '@tanstack/react-start': 1.168.60(esbuild@0.27.4)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(rolldown@1.0.3)(vite@8.0.16(@types/node@25.5.0)(esbuild@0.27.4)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.0))
+      react: 19.2.3
+      react-dom: 19.2.3(react@19.2.3)
+    transitivePeerDependencies:
+      - typescript
 
   '@isaacs/fs-minipass@4.0.1':
     dependencies:
@@ -15280,6 +15229,12 @@ snapshots:
   tinypool@2.1.0: {}
 
   tinyrainbow@3.2.0: {}
+
+  tldts-core@7.6.6: {}
+
+  tldts@7.5.5:
+    dependencies:
+      tldts-core: 7.6.6
 
   tmp-promise@3.0.3:
     dependencies:

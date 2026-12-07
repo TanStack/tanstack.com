@@ -1,6 +1,6 @@
 import type * as React from 'react'
 import { Link } from '@tanstack/react-router'
-import { ConsentDialogLink } from '@c15t/tanstack-start/components/consent-dialog-link'
+import { PrivacyChoicesLink } from '@inth/tanstack-start'
 import { LinkedinLogoIcon } from '@phosphor-icons/react/LinkedinLogo'
 import { BSkyIcon } from '~/components/icons/BSkyIcon'
 import { BrandXIcon } from '~/components/icons/BrandXIcon'
@@ -181,11 +181,10 @@ export function Footer() {
                   </li>
                 ))}
                 <li>
-                  <ConsentDialogLink
+                  {/* The active policy sets the label. */}
+                  <PrivacyChoicesLink
                     className={`${footerLinkClassName} cursor-pointer`}
-                  >
-                    Privacy settings
-                  </ConsentDialogLink>
+                  />
                 </li>
               </ul>
             </nav>

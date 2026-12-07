@@ -1,4 +1,4 @@
-import { createConsentStateHandler } from '@c15t/tanstack-start/server'
+import { createConsentStateHandler } from '@inth/tanstack-start/server'
 import { createServerFn } from '@tanstack/react-start'
 import { consentOptions } from './consent.server'
 

@@ -77,7 +77,7 @@ function useStickyConsentBar() {
 
     function update() {
       const bar = document.querySelector(
-        '[data-testid="consent-banner-root"][data-variant="bar"]',
+        '[data-testid="consent-banner-root"][data-placement="banner-bottom"]',
       )
       if (stuckAt !== undefined) {
         if (bar && window.scrollY >= stuckAt) return
@@ -128,7 +128,11 @@ function Index() {
   return (
     <>
       <Scarf id={homepageScarfPixel} path="/" />
-      <main className="home-grain max-w-full z-10 space-y-24 md:space-y-32 lg:space-y-40">
+      {/* data-homepage scopes the sticky consent bar rules in app.css. */}
+      <main
+        data-homepage=""
+        className="home-grain max-w-full z-10 space-y-24 md:space-y-32 lg:space-y-40"
+      >
         {/* Hero — Figma node 802:2027. Full-bleed palm and sky:
             headline bottom-left, description + CTA bottom-right. The sky is
             always light, so text uses a mode-stable dark token (neutral-500)

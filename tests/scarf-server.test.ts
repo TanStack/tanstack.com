@@ -38,23 +38,46 @@ test('forwards the visitor IP and user agent, without queries or cookies', () =>
   assert.ok(!event.url.includes('secret'))
 })
 
-test('browser requests are left to the consent-gated pixel', () => {
-  const browsers: Array<Record<string, string>> = [
-    { 'sec-fetch-dest': 'document', 'user-agent': 'Mozilla/5.0' },
-    { 'sec-fetch-mode': 'navigate', 'user-agent': 'Mozilla/5.0' },
-  ]
-  for (const headers of browsers) {
+// An Inth v4 consent cookie. g is the granted-purpose bitmask; 8 is Analytics.
+function consentCookie(analytics: boolean) {
+  const granted = analytics ? 8 : 0
+  return `inth=v=4&r=r1&p=0&g=${granted}&o=&x=&t=${Date.now().toString(36)}`
+}
+
+const browsers: Array<Record<string, string>> = [
+  { 'sec-fetch-dest': 'document', 'user-agent': 'Mozilla/5.0' },
+  { 'sec-fetch-mode': 'navigate', 'user-agent': 'Mozilla/5.0' },
+]
+
+test('browser requests count only after the visitor allows Analytics', () => {
+  for (const browser of browsers) {
     assert.equal(
-      createScarfServerRequest(incoming('/', headers), content()),
+      createScarfServerRequest(incoming('/', browser), content()),
       null,
     )
+    assert.equal(
+      createScarfServerRequest(
+        incoming('/', { ...browser, cookie: consentCookie(false) }),
+        content(),
+      ),
+      null,
+    )
+    assert.ok(
+      createScarfServerRequest(
+        incoming('/', { ...browser, cookie: consentCookie(true) }),
+        content(),
+      ),
+    )
   }
-  // Crawlers and agents send no Sec-Fetch headers.
+  // Crawlers and agents send no Sec-Fetch headers and no consent cookie.
   assert.ok(createScarfServerRequest(incoming('/'), content()))
 })
 
-test('crawler requests stay in the server request dataset, never page_view or pixels', () => {
-  const event = createScarfServerRequest(incoming('/'), content())
+test('browser requests stay in the server request dataset, never page_view or pixels', () => {
+  const event = createScarfServerRequest(
+    incoming('/', { ...browsers[0], cookie: consentCookie(true) }),
+    content(),
+  )
   assert.ok(event)
   const url = new URL(event.url)
   assert.equal(url.pathname, '/site-events')

@@ -1,6 +1,5 @@
 import * as React from 'react'
 import {
-  getPartnerHref,
   partners as allPartners,
   PartnerImage,
   partnerTierBandColor,
@@ -113,7 +112,7 @@ function PartnerGridItem({
   })
 
   const layout = tierLayout[partner.tier ?? 'bronze']
-  const href = getPartnerHref(partner, analyticsPlacement)
+  const href = partner.href
 
   return (
     <a

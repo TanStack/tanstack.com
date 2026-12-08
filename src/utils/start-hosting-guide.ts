@@ -5,8 +5,6 @@ const hostingPartnersElement =
   '<start-hosting-partners></start-hosting-partners>'
 const lovableLogoElement =
   '<start-hosting-lovable-logo></start-hosting-lovable-logo>'
-const renderLogoElement =
-  '<start-hosting-render-logo></start-hosting-render-logo>'
 const vercelLogoElement =
   '<start-hosting-vercel-logo></start-hosting-vercel-logo>'
 
@@ -18,7 +16,7 @@ type HostingGuideSection = {
   partnerId?: string
 }
 
-const generatedHostingPartnerSections: Array<HostingGuideSection> = [
+const generatedHostingSections: Array<HostingGuideSection> = [
   {
     content: `### Lovable ⭐ _Official Partner_
 
@@ -77,9 +75,7 @@ See Vercel's [TanStack Start deployment guide](https://vercel.com/kb/guide/deplo
     partnerId: 'vercel',
   },
   {
-    content: `### Render ⭐ _Official Partner_
-
-${renderLogoElement}
+    content: `### Render
 
 TanStack Start runs on Render as a Node web service built with Nitro. The TanStack CLI can add the current Nitro setup, start script, and Render Blueprint:
 
@@ -114,16 +110,16 @@ services:
         value: 0.0.0.0
 \`\`\`
 
-Push the repository to GitHub, GitLab, or Bitbucket, then choose **New > Blueprint** in [Render](https://render.com/tanstack?utm_source=tanstack&utm_medium=referral&utm_campaign=gold-launch). Render supplies \`PORT\`, and Nitro reads it at runtime. Add secret environment values in the Render Dashboard instead of committing them to \`render.yaml\`.
+Push the repository to GitHub, GitLab, or Bitbucket, then choose **New > Blueprint** in [Render](https://dashboard.render.com/). Render supplies \`PORT\`, and Nitro reads it at runtime. Add secret environment values in the Render Dashboard instead of committing them to \`render.yaml\`.
 
 See Render's [Blueprint documentation](https://render.com/docs/infrastructure-as-code) and [environment variable documentation](https://render.com/docs/configure-environment-variables) for more configuration options.`,
-    isOfficialPartner: true,
+    isOfficialPartner: false,
     partnerId: 'render',
   },
 ]
 
 const generatedHostingPartnerIds = new Set(
-  generatedHostingPartnerSections.flatMap((section) =>
+  generatedHostingSections.flatMap((section) =>
     section.partnerId ? [section.partnerId] : [],
   ),
 )
@@ -132,8 +128,6 @@ const hostingPartnersElementPattern =
   /^\s*<start-hosting-partners>\s*<\/start-hosting-partners>\s*$/i
 const lovableLogoElementPattern =
   /^\s*<start-hosting-lovable-logo>\s*<\/start-hosting-lovable-logo>\s*$/i
-const renderLogoElementPattern =
-  /^\s*<start-hosting-render-logo>\s*<\/start-hosting-render-logo>\s*$/i
 const vercelLogoElementPattern =
   /^\s*<start-hosting-vercel-logo>\s*<\/start-hosting-vercel-logo>\s*$/i
 
@@ -183,8 +177,8 @@ export function renderDynamicStartHostingGuide(
   )
 
   const partnerSectionById = new Map(
-    [...generatedHostingPartnerSections, ...partnerSections]
-      .filter((section) => section.partnerId !== undefined)
+    [...generatedHostingSections, ...partnerSections]
+      .filter((section) => section.isOfficialPartner && section.partnerId)
       .map((section) => [section.partnerId, section]),
   )
   const orderedPartnerSections = orderedPartners
@@ -213,7 +207,12 @@ export function renderDynamicStartHostingGuide(
     ]
       .map((section) => section.content)
       .join('\n\n')}`,
-    `## Other deployment targets\n\n${otherSections
+    `## Other deployment targets\n\n${[
+      ...otherSections,
+      ...generatedHostingSections.filter(
+        (section) => !section.isOfficialPartner,
+      ),
+    ]
       .map((section) => section.content)
       .join('\n\n')}`,
   ].join('\n\n')
@@ -235,10 +234,6 @@ export function mapStartHostingPartnerElements(
 
       if (lovableLogoElementPattern.test(block.value)) {
         return createComponentBlock('start-hosting-lovable-logo')
-      }
-
-      if (renderLogoElementPattern.test(block.value)) {
-        return createComponentBlock('start-hosting-render-logo')
       }
 
       if (vercelLogoElementPattern.test(block.value)) {

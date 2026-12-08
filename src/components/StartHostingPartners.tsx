@@ -21,7 +21,6 @@ const startHostingGuideAnchors: Record<string, string | undefined> = {
   lovable: 'lovable-official-partner',
   netlify: 'netlify-official-partner',
   railway: 'railway-official-partner',
-  render: 'render-official-partner',
   vercel: 'vercel-official-partner',
 }
 
@@ -42,10 +41,6 @@ function StartHostingPartnerLogo({ partnerId }: { partnerId: string }) {
 
 export function StartHostingLovableLogo() {
   return <StartHostingPartnerLogo partnerId="lovable" />
-}
-
-export function StartHostingRenderLogo() {
-  return <StartHostingPartnerLogo partnerId="render" />
 }
 
 export function StartHostingVercelLogo() {

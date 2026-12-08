@@ -73,11 +73,6 @@ const contributions: Record<string, { href: string; description: string }> = {
     description:
       'made Start deploy with zero config, added Railway Sandboxes as a TanStack AI provider, and built templates for Start apps and sandboxed coding agents.',
   },
-  render: {
-    href: 'https://render.com/templates/tanstack-start',
-    description:
-      'offers a Start deployment template with server rendering, server functions, and health checks already wired up.',
-  },
   vercel: {
     href: 'https://vercel.com/templates/eve/eve-tanstack-agent',
     description:

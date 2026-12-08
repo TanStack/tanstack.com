@@ -1,7 +1,6 @@
 import * as React from 'react'
 import {
   PartnerImage,
-  getPartnerHref,
   partnerTierLabels,
   partners as allPartners,
   type PartnerTier,
@@ -226,7 +225,7 @@ function PartnerPyramidLink({
       slot_index: index,
     },
   })
-  const href = getPartnerHref(partner, analyticsPlacement)
+  const href = partner.href
 
   return (
     <a

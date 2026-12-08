@@ -5,6 +5,9 @@ import { Tooltip } from '~/ui/Tooltip'
 
 const minimumSponsorWeight = 0.05
 const maximumSponsorSize = 0.65
+// Each tile is a link, so in absolute-size mode none is drawn smaller than the
+// WCAG 2.5.8 minimum target size, even when `--logo-scale` shrinks the rest.
+const minimumTargetSize = 24
 
 type WeightedSponsor = {
   id: string
@@ -136,12 +139,14 @@ function splitFreeRectangles(
 function packSponsorSquares({
   gap,
   height,
+  minimumSize = 0,
   scale,
   sponsors,
   width,
 }: {
   gap: number
   height: number
+  minimumSize?: number
   scale: number
   sponsors: Array<WeightedSponsor>
   width: number
@@ -157,7 +162,7 @@ function packSponsorSquares({
   const squares: Array<SponsorSquare> = []
 
   for (const sponsor of sponsors) {
-    const size = Math.sqrt(sponsor.weight) * scale
+    const size = Math.max(minimumSize, Math.sqrt(sponsor.weight) * scale)
     const packedSize = size + gap
     let bestRectangle: FreeRectangle | undefined
     let bestShortSideFit = Infinity
@@ -307,6 +312,7 @@ export default function OssSponsors({
             ? (packSponsorSquares({
                 gap,
                 height: Infinity,
+                minimumSize: minimumTargetSize,
                 scale: logoScale,
                 sponsors: weightedSponsors,
                 width,

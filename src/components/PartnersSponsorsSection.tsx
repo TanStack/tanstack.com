@@ -24,6 +24,10 @@ type PartnersSponsorsSectionProps = {
   className?: string
 }
 
+// Height the OSS grid settles at with the current sponsor list (~155 tiles),
+// measured per breakpoint, so the page doesn't jump when the list loads.
+const ossGridReservedHeight = 'h-[364px] sm:h-60 xl:h-64'
+
 function OssSponsorsBand() {
   const { data: sponsors } = useQuery({
     queryKey: ['sponsors'],
@@ -35,9 +39,19 @@ function OssSponsorsBand() {
     <div id="sponsors" className="scroll-mt-24">
       <PartnerRuleHeading>OSS Sponsors</PartnerRuleHeading>
       <div className="px-4 py-10">
-        {sponsors?.length ? (
+        {sponsors?.length !== 0 ? (
           <div className="mx-auto mb-8 max-w-[calc(768px*var(--logo-scale))]">
-            <OssSponsors sponsors={sponsors} tileSizeRange={ossTileSizeRange} />
+            {sponsors ? (
+              <OssSponsors
+                sponsors={sponsors}
+                tileSizeRange={ossTileSizeRange}
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className={`animate-pulse rounded-2xl bg-gray-200/70 dark:bg-gray-800/70 ${ossGridReservedHeight}`}
+              />
+            )}
           </div>
         ) : null}
         <p className="mx-auto max-w-(--breakpoint-sm) text-center text-ds-body-md text-text-secondary">
@@ -112,7 +126,9 @@ function PartnersSponsorsSkeleton() {
           </div>
         ))}
         <div className="h-10 animate-pulse bg-gray-200/70 dark:bg-gray-800/70" />
-        <div className="h-[420px] animate-pulse bg-white/70 sm:h-[480px] lg:h-[540px] dark:bg-gray-950/60" />
+        <div
+          className={`animate-pulse bg-white/70 dark:bg-gray-950/60 ${ossGridReservedHeight}`}
+        />
       </div>
     </div>
   )

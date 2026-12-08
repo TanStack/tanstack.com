@@ -122,7 +122,6 @@ import { Route as PartnersIndexRouteImport } from './routes/partners.index'
 import { Route as PartnersPartnerRouteImport } from './routes/partners.$partner'
 import { Route as PartnersNetlifyRouteImport } from './routes/partners.netlify'
 import { Route as PartnersRailwayRouteImport } from './routes/partners.railway'
-import { Route as PartnersRenderRouteImport } from './routes/partners.render'
 import { Route as ShopIndexRouteImport } from './routes/shop.index'
 import { Route as ShopHandleRouteImport } from './routes/shop.$handle'
 import { Route as ShopCartRouteImport } from './routes/shop.cart'
@@ -899,11 +898,6 @@ const PartnersNetlifyRoute = PartnersNetlifyRouteImport.update({
 const PartnersRailwayRoute = PartnersRailwayRouteImport.update({
   id: '/railway',
   path: '/railway',
-  getParentRoute: () => PartnersRoute,
-} as any)
-const PartnersRenderRoute = PartnersRenderRouteImport.update({
-  id: '/render',
-  path: '/render',
   getParentRoute: () => PartnersRoute,
 } as any)
 const ShopIndexRoute = ShopIndexRouteImport.update({
@@ -2168,7 +2162,6 @@ export interface FileRoutesByFullPath {
   '/partners/$partner': typeof PartnersPartnerRoute
   '/partners/netlify': typeof PartnersNetlifyRoute
   '/partners/railway': typeof PartnersRailwayRoute
-  '/partners/render': typeof PartnersRenderRoute
   '/shop/$handle': typeof ShopHandleRoute
   '/shop/cart': typeof ShopCartRoute
   '/shop/search': typeof ShopSearchRoute
@@ -2484,7 +2477,6 @@ export interface FileRoutesByTo {
   '/partners/$partner': typeof PartnersPartnerRoute
   '/partners/netlify': typeof PartnersNetlifyRoute
   '/partners/railway': typeof PartnersRailwayRoute
-  '/partners/render': typeof PartnersRenderRoute
   '/shop/$handle': typeof ShopHandleRoute
   '/shop/cart': typeof ShopCartRoute
   '/shop/search': typeof ShopSearchRoute
@@ -2807,7 +2799,6 @@ export interface FileRoutesById {
   '/partners/$partner': typeof PartnersPartnerRoute
   '/partners/netlify': typeof PartnersNetlifyRoute
   '/partners/railway': typeof PartnersRailwayRoute
-  '/partners/render': typeof PartnersRenderRoute
   '/shop/$handle': typeof ShopHandleRoute
   '/shop/cart': typeof ShopCartRoute
   '/shop/search': typeof ShopSearchRoute
@@ -3134,7 +3125,6 @@ export interface FileRouteTypes {
     | '/partners/$partner'
     | '/partners/netlify'
     | '/partners/railway'
-    | '/partners/render'
     | '/shop/$handle'
     | '/shop/cart'
     | '/shop/search'
@@ -3450,7 +3440,6 @@ export interface FileRouteTypes {
     | '/partners/$partner'
     | '/partners/netlify'
     | '/partners/railway'
-    | '/partners/render'
     | '/shop/$handle'
     | '/shop/cart'
     | '/shop/search'
@@ -3772,7 +3761,6 @@ export interface FileRouteTypes {
     | '/partners/$partner'
     | '/partners/netlify'
     | '/partners/railway'
-    | '/partners/render'
     | '/shop/$handle'
     | '/shop/cart'
     | '/shop/search'
@@ -4939,13 +4927,6 @@ declare module '@tanstack/react-router' {
       path: '/railway'
       fullPath: '/partners/railway'
       preLoaderRoute: typeof PartnersRailwayRouteImport
-      parentRoute: typeof PartnersRoute
-    }
-    '/partners/render': {
-      id: '/partners/render'
-      path: '/render'
-      fullPath: '/partners/render'
-      preLoaderRoute: typeof PartnersRenderRouteImport
       parentRoute: typeof PartnersRoute
     }
     '/shop/': {
@@ -6804,7 +6785,6 @@ interface PartnersRouteChildren {
   PartnersPartnerRoute: typeof PartnersPartnerRoute
   PartnersNetlifyRoute: typeof PartnersNetlifyRoute
   PartnersRailwayRoute: typeof PartnersRailwayRoute
-  PartnersRenderRoute: typeof PartnersRenderRoute
   PartnersIndexRoute: typeof PartnersIndexRoute
 }
 
@@ -6812,7 +6792,6 @@ const PartnersRouteChildren: PartnersRouteChildren = {
   PartnersPartnerRoute: PartnersPartnerRoute,
   PartnersNetlifyRoute: PartnersNetlifyRoute,
   PartnersRailwayRoute: PartnersRailwayRoute,
-  PartnersRenderRoute: PartnersRenderRoute,
   PartnersIndexRoute: PartnersIndexRoute,
 }
 

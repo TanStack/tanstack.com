@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { twMerge } from 'tailwind-merge'
 import {
-  getPartnerHref,
   partnerTierFlares,
   partnerTierLabels,
   type PartnerTier,
@@ -177,7 +176,7 @@ function PartnerRailLogo({
     },
   })
 
-  const href = getPartnerHref(partner, analyticsPlacement)
+  const href = partner.href
 
   return (
     <a

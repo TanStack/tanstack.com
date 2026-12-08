@@ -67,12 +67,9 @@ export const PROVIDER_INFO: Record<DeployProvider, ProviderInfo> = {
     name: 'Render',
     color: '#46E3B7',
     deployUrl: (owner, repo) => {
-      const url = new URL('https://render.com/tanstack')
+      const url = new URL('https://render.com/deploy')
 
       url.searchParams.set('repo', `https://github.com/${owner}/${repo}`)
-      url.searchParams.set('utm_source', 'tanstack')
-      url.searchParams.set('utm_medium', 'referral')
-      url.searchParams.set('utm_campaign', 'gold-launch')
 
       return url.toString()
     },

@@ -45,7 +45,6 @@ describe('renderDynamicStartHostingGuide', () => {
     const result = renderDynamicStartHostingGuide(source, [
       { id: 'railway', name: 'Railway' },
       { id: 'cloudflare', name: 'Cloudflare' },
-      { id: 'render', name: 'Render' },
       { id: 'lovable', name: 'Lovable' },
       { id: 'vercel', name: 'Vercel' },
       { id: 'netlify', name: 'Netlify' },
@@ -58,10 +57,7 @@ describe('renderDynamicStartHostingGuide', () => {
       result,
       /<start-hosting-lovable-logo><\/start-hosting-lovable-logo>/,
     )
-    assert.match(
-      result,
-      /<start-hosting-render-logo><\/start-hosting-render-logo>/,
-    )
+    assert.doesNotMatch(result, /start-hosting-render-logo|Render ⭐/)
     assert.match(
       result,
       /<start-hosting-vercel-logo><\/start-hosting-vercel-logo>/,
@@ -73,10 +69,6 @@ describe('renderDynamicStartHostingGuide', () => {
     )
     assert.ok(
       result.indexOf('Cloudflare instructions.') <
-        result.indexOf('TanStack Start runs on Render as a Node web service'),
-    )
-    assert.ok(
-      result.indexOf('TanStack Start runs on Render as a Node web service') <
         result.indexOf('Lovable is different from a general-purpose'),
     )
     assert.ok(
@@ -94,6 +86,10 @@ describe('renderDynamicStartHostingGuide', () => {
     assert.ok(
       result.indexOf('Other deployment targets') <
         result.indexOf('Nitro instructions.'),
+    )
+    assert.match(
+      result,
+      /## Other deployment targets[\s\S]*### Render\n\nTanStack Start runs on Render/,
     )
   })
 
@@ -127,7 +123,7 @@ describe('renderDynamicStartHostingGuide', () => {
   })
 
   it('maps partner logo placeholders to renderable component nodes', () => {
-    for (const partnerId of ['lovable', 'render', 'vercel']) {
+    for (const partnerId of ['lovable', 'vercel']) {
       const tagName = `start-hosting-${partnerId}-logo`
       const document = mapStartHostingPartnerElements(
         parseSiteMarkdown(`<${tagName}></${tagName}>`),

@@ -23,7 +23,6 @@ import { MarkdownLink } from './MarkdownLink'
 import {
   StartHostingLovableLogo,
   StartHostingPartners,
-  StartHostingRenderLogo,
   StartHostingVercelLogo,
 } from '~/components/StartHostingPartners'
 import {
@@ -272,7 +271,6 @@ function createMarkdownComponents(
     'previous-partner-list': PreviousPartnerList,
     'start-hosting-lovable-logo': StartHostingLovableLogo,
     'start-hosting-partners': StartHostingPartners,
-    'start-hosting-render-logo': StartHostingRenderLogo,
     'start-hosting-vercel-logo': StartHostingVercelLogo,
     table: TableElement,
   }

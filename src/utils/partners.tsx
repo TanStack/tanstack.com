@@ -53,7 +53,6 @@ import {
   getPartnersForPlacement,
   type PartnerPlacementContext,
 } from '~/utils/partner-placement'
-import type { PartnerPlacement } from '~/utils/analytics'
 
 function LearnMoreButton() {
   return (
@@ -1487,25 +1486,19 @@ const railway = ((): Partner => {
 })()
 
 const render = ((): Partner => {
-  const href =
-    'https://render.com/tanstack?utm_source=tanstack&utm_medium=referral&utm_campaign=gold-launch'
-
   return {
     name: 'Render',
     id: 'render',
     relatedProducts: ['start'],
-    status: 'active',
+    status: 'inactive',
+    startDate: 'Sep 2026',
+    endDate: 'Dec 2026',
     lastReviewedAt: currentPartnerReviewDate,
     tier: 'gold',
     uniqueConstraints: ['hosting'],
-    href,
-    canonicalHref: 'https://render.com/tanstack',
+    href: 'https://render.com/',
+    canonicalHref: 'https://render.com/',
     resources: [
-      {
-        kind: 'announcement',
-        label: 'TanStack + Render partnership',
-        href: '/blog/render-partnership',
-      },
       {
         kind: 'documentation',
         label: 'TanStack Start hosting guide',
@@ -2267,27 +2260,4 @@ export function composeApplicationStarterInput(
 
 export function getPartnerById(partnerId: string) {
   return partners.find((partner) => partner.id === partnerId)
-}
-
-const renderPlacementUtmContent: Partial<Record<PartnerPlacement, string>> = {
-  home_grid: 'home_grid',
-  library_grid: 'library_grid',
-  docs_rail: 'docs_rail',
-  docs_strip: 'docs_strip',
-}
-
-export function getPartnerHref(
-  partner: Pick<Partner, 'id' | 'href'>,
-  placement?: PartnerPlacement,
-): string {
-  if (partner.id !== 'render' || !placement) {
-    return partner.href
-  }
-
-  const utmContent = renderPlacementUtmContent[placement]
-  if (!utmContent) {
-    return partner.href
-  }
-
-  return `https://render.com/tanstack?utm_source=tanstack&utm_medium=referral&utm_campaign=gold-launch&utm_content=${utmContent}`
 }

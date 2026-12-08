@@ -19,7 +19,6 @@ import { categoryOf, categoryTextColor } from '~/libraries/categories'
 import { frameworkOptions } from '~/libraries/frameworks'
 import { twMerge } from 'tailwind-merge'
 import {
-  getPartnerHref,
   partners,
   PartnerImage,
   partnerTiers,
@@ -196,7 +195,7 @@ function DocsPartnerSlotLink({
     },
   })
   const compactImageConfig = getCompactPartnerImageConfig(partner.image)
-  const href = getPartnerHref(partner, 'docs_strip')
+  const href = partner.href
 
   const onClick = () => {
     let destinationHost: string | undefined

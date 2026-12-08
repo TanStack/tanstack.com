@@ -180,7 +180,7 @@ export function PartnersPyramid({
   }))
 
   return (
-    <div className="space-y-12">
+    <div className="space-y-17">
       {tiers.map((row) => (
         <section key={row.tier}>
           {/* Same gap above the logos as `space-y-12` leaves below them. */}

@@ -83,7 +83,7 @@ export function PartnersSponsorsContent({
       className={`scroll-mt-24 px-4 md:mx-auto lg:max-w-(--breakpoint-lg) xl:max-w-(--breakpoint-xl) ${logoScaleClassName}`}
     >
       <PartnersPyramid analyticsPlacement={analyticsPlacement} />
-      <div className="mt-12">
+      <div className="mt-17">
         <OssSponsorsBand />
       </div>
       <div

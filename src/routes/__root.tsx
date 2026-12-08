@@ -98,16 +98,18 @@ const CONSENT_UI_OPTIONS = {
       actions: { className: 'mt-0' },
     },
     // The site's Button (src/components/ds/ui): primary is the inverse pill,
-    // secondary the ghost one. Secondary covers Customize in the banner and
-    // Reject/Accept in the dialog, where Save is the main action.
+    // secondary the ghost one. Inth decides which action gets which: in the
+    // banner, Customize is primary and Reject/Accept are secondary.
+    // Narrower padding on phones: the bottom bar puts all three actions in one
+    // row at 390px, and "Customize" wrapped with the full padding.
     button: {
       primary: {
         className:
-          'rounded-full corner-squircle border border-background-inverse bg-background-inverse px-4 py-2 text-sm font-medium text-text-inverse shadow-[0_1px_2px_0_rgba(0,0,0,0.12),inset_0_1px_0_0_rgba(255,255,255,0.18)] transition-[transform,box-shadow,background-color] duration-150 ease-out hover:-translate-y-px hover:bg-background-inverse/90 hover:shadow-[0_6px_16px_-4px_rgba(0,0,0,0.28),inset_0_1px_0_0_rgba(255,255,255,0.25)] active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-1 focus-visible:ring-offset-background-default',
+          'rounded-full corner-squircle border border-background-inverse bg-background-inverse px-3 py-2 text-sm sm:px-4 font-medium text-text-inverse shadow-[0_1px_2px_0_rgba(0,0,0,0.12),inset_0_1px_0_0_rgba(255,255,255,0.18)] transition-[transform,box-shadow,background-color] duration-150 ease-out hover:-translate-y-px hover:bg-background-inverse/90 hover:shadow-[0_6px_16px_-4px_rgba(0,0,0,0.28),inset_0_1px_0_0_rgba(255,255,255,0.25)] active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-1 focus-visible:ring-offset-background-default',
       },
       secondary: {
         className:
-          'rounded-full corner-squircle border border-border-default bg-transparent px-4 py-2 text-sm font-medium text-text-primary shadow-none transition-[box-shadow,background-color,border-color] duration-150 ease-out hover:border-border-strong hover:bg-background-subtle hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-1 focus-visible:ring-offset-background-default',
+          'rounded-full corner-squircle border border-border-default bg-transparent px-3 py-2 text-sm sm:px-4 font-medium text-text-primary shadow-none transition-[box-shadow,background-color,border-color] duration-150 ease-out hover:border-border-strong hover:bg-background-subtle hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-1 focus-visible:ring-offset-background-default',
       },
     },
   },

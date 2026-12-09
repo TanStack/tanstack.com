@@ -61,7 +61,7 @@ export const consentScripts: NonNullable<InthProviderProps['scripts']> =
           // Inth only starts entries with serverStart from the server HTML.
           // The tracker needs no setup, so this inserts the tag at first paint
           // for a visitor who allowed Analytics, instead of after hydration.
-          // serverStart is marked internal in Inth 1.0.1.
+          // serverStart is marked internal in Inth 1.0.3.
           serverStart: () => ({ code: '' }),
         },
         // Sentry starts in src/router.tsx so it catches hydration errors and

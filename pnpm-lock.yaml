@@ -76,14 +76,14 @@ importers:
         specifier: ^0.0.10
         version: 0.0.10
       '@inth/integrations':
-        specifier: 1.0.3
-        version: 1.0.3(typescript@6.0.2)
+        specifier: 1.0.4
+        version: 1.0.4(typescript@6.0.2)
       '@inth/sdk':
-        specifier: 1.0.3
-        version: 1.0.3(typescript@6.0.2)
+        specifier: 1.0.4
+        version: 1.0.4(typescript@6.0.2)
       '@inth/tanstack-start':
-        specifier: 1.0.3
-        version: 1.0.3(@tanstack/react-router@1.170.41(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(@tanstack/react-start@1.168.60(esbuild@0.27.4)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(rolldown@1.0.3)(vite@8.0.16(@types/node@25.5.0)(esbuild@0.27.4)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.0)))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)
+        specifier: 1.0.4
+        version: 1.0.4(@tanstack/react-router@1.170.41(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(@tanstack/react-start@1.168.60(esbuild@0.27.4)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(rolldown@1.0.3)(vite@8.0.16(@types/node@25.5.0)(esbuild@0.27.4)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.0)))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)
       '@js-temporal/polyfill':
         specifier: ^0.5.1
         version: 0.5.1
@@ -1926,11 +1926,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@inth/integrations@1.0.3':
-    resolution: {integrity: sha512-4vSjmRPtPzDhQcF+vms8239GCh34apiQPfzzAoJNazp50cVfGwAPICOumokzm7tdnw5cI8Ode8FxpMPqEbO8fA==}
+  '@inth/integrations@1.0.4':
+    resolution: {integrity: sha512-aatrMckuXxT45E+y1OYVUBEH8B+apN9vrO80MeMPFEidjgqii1gmp7NUPjUSsRLZQ7bRnOnIpvnnm/50P3jSEg==}
 
-  '@inth/react@1.0.3':
-    resolution: {integrity: sha512-WXOVtmY6R5xLgB3arI3knx624MkeGmla7GetN1uH/eEf524MvHWY9JozdtKB4hKO6sCYxVQs8Ke0+RGC5NX0tw==}
+  '@inth/react@1.0.4':
+    resolution: {integrity: sha512-GE7341mZyjiz1DdrZucWDn40xq3Kw2uej6Yzb/liDezHyadlVJSJ2N/zk0YyD12m3SmARoPeTAC+/jBYKZU+tA==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
       react-dom: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
@@ -1940,11 +1940,11 @@ packages:
       react-dom:
         optional: true
 
-  '@inth/sdk@1.0.3':
-    resolution: {integrity: sha512-IxH/kkDujzXN+ltmTmM4GiIRy5RhpaTrmTqGwusWj//4eCxNDg+JmgR1PmPKgUeps64rtajom0Q7DDM/QPfFKg==}
+  '@inth/sdk@1.0.4':
+    resolution: {integrity: sha512-jDoDMFLZpKW8Unz4wRFaCiZrDF+Lo54OqRZzKa6lVaG++NUkgqaW/0N1CUzgVSBh7hv/SAdbae00jN6kWm8rZg==}
 
-  '@inth/tanstack-start@1.0.3':
-    resolution: {integrity: sha512-udLa8VlZaU/G45gknkI4+4s0J2C6yNQX1q7KFkzD84SWEtFjqWsre8MAVcIfsH/qkFOs78Kp6m3DDJ7OQWVJaA==}
+  '@inth/tanstack-start@1.0.4':
+    resolution: {integrity: sha512-uuXr/z4rcoaqzQlA52qtC+2CxcrflY0X5HsLO8mxZ32lUjMDnsuEAcCbEEaM+JN8ZS0042QQ4IUlHUcIpayiHA==}
     peerDependencies:
       '@tanstack/react-router': ^1.170.41
       '@tanstack/react-start': ^1.168.60
@@ -9355,22 +9355,22 @@ snapshots:
   '@img/sharp-win32-x64@0.35.4':
     optional: true
 
-  '@inth/integrations@1.0.3(typescript@6.0.2)':
+  '@inth/integrations@1.0.4(typescript@6.0.2)':
     dependencies:
-      '@inth/sdk': 1.0.3(typescript@6.0.2)
+      '@inth/sdk': 1.0.4(typescript@6.0.2)
     transitivePeerDependencies:
       - typescript
 
-  '@inth/react@1.0.3(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)':
+  '@inth/react@1.0.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)':
     dependencies:
-      '@inth/sdk': 1.0.3(typescript@6.0.2)
+      '@inth/sdk': 1.0.4(typescript@6.0.2)
     optionalDependencies:
       react: 19.2.3
       react-dom: 19.2.3(react@19.2.3)
     transitivePeerDependencies:
       - typescript
 
-  '@inth/sdk@1.0.3(typescript@6.0.2)':
+  '@inth/sdk@1.0.4(typescript@6.0.2)':
     dependencies:
       '@iabtechlabtcf/core': 1.5.22
       base-x: 5.0.1
@@ -9379,10 +9379,10 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@inth/tanstack-start@1.0.3(@tanstack/react-router@1.170.41(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(@tanstack/react-start@1.168.60(esbuild@0.27.4)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(rolldown@1.0.3)(vite@8.0.16(@types/node@25.5.0)(esbuild@0.27.4)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.0)))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)':
+  '@inth/tanstack-start@1.0.4(@tanstack/react-router@1.170.41(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(@tanstack/react-start@1.168.60(esbuild@0.27.4)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(rolldown@1.0.3)(vite@8.0.16(@types/node@25.5.0)(esbuild@0.27.4)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.0)))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)':
     dependencies:
-      '@inth/react': 1.0.3(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)
-      '@inth/sdk': 1.0.3(typescript@6.0.2)
+      '@inth/react': 1.0.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@6.0.2)
+      '@inth/sdk': 1.0.4(typescript@6.0.2)
     optionalDependencies:
       '@tanstack/react-router': 1.170.41(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       '@tanstack/react-start': 1.168.60(esbuild@0.27.4)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(rolldown@1.0.3)(vite@8.0.16(@types/node@25.5.0)(esbuild@0.27.4)(jiti@2.7.0)(tsx@4.21.0)(yaml@2.9.0))

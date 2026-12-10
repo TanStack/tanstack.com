@@ -1,9 +1,7 @@
-import { getHostRuntimeEnv } from '~/server/runtime/host.server'
 import { timingSafeEqual } from 'node:crypto'
 import { db } from '~/db/client'
 import { users } from '~/db/schema'
 import { eq } from 'drizzle-orm'
-import { envFunctions } from '~/utils/env.functions'
 import { readTextBody } from '~/utils/api-boundary.server'
 import {
   introspectSourceToken,
@@ -12,6 +10,7 @@ import {
   verifiedGitHubIdentity,
 } from './oauthClient.server'
 import { IDENTITY_RESOURCE, SOURCE_RESOURCE } from './oauth-resources'
+import { sourceSharedSecret } from './source-two-factor.server'
 
 const headers = {
   'Cache-Control': 'no-store',
@@ -33,12 +32,7 @@ async function form(request: Request) {
 }
 
 export async function handleIntrospection(request: Request) {
-  const host = await getHostRuntimeEnv()
-  const runtimeSecret = host?.TANSTACK_SOURCE_INTROSPECTION_SECRET
-  const secret =
-    typeof runtimeSecret === 'string'
-      ? runtimeSecret
-      : envFunctions.TANSTACK_SOURCE_INTROSPECTION_SECRET
+  const secret = await sourceSharedSecret()
   const authorization = request.headers.get('authorization') ?? ''
   const expected = `Bearer ${secret}`
   if (

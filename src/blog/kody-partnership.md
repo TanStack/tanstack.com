@@ -20,4 +20,4 @@ With Kody, you teach it once:
 - Keep your release steps (changesets, publish, tag, notes) in one package, with your npm and GitHub credentials connected. The package uses them, and the agent never sees the raw tokens.
 - Share those packages with your org, so your teammates' agents do it your way too.
 
-Thanks to Kody for backing our maintainers. You can [read about the partnership](/partners/kody) or [connect your first agent](https://kody.codes/with/tanstack).
+Thanks to Kody for backing our maintainers. You can [read about the partnership](/partners/kody) or [connect your first agent](https://kody.codes/docs/connect-your-agent?utm_source=tanstack&utm_medium=partner-blog&utm_campaign=tanstack-partnership-2026-11&utm_content=connect-first-agent).

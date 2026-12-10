@@ -1663,7 +1663,7 @@ const kody: Partner = {
     {
       kind: 'documentation',
       label: 'Connect your agent to Kody',
-      href: 'https://kody.codes/with/tanstack',
+      href: 'https://kody.codes/docs/connect-your-agent?utm_source=tanstack&utm_medium=partner-page&utm_campaign=tanstack-partnership-2026-11&utm_content=connect-first-agent',
     },
   ],
   status: 'active',

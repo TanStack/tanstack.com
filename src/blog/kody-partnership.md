@@ -8,7 +8,7 @@ authors:
 
 ![TanStack + Kody](/blog-assets/kody-partnership/header.svg)
 
-[Kody](https://kody.codes/?utm_source=tanstack&utm_medium=partner-blog&utm_campaign=tanstack-partnership-2026-11&utm_content=intro-link) is joining TanStack as a Bronze partner. Their support helps pay for the maintenance behind the libraries we ship.
+[Kody](https://kody.codes/with/tanstack) is joining TanStack as a Bronze partner. Their support helps pay for the maintenance behind the libraries we ship.
 
 If you've ever walked a coding agent through a release checklist and then had to teach the next session the same steps, you'll recognize the problem Kody works on. With Kody, you can save a workflow as a package, connect the credentials it needs, and call it again from another agent.
 
@@ -20,4 +20,4 @@ With Kody, you teach it once:
 - Keep your release steps (changesets, publish, tag, notes) in one package, with your npm and GitHub credentials connected. The package uses them, and the agent never sees the raw tokens.
 - Share those packages with your org, so your teammates' agents do it your way too.
 
-Thanks to Kody for backing our maintainers. You can [read about the partnership](/partners/kody) or [connect your first agent](https://kody.codes/docs/connect-your-agent?utm_source=tanstack&utm_medium=partner-blog&utm_campaign=tanstack-partnership-2026-11&utm_content=connect-first-agent).
+Thanks to Kody for backing our maintainers. You can [read about the partnership](/partners/kody) or [connect your first agent](https://kody.codes/with/tanstack).

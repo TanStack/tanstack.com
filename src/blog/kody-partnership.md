@@ -8,7 +8,7 @@ authors:
 
 ![TanStack + Kody](/blog-assets/kody-partnership/header.svg)
 
-[Kody](https://kody.codes/?utm_source=tanstack&utm_medium=partner-blog&utm_campaign=tanstack-partnership-2026-11&utm_content=intro-link) is joining TanStack as a Bronze partner. Their support helps pay for the maintenance behind the libraries we ship.
+[Kody](https://kody.codes/with/tanstack) is joining TanStack as a Bronze partner. Their support helps pay for the maintenance behind the libraries we ship.
 
 If you've ever walked a coding agent through a release checklist and then had to teach the next session the same steps, you'll recognize the problem Kody works on. With Kody, you can save a workflow as a package, connect the credentials it needs, and call it again from another agent.
 

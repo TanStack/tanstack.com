@@ -1652,8 +1652,8 @@ const scarf = ((): Partner => {
 const kody: Partner = {
   name: 'Kody',
   id: 'kody',
-  href: 'https://kody.codes/?utm_source=tanstack&utm_medium=partner-page&utm_campaign=tanstack-partnership-2026-11&utm_content=partners-logo',
-  canonicalHref: 'https://kody.codes/',
+  href: 'https://kody.codes/with/tanstack',
+  canonicalHref: 'https://kody.codes/with/tanstack',
   resources: [
     {
       kind: 'announcement',

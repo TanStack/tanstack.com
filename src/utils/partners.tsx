@@ -696,7 +696,7 @@ const netlify = ((): Partner => {
     image: {
       light: netlifyLightSvg,
       dark: netlifyDarkSvg,
-      scale: 1.25,
+      scale: 0.9,
     },
     llmDescription:
       "Where AI apps go from idea to production — build, deploy, and scale it all in one place: Git-to-edge deployment, serverless and edge functions, Deploy Previews, and native support for AI-generated apps (including TanStack Start), so you're not stitching together separate tools for building and shipping.",

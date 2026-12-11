@@ -180,10 +180,18 @@ export function Footer() {
                     <FooterNavLink link={link} />
                   </li>
                 ))}
-                <li>
-                  {/* The active policy sets the label. */}
+                {/* flex: as an inline box the icon-first button sat 3.5px
+                    above the other links' baseline. */}
+                <li className="flex">
+                  {/* The active policy sets the label and icon. Without a
+                      slotKey, Inth gives the link the banner's button
+                      classes from __root.tsx and it renders as a pill;
+                      legal-links.root carries no classes. Inth doesn't load
+                      the icon's stylesheet here, so the flex row keeps the
+                      icon beside the label. */}
                   <PrivacyChoicesLink
-                    className={`${footerLinkClassName} cursor-pointer`}
+                    slotKey="legal-links.root"
+                    className={`${footerLinkClassName} inline-flex cursor-pointer items-center gap-1.5`}
                   />
                 </li>
               </ul>

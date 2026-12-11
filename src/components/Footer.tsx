@@ -1,5 +1,6 @@
 import type * as React from 'react'
 import { Link } from '@tanstack/react-router'
+import { PrivacyChoicesLink } from '@inth/tanstack-start'
 import { LinkedinLogoIcon } from '@phosphor-icons/react/LinkedinLogo'
 import { BSkyIcon } from '~/components/icons/BSkyIcon'
 import { BrandXIcon } from '~/components/icons/BrandXIcon'
@@ -103,22 +104,23 @@ const LEGAL_LINKS: Array<FooterLink> = [
   { label: 'Terms', to: '/terms' },
 ]
 
+const footerLinkClassName =
+  'text-ds-body-sm text-text-secondary hover:text-text-primary focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus'
+
 function FooterNavLink({ link }: { link: FooterLink }) {
   const external = link.to.startsWith('http') || link.to.startsWith('mailto:')
-  const className =
-    'text-ds-body-sm text-text-secondary hover:text-text-primary focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus'
 
   return external ? (
     <a
       href={link.to}
       target={link.to.startsWith('mailto:') ? undefined : '_blank'}
       rel={link.to.startsWith('mailto:') ? undefined : 'noreferrer'}
-      className={className}
+      className={footerLinkClassName}
     >
       {link.label}
     </a>
   ) : (
-    <Link to={link.to} className={className}>
+    <Link to={link.to} className={footerLinkClassName}>
       {link.label}
     </Link>
   )
@@ -178,6 +180,20 @@ export function Footer() {
                     <FooterNavLink link={link} />
                   </li>
                 ))}
+                {/* flex: as an inline box the icon-first button sat 3.5px
+                    above the other links' baseline. */}
+                <li className="flex">
+                  {/* The active policy sets the label and icon. Without a
+                      slotKey, Inth gives the link the banner's button
+                      classes from __root.tsx and it renders as a pill;
+                      legal-links.root carries no classes. Inth doesn't load
+                      the icon's stylesheet here, so the flex row keeps the
+                      icon beside the label. */}
+                  <PrivacyChoicesLink
+                    slotKey="legal-links.root"
+                    className={`${footerLinkClassName} inline-flex cursor-pointer items-center gap-1.5`}
+                  />
+                </li>
               </ul>
             </nav>
           </div>

@@ -51,28 +51,34 @@ function AccountSubmissionsPage() {
   const deleteMutation = useMutation({
     mutationFn: deleteShowcase,
     onSuccess: () => {
-      notify(
-        <div>
-          <div className="font-medium">Showcase deleted</div>
-        </div>,
-      )
       queryClient.invalidateQueries({ queryKey: ['showcases', 'mine'] })
-    },
-    onError: (error: Error) => {
-      notify(
-        <div>
-          <div className="font-medium">Delete failed</div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            {error.message}
-          </div>
-        </div>,
-      )
     },
   })
 
   const handleDelete = (showcaseId: string) => {
     if (confirm('Are you sure you want to delete this showcase?')) {
-      deleteMutation.mutate({ data: { showcaseId } })
+      deleteMutation.mutate(
+        { data: { showcaseId } },
+        {
+          onSuccess: () => {
+            notify(
+              <div>
+                <div className="font-medium">Showcase deleted</div>
+              </div>,
+            )
+          },
+          onError: (error: Error) => {
+            notify(
+              <div>
+                <div className="font-medium">Delete failed</div>
+                <div className="text-gray-500 dark:text-gray-400 text-xs">
+                  {error.message}
+                </div>
+              </div>,
+            )
+          },
+        },
+      )
     }
   }
 

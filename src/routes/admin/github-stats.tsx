@@ -74,10 +74,6 @@ function GitHubStatsAdmin() {
       queryClient.invalidateQueries({
         queryKey: ['admin', 'github-stats-cache'],
       })
-      setRefreshingKey(null)
-    },
-    onError: () => {
-      setRefreshingKey(null)
     },
   })
 
@@ -293,7 +289,14 @@ function GitHubStatsAdmin() {
               size="sm"
               onClick={() => {
                 setRefreshingKey(row.original.cacheKey)
-                refreshMutation.mutate(row.original.cacheKey)
+                refreshMutation.mutate(row.original.cacheKey, {
+                  onSuccess: () => {
+                    setRefreshingKey(null)
+                  },
+                  onError: () => {
+                    setRefreshingKey(null)
+                  },
+                })
               }}
               disabled={isRefreshing || refreshAllMutation.isPending}
             >

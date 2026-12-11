@@ -102,12 +102,6 @@ function CollectionPage() {
         },
       })
     },
-    onSuccess: (next) => {
-      if (!next) return
-      setAccumulated((prev) => [...prev, ...next.products.nodes])
-      setEndCursor(next.products.pageInfo.endCursor)
-      setHasNextPage(next.products.pageInfo.hasNextPage)
-    },
   })
 
   const products = [...collection.products.nodes, ...accumulated]
@@ -163,7 +157,19 @@ function CollectionPage() {
           {hasNextPage ? (
             <div className="flex justify-center py-8">
               <ShopButton
-                onClick={() => loadMore.mutate()}
+                onClick={() =>
+                  loadMore.mutate(undefined, {
+                    onSuccess: (next) => {
+                      if (!next) return
+                      setAccumulated((prev) => [
+                        ...prev,
+                        ...next.products.nodes,
+                      ])
+                      setEndCursor(next.products.pageInfo.endCursor)
+                      setHasNextPage(next.products.pageInfo.hasNextPage)
+                    },
+                  })
+                }
                 disabled={loadMore.isPending}
               >
                 {loadMore.isPending ? 'Loading…' : 'Load more'}

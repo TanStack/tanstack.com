@@ -46,20 +46,25 @@ export function getVideoEmbed(src: string | undefined) {
       (name) => url.hostname === name || url.hostname.endsWith(`.${name}`),
     ),
   )
-  return host
-    ? { provider: host.name, Icon: host.Icon, watchUrl: host.watchUrl(url) }
-    : null
+  if (!host) return null
+
+  url.protocol = 'https:'
+  if (host.name === 'YouTube') url.hostname = 'www.youtube-nocookie.com'
+  else url.searchParams.set('dnt', '1')
+
+  return {
+    provider: host.name,
+    Icon: host.Icon,
+    watchUrl: host.watchUrl(url),
+    embedUrl: url.href,
+  }
 }
 
-/**
- * A YouTube or Vimeo embed from markdown. The players can set advertising
- * identifiers, so the iframe only mounts while marketing is allowed; until
- * then the placeholder links to privacy settings and to the video itself.
- */
 export function ConsentVideoEmbed({
   provider,
   Icon,
   watchUrl,
+  embedUrl,
   title,
   iframeProps,
 }: NonNullable<ReturnType<typeof getVideoEmbed>> & {
@@ -68,10 +73,10 @@ export function ConsentVideoEmbed({
 }) {
   return (
     <ConsentGate
-      category="marketing"
-      className="not-prose my-6 aspect-video w-full overflow-hidden rounded-xl"
+      category="experience"
+      className="not-prose my-6 aspect-video w-full overflow-clip rounded-xl"
       placeholder={
-        <ConsentGate.Root className="flex h-full w-full flex-col items-center justify-center gap-4 rounded-xl border border-border-subtle bg-background-subtle p-6 text-center shadow-none">
+        <ConsentGate.Root className="flex h-auto min-h-full w-full flex-col items-center justify-center gap-4 rounded-xl border border-border-subtle bg-background-subtle p-6 text-center shadow-none">
           <Icon
             aria-hidden="true"
             weight="fill"
@@ -82,13 +87,12 @@ export function ConsentVideoEmbed({
               {title}
             </p>
             <p className="text-ds-body-sm text-text-secondary">
-              {provider} can set marketing cookies, so this video plays here
-              once you allow marketing in your privacy settings.
+              This video loads from {provider} when you allow Experience.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <ConsentGate.Button category="marketing">
-              Privacy settings
+            <ConsentGate.Button category="experience">
+              Allow Experience
             </ConsentGate.Button>
             {watchUrl ? (
               <Button
@@ -109,6 +113,7 @@ export function ConsentVideoEmbed({
       <iframe
         title={title}
         {...iframeProps}
+        src={embedUrl}
         className="h-full w-full border-0"
       />
     </ConsentGate>

@@ -7,12 +7,11 @@ import { sentry } from '@inth/integrations/sentry'
 import { getClient, setUser } from '@sentry/tanstackstart-react'
 import { flushPendingGoogleAnalyticsEvents } from '~/utils/analytics/providers/google'
 
-// Scripts declare analytics, but only in production builds. Marketing has no
-// script; it covers the YouTube and Vimeo embeds. The server and the browser
-// read the same list, so both banners offer the same choices.
+// Declare both choices for server and browser. Video embeds have no script
+// for Inth to infer Experience from, and analytics only runs in production.
 export const consentCategories: NonNullable<
   InthProviderOptions['consentCategories']
-> = ['analytics', 'marketing']
+> = ['analytics', 'experience']
 
 const GOOGLE_ANALYTICS_ID = 'G-JMT1Z50SPS'
 // src/server.ts proxies gtag.js and its collect endpoint through /_a.

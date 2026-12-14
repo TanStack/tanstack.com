@@ -79,11 +79,7 @@ import { DOCS_WIDTH_BOOTSTRAP } from '~/utils/docs-width'
 
 const THEME_BOOTSTRAP = `(function(){try{var t=localStorage.getItem('theme')||'auto';var v=['light','dark','auto'].includes(t)?t:'auto';var r=v==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):v;if(document.documentElement){document.documentElement.classList.add(r);if(v==='auto')document.documentElement.classList.add('auto');document.documentElement.style.colorScheme=r}}catch(e){if(document.documentElement){var r=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.classList.add(r,'auto');document.documentElement.style.colorScheme=r}}})()`
 
-// The policy in Inth sets the banner's shape: a bottom bar on every page, laid
-// out by Inth. On large windows the homepage bar replaces the stats strip under
-// the hero and sticks below the navbar once scrolled there (see the consent
-// block in app.css). These options only bring the banner onto the site's
-// type and buttons.
+// Inth controls banner placement. These options match the site's type and buttons.
 const CONSENT_UI_OPTIONS: InthProviderProps['options'] = {
   consentCategories,
   components: {

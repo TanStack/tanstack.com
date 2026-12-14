@@ -36,3 +36,13 @@ test('non-HTML responses keep their cache headers', () => {
     'public, max-age=300, stale-while-revalidate=3600',
   )
 })
+
+test('private pages with no-store must not be stored even by browsers', () => {
+  const headers = new Headers({
+    'Content-Type': 'text/html',
+    'Cache-Control': 'private, no-store',
+    'Cloudflare-CDN-Cache-Control': 'no-store',
+  })
+  applyHtmlCacheHeaders(headers)
+  assert.equal(headers.get('Cache-Control'), 'private, no-store')
+})

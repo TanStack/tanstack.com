@@ -4,10 +4,10 @@ import { consentCategories } from '~/utils/consent'
 
 // The project URL and policy snapshot come from consentManifest() in
 // vite.config.ts.
-export const consentOptions = {
+export const consentOptions: ResolveConsentOptions = {
   consentCategories,
   // Session reports run after the response. Keep the Worker alive for them.
   onBackgroundRevalidate: (task) => {
     scheduleHostRuntimeTask(() => task)
   },
-} satisfies ResolveConsentOptions
+}

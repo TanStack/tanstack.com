@@ -1,9 +1,8 @@
 // @ts-expect-error - troika-three-text has no types
 import { preloadFont } from 'troika-three-text'
 
-// Inter Regular (latin), self-hosted. A static file rather than the site's
-// variable Inter, which troika's font parser may not render the same way.
-export const GAME_FONT_URL = '/fonts/Inter-Regular-latin.woff2'
+// Troika supports TrueType but cannot decode WOFF2.
+export const GAME_FONT_URL = '/fonts/Inter-Regular.ttf'
 
 // Common characters used in the game
 const COMMON_CHARS =

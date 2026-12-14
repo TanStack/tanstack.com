@@ -18,9 +18,11 @@ import {
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import {
   ConsentBanner,
+  ConsentBannerTrigger,
   InthProvider,
   type InthProviderProps,
   useConsent,
+  useExplicitChoice,
 } from '@inth/tanstack-start'
 import { consentLoaderOptions } from '@inth/tanstack-start/server'
 import { createThemeCss, type HighlightTheme } from '@tanstack/highlight/theme'
@@ -60,7 +62,9 @@ const BuilderRouteContent = React.lazy(() =>
 )
 import { THEME_COLORS } from '~/utils/utils'
 import { trackPageView } from '~/utils/analytics'
+import { setGoogleAnalyticsConsent } from '~/utils/analytics/providers/google'
 import {
+  setScarfAllowed,
   trackScarfClipboardEvent,
   trackScarfDownloadClick,
   trackScarfExternalLinkClick,
@@ -80,7 +84,7 @@ const THEME_BOOTSTRAP = `(function(){try{var t=localStorage.getItem('theme')||'a
 // the hero and sticks below the navbar once scrolled there (see the consent
 // block in app.css). These options only bring the banner onto the site's
 // type and buttons.
-const CONSENT_UI_OPTIONS = {
+const CONSENT_UI_OPTIONS: InthProviderProps['options'] = {
   consentCategories,
   components: {
     banner: {
@@ -113,7 +117,7 @@ const CONSENT_UI_OPTIONS = {
       },
     },
   },
-} satisfies InthProviderProps['options']
+}
 
 const DOCUMENT_CACHE_HEADERS = {
   'Cache-Control': 'public, max-age=0, must-revalidate',
@@ -347,7 +351,7 @@ export const Route = createRootRouteWithContext<{
 function ShellComponent({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const { queryClient } = Route.useRouteContext()
-  const { consent } = Route.useLoaderData()
+  const consent = Route.useLoaderData()?.consent
   const hasBaseParent = useMatches({
     select: (matches) => matches.find((d) => d.staticData?.baseParent),
   })
@@ -402,6 +406,24 @@ function ShellComponent({ children }: { children: React.ReactNode }) {
     pathname.startsWith('/chat/')
 
   const htmlClass = useHtmlClass()
+  // A failed root loader still needs a document for the error boundary.
+  // Without a policy, leave out the provider and all tracking scripts.
+  if (!consent) {
+    return (
+      <html lang="en" className={htmlClass} suppressHydrationWarning>
+        <head>
+          <HeadContent />
+        </head>
+        <body>
+          <RouterContextProvider router={router}>
+            {children}
+          </RouterContextProvider>
+          <Scripts />
+        </body>
+      </html>
+    )
+  }
+
   const routeContent = (
     <React.Suspense fallback={null}>
       {pathname === '/builder' || pathname.startsWith('/builder/') ? (
@@ -498,8 +520,16 @@ function ShellComponent({ children }: { children: React.ReactNode }) {
             </QueryClientProvider>
             {/* Embeds render inside other sites' iframes; keep them clear. */}
             {hasBaseParent ? null : (
-              // The banner also holds the settings that the footer link reopens.
-              <ConsentBanner />
+              <>
+                <ConsentBanner />
+                {hideFooter ? (
+                  <ConsentBannerTrigger
+                    showWhen="after-consent"
+                    size="sm"
+                    icon="settings"
+                  />
+                ) : null}
+              </>
             )}
           </InthProvider>
           <Scripts />
@@ -522,6 +552,8 @@ function PageViewTracker() {
   const presenceEnabled = live?.presenceEnabled === true
   const chatEnabled = live?.chatEnabled === true
   const analyticsAllowed = useConsent('analytics')
+  const hasChoice = useExplicitChoice() !== null
+  const analyticsDenied = hasChoice && !analyticsAllowed
   const pagePath = useRouterState({
     select: (s) => {
       if (!s.resolvedLocation) {
@@ -534,7 +566,13 @@ function PageViewTracker() {
       return `${pathname}${search}`
     },
   })
-  const lastTrackedPath = React.useRef<string | null>(null)
+  // Apply the decision before page views and impression effects run.
+  React.useLayoutEffect(() => {
+    setGoogleAnalyticsConsent(
+      analyticsAllowed ? true : analyticsDenied ? false : undefined,
+    )
+    setScarfAllowed(analyticsAllowed)
+  }, [analyticsAllowed, analyticsDenied])
 
   React.useEffect(() => {
     if (import.meta.env.MODE === 'staging') return
@@ -561,17 +599,19 @@ function PageViewTracker() {
   }, [presenceEnabled, analyticsAllowed])
 
   React.useEffect(() => {
-    // Skip until the router has resolved a location, and never send the same
-    // path twice in a row (guards against the location resolving twice).
-    if (pagePath === null || lastTrackedPath.current === pagePath) {
-      return
-    }
+    // Keep pre-choice page views for Google, but discard them on rejection.
+    if (pagePath !== null && !analyticsDenied) trackPageView(pagePath)
+  }, [pagePath, analyticsDenied])
 
-    lastTrackedPath.current = pagePath
-    trackPageView(pagePath)
-    if (import.meta.env.MODE !== 'staging')
+  React.useEffect(() => {
+    // Scarf counts only the current page when Analytics becomes allowed.
+    if (
+      pagePath !== null &&
+      analyticsAllowed &&
+      import.meta.env.MODE !== 'staging'
+    )
       trackScarfPageView(window.location.pathname)
-  }, [pagePath])
+  }, [pagePath, analyticsAllowed])
 
   return null
 }

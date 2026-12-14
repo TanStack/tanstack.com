@@ -186,3 +186,13 @@ test('uses Cloudflare bot signals without treating missing signals as human or b
   assert.ok(event)
   assert.equal(new URL(event.url).searchParams.get('traffic_type'), 'unknown')
 })
+
+test('a recorded denial takes precedence over missing fetch metadata', () => {
+  assert.equal(
+    createScarfServerRequest(
+      incoming('/', { cookie: consentCookie(false) }),
+      content(),
+    ),
+    null,
+  )
+})

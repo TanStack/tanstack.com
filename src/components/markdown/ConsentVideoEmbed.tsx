@@ -4,8 +4,7 @@ import { ArrowUpRightIcon } from '@phosphor-icons/react/ArrowUpRight'
 import { PlayCircleIcon } from '@phosphor-icons/react/PlayCircle'
 import { YoutubeLogoIcon } from '@phosphor-icons/react/YoutubeLogo'
 import { Button } from '~/components/ds/ui'
-import type { BlockNode, MarkdownDocument } from '@tanstack/markdown'
-import { isSafeHttpUrl } from '~/utils/url-boundary'
+import { normalizePublicHttpUrl } from '~/utils/url-boundary'
 
 const videoHosts = [
   {
@@ -14,6 +13,11 @@ const videoHosts = [
     hosts: ['youtube.com', 'youtube-nocookie.com'],
     watchUrl: (url: URL) => {
       const id = url.pathname.match(/^\/embed\/([\w-]+)/)?.[1]
+      const list = url.searchParams.get('list')
+      if (id === 'videoseries')
+        return list
+          ? `https://www.youtube.com/playlist?list=${encodeURIComponent(list)}`
+          : null
       return id ? `https://www.youtube.com/watch?v=${id}` : null
     },
   },
@@ -23,73 +27,28 @@ const videoHosts = [
     hosts: ['player.vimeo.com'],
     watchUrl: (url: URL) => {
       const id = url.pathname.match(/^\/video\/(\d+)/)?.[1]
-      return id ? `https://vimeo.com/${id}` : null
+      const hash = url.searchParams.get('h')
+      return id
+        ? `https://vimeo.com/${id}${hash ? `/${encodeURIComponent(hash)}` : ''}`
+        : null
     },
   },
 ]
 
 export function getVideoEmbed(src: string | undefined) {
   if (!src) return null
-
-  try {
-    const url = new URL(src)
-    const host = videoHosts.find((video) =>
-      video.hosts.some(
-        (name) => url.hostname === name || url.hostname.endsWith(`.${name}`),
-      ),
-    )
-    return host
-      ? { provider: host.name, Icon: host.Icon, watchUrl: host.watchUrl(url) }
-      : null
-  } catch {
-    return null
-  }
-}
-
-const iframeBlockPattern = /^\s*<iframe\s+([\s\S]*?)>\s*<\/iframe>\s*$/i
-const iframeAttributePattern =
-  /([a-zA-Z][a-zA-Z0-9:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g
-
-/**
- * Markdown renders a raw HTML block as innerHTML, which would load a video
- * iframe without consent. Turn blocks that are a single video iframe into
- * `consent-video-embed` components, as mapChartsCatalogEmbeds does for charts.
- */
-export function mapVideoEmbeds(document: MarkdownDocument): MarkdownDocument {
-  return {
-    ...document,
-    children: document.children.map((block) =>
-      block.type === 'html' ? (videoEmbedBlock(block.value) ?? block) : block,
+  if (src.startsWith('//')) src = `https:${src}`
+  const normalized = normalizePublicHttpUrl(src)
+  if (!normalized) return null
+  const url = new URL(normalized)
+  const host = videoHosts.find((video) =>
+    video.hosts.some(
+      (name) => url.hostname === name || url.hostname.endsWith(`.${name}`),
     ),
-  }
-}
-
-function videoEmbedBlock(html: string): BlockNode | undefined {
-  const attributeSource = html.match(iframeBlockPattern)?.[1]
-  if (!attributeSource) return undefined
-
-  const attributes: Record<string, string> = {}
-  for (const [, name, double, single] of attributeSource.matchAll(
-    iframeAttributePattern,
-  )) {
-    if (name) attributes[name.toLowerCase()] = double ?? single ?? ''
-  }
-
-  const src = attributes.src?.replaceAll('&amp;', '&')
-  if (!src || !isSafeHttpUrl(src) || !getVideoEmbed(src)) return undefined
-
-  return {
-    type: 'component',
-    name: 'consent-video-embed',
-    tagName: 'consent-video-embed',
-    attributes: {},
-    properties: {
-      src,
-      title: attributes.title ?? '',
-      allow: attributes.allow ?? '',
-    },
-    children: [],
-  }
+  )
+  return host
+    ? { provider: host.name, Icon: host.Icon, watchUrl: host.watchUrl(url) }
+    : null
 }
 
 /**

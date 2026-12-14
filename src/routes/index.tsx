@@ -77,7 +77,7 @@ function useStickyConsentBar() {
 
     function update() {
       const bar = document.querySelector(
-        '[data-testid="consent-banner-root"][data-placement="banner-bottom"]',
+        '[data-testid="consent-banner-root"][data-placement="banner-bottom"]:not([data-reopened="true"])',
       )
       if (stuckAt !== undefined) {
         if (bar && window.scrollY >= stuckAt) return

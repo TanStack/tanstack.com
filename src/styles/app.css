@@ -1046,7 +1046,9 @@ html.dark {
    the window. */
 @media (min-width: 90rem) {
   :root:root:root:has([data-homepage])
-    [data-testid='consent-banner-root'][data-placement='banner-bottom'] {
+    [data-testid='consent-banner-root'][data-placement='banner-bottom']:not(
+      [data-reopened='true']
+    ) {
     position: absolute;
     top: 100svh;
     bottom: auto;
@@ -1056,14 +1058,18 @@ html.dark {
   }
 
   :root:root:root[data-consent-bar-stuck]
-    [data-testid='consent-banner-root'][data-placement='banner-bottom'] {
+    [data-testid='consent-banner-root'][data-placement='banner-bottom']:not(
+      [data-reopened='true']
+    ) {
     position: fixed;
     top: var(--navbar-height);
     translate: none;
   }
 
   :root:root:root:has([data-homepage]):not([data-consent-bar-stuck])
-    [data-testid='consent-banner-root'][data-placement='banner-bottom']
+    [data-testid='consent-banner-root'][data-placement='banner-bottom']:not(
+      [data-reopened='true']
+    )
     [data-testid='consent-banner-card'] {
     background-color: var(--color-background-subtle);
     border-color: transparent;
@@ -1071,13 +1077,17 @@ html.dark {
   }
 
   :root:root:root[data-consent-bar-stuck]
-    [data-testid='consent-banner-root'][data-placement='banner-bottom']
+    [data-testid='consent-banner-root'][data-placement='banner-bottom']:not(
+      [data-reopened='true']
+    )
     > :has(> [data-testid='consent-banner-card']) {
     margin: 0;
   }
 
   :root:root:root[data-consent-bar-stuck]
-    [data-testid='consent-banner-root'][data-placement='banner-bottom']
+    [data-testid='consent-banner-root'][data-placement='banner-bottom']:not(
+      [data-reopened='true']
+    )
     [data-testid='consent-banner-card'] {
     border-width: 0 0 1px;
     border-radius: 0;
@@ -1087,7 +1097,9 @@ html.dark {
   }
 
   :root:root:root.dark[data-consent-bar-stuck]
-    [data-testid='consent-banner-root'][data-placement='banner-bottom']
+    [data-testid='consent-banner-root'][data-placement='banner-bottom']:not(
+      [data-reopened='true']
+    )
     [data-testid='consent-banner-card'] {
     background-color: rgb(0 0 0 / 0.9);
   }

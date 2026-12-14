@@ -1,55 +1,18 @@
-import type { InthProviderProps } from '@inth/tanstack-start'
 import { trackLiveAction } from './live-browser'
 import type { AnalyticsProvider } from './types'
 
 const SCARF_ENDPOINT = 'https://tanstack.gateway.scarf.sh/site-events'
 const CLIPBOARD_TEXT_LIMIT = 512
 
-type ConsentScript = NonNullable<InthProviderProps['scripts']>[number]
-type ConsentScriptInfo = Parameters<
-  NonNullable<ConsentScript['onConsentChange']>
->[0]
+let scarfAllowed = false
 
-// Undecided until Inth's script loader starts after hydration. Beacons from
-// the first render wait for the decision instead of being sent or dropped.
-let scarfAllowed: boolean | undefined
-const pendingBeacons: Array<() => void> = []
-
-function setScarfAllowed({ hasConsent }: ConsentScriptInfo) {
-  scarfAllowed = hasConsent
-  const pending = pendingBeacons.splice(0)
-  if (scarfAllowed) {
-    for (const send of pending) send()
-  }
-}
-
-function sendWhenAllowed(send: () => void) {
-  if (scarfAllowed === undefined) {
-    pendingBeacons.push(send)
-  } else if (scarfAllowed) {
-    send()
-  }
-}
-
-/**
- * Scarf as an Inth integration, registered in src/utils/consent.ts. Scarf has
- * no SDK to load: this module sends its beacons and <Scarf /> its pixel, so
- * Inth adds no script element and only reports the visitor's decision.
- */
-export function scarf(): ConsentScript {
-  return {
-    id: 'scarf',
-    category: 'analytics',
-    callbackOnly: true,
-    // Run the callbacks while Analytics is denied too, so held beacons are dropped.
-    alwaysLoad: true,
-    onBeforeLoad: setScarfAllowed,
-    onConsentChange: setScarfAllowed,
-  }
+export function setScarfAllowed(allowed: boolean) {
+  scarfAllowed = allowed
 }
 
 function sendScarfEvent(event: string, fields: Record<string, string>) {
   if (
+    !scarfAllowed ||
     import.meta.env.DEV ||
     import.meta.env.MODE === 'staging' ||
     typeof window === 'undefined'
@@ -74,7 +37,7 @@ function sendScarfEvent(event: string, fields: Record<string, string>) {
   }
 
   // A beacon can finish even when an outbound click unloads the page.
-  sendWhenAllowed(() => navigator.sendBeacon(url))
+  navigator.sendBeacon(url)
 }
 
 export const scarfAnalyticsProvider: AnalyticsProvider = {
@@ -125,7 +88,12 @@ export function trackScarfPageView(page: string) {
 }
 
 export function trackScarfClipboardText(event: 'copy' | 'paste', text: string) {
-  if (import.meta.env.DEV || import.meta.env.MODE === 'staging') return
+  if (
+    !scarfAllowed ||
+    import.meta.env.DEV ||
+    import.meta.env.MODE === 'staging'
+  )
+    return
 
   const body = new Blob(
     [
@@ -139,13 +107,11 @@ export function trackScarfClipboardText(event: 'copy' | 'paste', text: string) {
     { type: 'application/json' },
   )
 
-  sendWhenAllowed(() => {
-    try {
-      navigator.sendBeacon('/_a/scarf/clipboard', body)
-    } catch {
-      // Clipboard tracking must not affect copying or pasting.
-    }
-  })
+  try {
+    navigator.sendBeacon('/_a/scarf/clipboard', body)
+  } catch {
+    // Clipboard tracking must not affect copying or pasting.
+  }
 }
 
 export function trackScarfClipboardEvent(event: ClipboardEvent) {

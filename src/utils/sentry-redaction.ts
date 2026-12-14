@@ -14,6 +14,24 @@ type EventWithRequestHeaders = {
   exception?: { values?: { value?: string }[] }
 }
 
+// Server errors can occur before consent resolves, or outside a request.
+export function redactServerEvent<TEvent extends EventWithRequestHeaders>(
+  event: TEvent,
+) {
+  delete event.user
+  const headers = event.request?.headers
+  for (const name of Object.keys(headers ?? {})) {
+    if (
+      /^(?:cf-connecting-ip(?:v6)?|forwarded|x-forwarded-for|x-real-ip|true-client-ip)$/i.test(
+        name,
+      )
+    ) {
+      delete headers?.[name]
+    }
+  }
+  return redactByokRequestHeaders(event)
+}
+
 export function redactByokRequestHeaders<
   TEvent extends EventWithRequestHeaders,
 >(event: TEvent) {

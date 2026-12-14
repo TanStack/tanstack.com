@@ -4,12 +4,15 @@ import { readRequestConsent } from '@inth/sdk/server'
 // they allow Analytics in the consent banner. Crawlers and agents carry no
 // consent cookie, and they stay in the dataset.
 function browserWithoutConsent(request: Request) {
+  // A rejection may decode to no choice when there are no grants. Only
+  // exempt clients with neither fetch metadata nor an Inth cookie.
   if (
     !request.headers.has('sec-fetch-mode') &&
-    !request.headers.has('sec-fetch-dest')
-  ) {
+    !request.headers.has('sec-fetch-dest') &&
+    !/(?:^|;\s*)inth=/.test(request.headers.get('cookie') ?? '')
+  )
     return false
-  }
+
   const { state } = readRequestConsent({
     adapter: 'tanstack.com',
     request: { url: request.url, headers: request.headers },

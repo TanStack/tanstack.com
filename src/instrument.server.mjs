@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/tanstackstart-react'
-import { redactByokRequestHeaders } from './utils/sentry-redaction'
+import { redactServerEvent } from './utils/sentry-redaction'
 
 if (!Sentry.getClient())
   Sentry.init({
@@ -11,7 +11,7 @@ if (!Sentry.getClient())
       (process.env.NODE_ENV === 'production' ||
         Boolean(process.env.SENTRY_DSN)),
     integrations: [],
-    sendDefaultPii: true,
+    sendDefaultPii: false,
     // Performance Monitoring
     tracesSampleRate: 1.0, //  Capture 100% of the transactions
     // Set 'tracePropagationTargets' to control for which URLs distributed tracing should be enabled
@@ -27,6 +27,6 @@ if (!Sentry.getClient())
         return null
       return breadcrumb
     },
-    beforeSend: redactByokRequestHeaders,
-    beforeSendTransaction: redactByokRequestHeaders,
+    beforeSend: redactServerEvent,
+    beforeSendTransaction: redactServerEvent,
   })

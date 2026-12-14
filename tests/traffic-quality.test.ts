@@ -68,7 +68,7 @@ test('head bootstrap labels the first event, preserves the session across pages 
   let session = 100
   let number = 1
   const emitted: Array<{ event: unknown; quality: unknown }> = []
-  const run = (referrer: string) => {
+  const run = (referrer: string, landingUrl = input.url) => {
     const context = vm.createContext({
       URL,
       Blob,
@@ -86,6 +86,7 @@ test('head bootstrap labels the first event, preserves the session across pages 
         setItem: (key: string, value: string) => storage.set(key, value),
       },
       window: {
+        performance: { getEntriesByType: () => [{ name: landingUrl }] },
         gtag: (command: string, ...args: any[]) => {
           if (command === 'get')
             args[2](
@@ -106,11 +107,13 @@ test('head bootstrap labels the first event, preserves the session across pages 
   run('')
   run('https://tanstack.com/')
   session++
+  run('', 'https://tanstack.com/?utm_source=email')
+  session++
   number++
   run('')
   assert.deepEqual(
     emitted.map((event) => event.quality),
-    ['automated', 'automated', 'unflagged'],
+    ['automated', 'automated', 'unflagged', 'unflagged'],
   )
 })
 

@@ -6,6 +6,10 @@
 export function applyHtmlCacheHeaders(headers: Headers) {
   if (!headers.get('Content-Type')?.startsWith('text/html')) return
 
-  headers.set('Cache-Control', 'private, no-cache')
+  if (
+    !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(headers.get('Cache-Control') ?? '')
+  ) {
+    headers.set('Cache-Control', 'private, no-cache')
+  }
   headers.delete('Cloudflare-CDN-Cache-Control')
 }

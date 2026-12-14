@@ -1,11 +1,7 @@
 import { renderMarkdownReact } from '@tanstack/markdown/react'
 import * as React from 'react'
 import { InlineCode, MarkdownImg } from '~/ui'
-import {
-  ConsentVideoEmbed,
-  getVideoEmbed,
-  mapVideoEmbeds,
-} from './ConsentVideoEmbed'
+import { ConsentVideoEmbed, getVideoEmbed } from './ConsentVideoEmbed'
 import { ChartsCatalogEmbed } from '~/components/charts/ChartsCatalogEmbed'
 import {
   mapChartsCatalogEmbeds,
@@ -65,8 +61,8 @@ export function Markdown({
     [content, document],
   )
   const renderDocument = React.useMemo(() => {
-    const withHostingPartners = mapVideoEmbeds(
-      mapStartHostingPartnerElements(mapMarkdownPartnerLists(parsed)),
+    const withHostingPartners = mapStartHostingPartnerElements(
+      mapMarkdownPartnerLists(parsed),
     )
 
     return chartEmbedSource
@@ -199,26 +195,25 @@ function MarkdownIframe(props: React.IframeHTMLAttributes<HTMLIFrameElement>) {
   )
 }
 
-function MarkdownVideoEmbed({
-  src,
-  title,
-  allow,
-}: {
-  src?: string
-  title?: string
-  allow?: string
-}) {
-  const video = getVideoEmbed(src)
-  if (!video) return null
+// TanStack Markdown renders raw HTML in divs and spans at every nesting
+// level. Only load the HTML parser for fragments that contain an iframe.
+const IframeHtml = React.lazy(() => import('./IframeHtml'))
 
-  return (
-    <ConsentVideoEmbed
-      {...video}
-      title={title?.trim() || `${video.provider} video`}
-      iframeProps={{ src, allow, allowFullScreen: true, loading: 'lazy' }}
-    />
-  )
+function markdownHtml(Tag: 'div' | 'span') {
+  return function MarkdownHtml(props: React.HTMLAttributes<HTMLElement>) {
+    const html = props.dangerouslySetInnerHTML?.__html
+    if (typeof html !== 'string' || !/<iframe\b/i.test(html))
+      return <Tag {...props} />
+    return (
+      <React.Suspense fallback={null}>
+        <IframeHtml html={html} />
+      </React.Suspense>
+    )
+  }
 }
+
+const MarkdownDiv = markdownHtml('div')
+const MarkdownSpan = markdownHtml('span')
 
 function CodeElement({
   children,
@@ -287,7 +282,8 @@ function createMarkdownComponents(
   return {
     a: LinkElement,
     'chart-catalog-embed': ChartsCatalogEmbed,
-    'consent-video-embed': MarkdownVideoEmbed,
+    div: MarkdownDiv,
+    span: MarkdownSpan,
     code: CodeElement,
     figcaption: CodeFigcaption,
     figure: CodeFigure,

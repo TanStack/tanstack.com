@@ -6,7 +6,6 @@ import { gtag } from '@inth/integrations/google-tag'
 import { sentry } from '@inth/integrations/sentry'
 import { getClient, setUser } from '@sentry/tanstackstart-react'
 import { flushPendingGoogleAnalyticsEvents } from '~/utils/analytics/providers/google'
-import { scarf } from '~/utils/analytics/scarf'
 
 // Scripts declare analytics, but only in production builds. Marketing has no
 // script; it covers the YouTube and Vimeo embeds. The server and the browser
@@ -61,13 +60,12 @@ export const consentScripts: NonNullable<InthProviderProps['scripts']> =
           // Inth only starts entries with serverStart from the server HTML.
           // The tracker needs no setup, so this inserts the tag at first paint
           // for a visitor who allowed Analytics, instead of after hydration.
-          // serverStart is marked internal in Inth 1.0.4.
+          // serverStart is marked internal in Inth 1.0.6.
           serverStart: () => ({ code: '' }),
         },
         // Sentry starts in src/router.tsx so it catches hydration errors and
         // traces navigations. Error reports keep flowing for everyone; Inth
         // strips user data, IPs and session IDs until Analytics is allowed.
         sentry({ getClient, setUser }),
-        scarf(),
       ]
     : []

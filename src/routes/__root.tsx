@@ -79,17 +79,25 @@ import { DOCS_WIDTH_BOOTSTRAP } from '~/utils/docs-width'
 
 const THEME_BOOTSTRAP = `(function(){try{var t=localStorage.getItem('theme')||'auto';var v=['light','dark','auto'].includes(t)?t:'auto';var r=v==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):v;if(document.documentElement){document.documentElement.classList.add(r);if(v==='auto')document.documentElement.classList.add('auto');document.documentElement.style.colorScheme=r}}catch(e){if(document.documentElement){var r=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.classList.add(r,'auto');document.documentElement.style.colorScheme=r}}})()`
 
+// Inth gives Save choices its own slot in both the banner and the dialog.
+const consentPrimaryButton = {
+  className:
+    'rounded-full corner-squircle border border-background-inverse bg-background-inverse px-3 py-2 text-sm sm:px-4 font-medium text-text-inverse shadow-[0_1px_2px_0_rgba(0,0,0,0.12),inset_0_1px_0_0_rgba(255,255,255,0.18)] transition-[transform,box-shadow,background-color] duration-150 ease-out hover:-translate-y-px hover:bg-background-inverse/90 hover:shadow-[0_6px_16px_-4px_rgba(0,0,0,0.28),inset_0_1px_0_0_rgba(255,255,255,0.25)] active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-1 focus-visible:ring-offset-background-default',
+}
+
 // Inth controls banner placement. These options match the site's type and buttons.
 const CONSENT_UI_OPTIONS: InthProviderProps['options'] = {
   consentCategories,
   components: {
     banner: {
+      saveButton: consentPrimaryButton,
       title: { className: 'font-ds-display font-semibold' },
     },
     description: {
       dialog: { className: 'text-ds-body-sm' },
     },
     dialog: {
+      saveButton: consentPrimaryButton,
       title: { className: 'font-ds-display font-semibold text-ds-heading-4' },
     },
     // Drop the margin Inth adds on top of the footer's own padding, which
@@ -103,10 +111,7 @@ const CONSENT_UI_OPTIONS: InthProviderProps['options'] = {
     // Narrower padding on phones: the bottom bar puts all three actions in one
     // row at 390px, and "Customize" wrapped with the full padding.
     button: {
-      primary: {
-        className:
-          'rounded-full corner-squircle border border-background-inverse bg-background-inverse px-3 py-2 text-sm sm:px-4 font-medium text-text-inverse shadow-[0_1px_2px_0_rgba(0,0,0,0.12),inset_0_1px_0_0_rgba(255,255,255,0.18)] transition-[transform,box-shadow,background-color] duration-150 ease-out hover:-translate-y-px hover:bg-background-inverse/90 hover:shadow-[0_6px_16px_-4px_rgba(0,0,0,0.28),inset_0_1px_0_0_rgba(255,255,255,0.25)] active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-1 focus-visible:ring-offset-background-default',
-      },
+      primary: consentPrimaryButton,
       secondary: {
         className:
           'rounded-full corner-squircle border border-border-default bg-transparent px-3 py-2 text-sm sm:px-4 font-medium text-text-primary shadow-none transition-[box-shadow,background-color,border-color] duration-150 ease-out hover:border-border-strong hover:bg-background-subtle hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-1 focus-visible:ring-offset-background-default',

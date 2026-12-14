@@ -16,7 +16,7 @@ We spent this year on a forge built for how teams work now. Today, **TanStack So
 
 It is a beta, and we want you to help shape it. This post explains what we set out to fix, what Source does today, and how to get in.
 
-## Forges were built for people at a keyboard
+## Forges have not caught up with agents
 
 Look at how most teams use agents today:
 
@@ -27,7 +27,7 @@ Look at how most teams use agents today:
 
 That last point is no longer theory. This year, security researchers at [Microsoft](https://microsoft.com/en-us/security/blog/2026/06/05/securing-ci-cd-in-agentic-world-claude-code-github-action-case) and the [Cloud Security Alliance](https://labs.cloudsecurityalliance.org/research/csa-research-note-ai-github-actions-security-20260503-csa-st/) wrote up the same pattern. An agent in CI reads text from someone outside the project, while it holds tools and secrets. A hidden instruction in that text is enough to leak them.
 
-### It happened to us
+## We learned this the hard way
 
 On May 11, 2026, an attacker published 84 malicious versions of 42 `@tanstack/*` packages to npm, in about six minutes. No npm token was stolen. The attack chained three things that GitHub Actions allows:
 

@@ -305,7 +305,8 @@ function CartLineRow({ line }: { line: CartLineDetail }) {
             <ShopQty
               quantity={line.quantity}
               onChange={(next) => {
-                if (next <= 0) remove.mutate({ lineId: line.id })
+                if (next <= 0)
+                  remove.mutate({ lineId: line.id, declineFreePack: gift })
                 else update.mutate({ lineId: line.id, quantity: next })
               }}
               disabled={isBusy}
@@ -313,7 +314,9 @@ function CartLineRow({ line }: { line: CartLineDetail }) {
           )}
           <button
             type="button"
-            onClick={() => remove.mutate({ lineId: line.id })}
+            onClick={() =>
+              remove.mutate({ lineId: line.id, declineFreePack: gift })
+            }
             disabled={isBusy}
             aria-label={gift ? 'Remove free sticker pack' : 'Remove from cart'}
             className="p-2 rounded-md text-shop-muted hover:text-shop-text disabled:opacity-50 disabled:cursor-not-allowed"

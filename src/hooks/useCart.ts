@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCartDrawerStore } from '~/components/shop/cartDrawerStore'
 import {
@@ -47,9 +47,11 @@ export const CART_ADD_MUTATION_KEY = ['shopify', 'cart', 'add'] as const
  * onSettled, invalidate when the count hits zero.
  */
 let cartMutationsInFlight = 0
+let cartWriteGeneration = 0
 
 function trackMutationStart() {
   cartMutationsInFlight++
+  cartWriteGeneration++
 }
 
 /**
@@ -88,16 +90,18 @@ function freeStickerSyncKey(cart: CartDetail) {
  * Bring the free sticker pack in line with the cart. POST, not the cart
  * read, so loading the shop cannot change the cart.
  */
+const FREE_STICKER_SYNC_ATTEMPTS = 2
+
 export function useSyncFreeSticker() {
   const { cart } = useCart()
   const qc = useQueryClient()
   const synced = useRef<string | null>(null)
+  const inFlight = useRef<string | null>(null)
+  const attempts = useRef(0)
+  const attemptsFor = useRef<string | null>(null)
+  const [retryTick, setRetryTick] = useState(0)
   const sync = useMutation({
-    mutationKey: CART_MUTATION_KEY,
     mutationFn: () => syncFreeSticker(),
-    onSuccess: (next) => {
-      qc.setQueryData(CART_QUERY_KEY, next)
-    },
   })
   const signature =
     cart &&
@@ -108,15 +112,36 @@ export function useSyncFreeSticker() {
 
   const { mutate } = sync
   useEffect(() => {
-    if (!signature || synced.current === signature || cartMutationsInFlight > 0)
+    if (attemptsFor.current !== signature) {
+      attemptsFor.current = signature
+      attempts.current = 0
+    }
+    if (!signature || synced.current === signature || inFlight.current) return
+    if (
+      cartMutationsInFlight > 0 ||
+      attempts.current >= FREE_STICKER_SYNC_ATTEMPTS
+    )
       return
-    synced.current = signature
+    const generation = cartWriteGeneration
+    inFlight.current = signature
     mutate(undefined, {
       onSuccess: (next) => {
+        if (generation !== cartWriteGeneration || cartMutationsInFlight > 0) {
+          return
+        }
         synced.current = next ? freeStickerSyncKey(next) : signature
+        attempts.current = 0
+        qc.setQueryData(CART_QUERY_KEY, next)
+      },
+      onError: () => {
+        attempts.current += 1
+        setRetryTick((tick) => tick + 1)
+      },
+      onSettled: () => {
+        if (inFlight.current === signature) inFlight.current = null
       },
     })
-  }, [mutate, signature])
+  }, [mutate, qc, retryTick, signature])
 }
 
 function openDrawerIfCartHasLines(cart: CartDetail | null | undefined) {
@@ -232,7 +257,8 @@ export function useRemoveCartLine() {
   const qc = useQueryClient()
   return useMutation({
     mutationKey: CART_MUTATION_KEY,
-    mutationFn: (input: { lineId: string }) => removeCartLine({ data: input }),
+    mutationFn: (input: { lineId: string; declineFreePack?: boolean }) =>
+      removeCartLine({ data: input }),
 
     onMutate: async (input) => {
       trackMutationStart()

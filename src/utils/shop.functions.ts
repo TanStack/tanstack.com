@@ -438,7 +438,7 @@ export const getCart = createServerFn({ method: 'GET' }).handler(
     // Reads stay reads. Free-pack changes go through the POST sync below so a
     // cross-site navigation cannot mutate the cart by loading /shop.
     if (!cart) {
-      deleteCookie(CART_COOKIE_NAME, { path: '/' })
+      forgetCartIfUnchanged(cartId)
       return null
     }
     return cart
@@ -457,12 +457,39 @@ export const syncFreeSticker = createServerFn({ method: 'POST' }).handler(
     if (!cartId) return null
     const cart = await fetchCartById(cartId)
     if (!cart) {
-      deleteCookie(CART_COOKIE_NAME, { path: '/' })
+      forgetCartIfUnchanged(cartId)
       return null
     }
     return reconcileFreeSticker(cart)
   },
 )
+
+function forgetCartIfUnchanged(cartId: string) {
+  if (getCookie(CART_COOKIE_NAME) === cartId) {
+    deleteCookie(CART_COOKIE_NAME, { path: '/' })
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number) {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error('Cart lookup timed out.')),
+      ms,
+    )
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(
+          error instanceof Error ? error : new Error('Cart lookup failed.'),
+        )
+      },
+    )
+  })
+}
 
 export const addToCart = createServerFn({ method: 'POST' })
   .validator(
@@ -553,21 +580,28 @@ export const updateCartLine = createServerFn({ method: 'POST' })
   })
 
 export const removeCartLine = createServerFn({ method: 'POST' })
-  .validator(v.object({ lineId: shopifyCartLineIdSchema }))
+  .validator(
+    v.object({
+      lineId: shopifyCartLineIdSchema,
+      declineFreePack: v.optional(v.boolean(), false),
+    }),
+  )
   .handler(async ({ data }): Promise<CartDetail> => {
     setCartResponseHeaders()
     const cartId = getCookie(CART_COOKIE_NAME)
     if (!cartId) throw new Error('No cart exists to remove from.')
 
     let before: CartDetail | null = null
+    let lookupFailed = false
     try {
-      before = await fetchCartById(cartId)
+      before = await withTimeout(fetchCartById(cartId), 4_000)
     } catch {
+      lookupFailed = true
       before = null
     }
     const removingGift = before
       ? removedLineWasFreeSticker(before, data.lineId)
-      : false
+      : lookupFailed && data.declineFreePack
     // Record the decline before the line is gone. A later read must not
     // treat a successful removal as permission to add the pack back.
     if (before && removingGift) await declineFreeSticker(before)

@@ -259,7 +259,7 @@ function DrawerCartLine({
                 type="button"
                 onClick={() => {
                   if (line.quantity <= 1) {
-                    remove.mutate({ lineId: line.id })
+                    remove.mutate({ lineId: line.id, declineFreePack: gift })
                   } else {
                     update.mutate({
                       lineId: line.id,
@@ -303,7 +303,9 @@ function DrawerCartLine({
             </ShopMono>
             <button
               type="button"
-              onClick={() => remove.mutate({ lineId: line.id })}
+              onClick={() =>
+                remove.mutate({ lineId: line.id, declineFreePack: gift })
+              }
               disabled={isBusy}
               aria-label={
                 gift ? 'Remove free sticker pack' : 'Remove from cart'

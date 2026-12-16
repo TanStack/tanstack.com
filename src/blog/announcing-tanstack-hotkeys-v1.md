@@ -1,7 +1,6 @@
 ---
 title: 'Announcing TanStack Hotkeys 1.0'
-published: 2026-12-15
-draft: true
+published: 2026-12-16
 excerpt: TanStack Hotkeys 1.0 is here! A type-safe and accessibility-friendly hotkeys library for the web!
 library: hotkeys
 headerImage: https://media.tanstack.com/blog/tanstack-hotkeys-1-0/v30-title-poster.jpg
@@ -14,9 +13,9 @@ Introducing TanStack Hotkeys 1.0! It is here and the API is stable!
 
 This project started out as what I thought would be just a 5-minute adventure into adding type-safety to defining hotkeys on a project that I was working on at the beginning of the year. I honestly couldn't believe that no one else had yet put effort into solving this problem in a type-safe way that was also nice to use. The closest thing I could find was [react-hotkeys-hook](https://github.com/JohannesKlauss/react-hotkeys-hook), which lets you import pre-built TypeScript key enums... which leaves much to be desired, personally. That particular project is otherwise pretty good, and I tried it out for a while. Eventually, I thought of enough other features that I wanted to add that I decided to just start my own project.
 
-![Discord messages from January 18, 2026 showing the initial 1-hour TanStack Keys prototype and autocomplete](/blog-assets/announcing-tanstack-hotkeys-v1/discord-origin.png)
+_Note: I later found out while writing this blog post that someone made [this](https://github.com/webNeat/ctrl-keys) back in 2021 for vanilla JS, which solved type-safe shortcut definitions in a very similar way to what I eventually arrived at._
 
-> I later found out while writing this blog post that someone made [this](https://github.com/webNeat/ctrl-keys) back in 2021 for vanilla JS, which solved type-safe shortcut definitions in a very similar way to what I eventually arrived at.
+![Discord messages from January 18, 2026 showing the initial 1-hour TanStack Keys prototype and autocomplete](/blog-assets/announcing-tanstack-hotkeys-v1/discord-origin.png)
 
 ## Type-Safety is Just the Tip of the Iceberg
 
@@ -24,7 +23,7 @@ How hard can making a `window.addEventListener('keydown', () => {})` wrapper be?
 
 ### `event.key` vs. `event.code` vs. deprecated `event.keyCode`
 
-Every hotkeys library has to make a fundamental choice up front: do you match `event.key` (the character the OS produced) or `event.code` (the physical key position on a US QWERTY keyboard)?
+Every time you set up a keyboard shortcut or build a hotkeys library, you have to make a fundamental choice up front: do you match on `event.key` (the character the OS produced) or `event.code` (the physical key position on a US QWERTY keyboard)?
 
 When I first started this project, I was inspired by [this blog post](https://www.hazelduvall.dev/blog/posts/2025-01-10-all-javascript-keyboard-shortcut-libraries-are-broken.html) by Hazel Duvall, which explained just how broken existing JavaScript hotkeys libraries were when it comes to keyboard layouts. Because of that, I initially tried to lean on `event.key` as much as possible. It didn't take long to learn that neither `event.key` nor `event.code` works on its own.
 
@@ -36,24 +35,19 @@ You might think the easy fix is to check `event.key` first and fall back to `eve
 
 And even though MDN warns everyone away from deprecated `event.keyCode`, there are still cases where browsers leave you no other choice. On macOS `Option` combos, `event.key` gives you the transformed character like `ß` while `event.code` ignores your layout, so legacy `keyCode` is still the only way to tell which letter key was actually pressed.
 
-### IME composition (Chinese, Japanese, Korean)
-
-If someone is typing in Chinese, Japanese, or Korean through an Input Method Editor (IME), pressing letters, `Enter`, or `Escape` is part of composing a character, not triggering your app's shortcuts. Checking `event.isComposing` handles most browsers, except Safari fires a trailing `Enter` `keydown` right after `compositionend` with `isComposing` already back to `false`. Catching that requires checking `event.keyCode === 229`, another spot where the deprecated property saves you from a real browser bug.
-
 ### Ignoring inputs (and other focused controls)
 
-Most shortcut code checks `tagName === 'INPUT' || tagName === 'TEXTAREA'` and calls it good enough. In a real app, that misses a lot:
+Most keyboard shortcut libraries at least have simple checks similar to `tagName === 'INPUT' || tagName === 'TEXTAREA'` and call it good enough. In a real app, that breaks down quickly: `contenteditable` editors, `role="textbox"`, shadow DOM inputs, non-text inputs like sliders or checkboxes, and focused buttons or menus all have different expectations for which keys they own.
 
-- `contenteditable` editors, `role="textbox"`, and inputs inside shadow roots behave like text fields too.
-- Non-text inputs like `<input type="range">` or checkboxes shouldn't block single-key shortcuts on the rest of the page.
-- A focused `<button>` needs to keep `Enter` and `Space` so keyboard users can activate it, while still letting a `K` shortcut fire.
-- Inside a text field, users still expect `Mod+S`, `Escape`, and F-keys to work since none of those type a character, while single keys, `Enter`, and arrows belong to the field.
-
-Really, you have to ask whether the focused control already uses the key that was pressed, not just whether the user is in an input.
+Really, you have to ask whether the focused control already uses the key that was pressed, not just whether the user is in an input. Not to mention that if you're manually writing your event listeners, you may forget about properly ignoring input events to begin with!
 
 ### Open overlays and `Escape`
 
 When a user opens a native `<dialog>`, a `popover`, or a modal from a UI library like Radix UI or Headless UI and hits `Escape`, they expect that overlay to close. If your page also has a global `Escape` shortcut, a normal document listener will fire behind the overlay or steal `Escape` before the overlay gets a chance to handle it.
+
+### IME composition (Chinese, Japanese, Korean)
+
+If someone is typing in Chinese, Japanese, or Korean through an Input Method Editor (IME), pressing letters, `Enter`, or `Escape` is part of composing a character, not triggering your app's shortcuts. Checking `event.isComposing` handles most browsers, except Safari fires a trailing `Enter` `keydown` right after `compositionend` with `isComposing` already back to `false`. Catching that requires checking `event.keyCode === 229`, another spot where the deprecated property saves you from a real browser bug.
 
 ### Missing `keyup` events
 
@@ -62,6 +56,31 @@ If you track held keys or modifiers, browsers don't guarantee you'll get a `keyu
 ### Accessibility traps
 
 Keyboard shortcuts and accessibility collide in a few ways that are easy to miss. Single-character shortcuts like `K` or `?` can fire by accident for speech-input users (WCAG 2.1.4) unless your app lets them pause character-only shortcuts. Custom shortcut recorders can trap keyboard-only users if `Tab` or `Escape` doesn't get them back out. And screen readers expect `aria-keyshortcuts` in a different format (`Meta+K` or `Control+K`) than what you show visually (`⌘ K` or `Ctrl+K`), with no valid format for multi-key sequences at all.
+
+Putting all of those edge cases together, here is what the matching path for a single keypress actually had to become:
+
+```mermaid
+flowchart TD
+  E["KeyboardEvent"] --> IME{"IME composing?"}
+  IME -- "Yes" --> NO["No match"]
+  IME -- "No" --> MOD{"Control, Alt, and Meta match? (AltGr clears synthetic Ctrl+Alt)"}
+  MOD -- "No" --> NO
+  MOD -- "Yes" --> KIND{"Physical [Code] or logical key?"}
+  KIND -- "Physical [Code]" --> PHYS{"Not AltGr, Shift matches, and event.code matches?"}
+  PHYS -- "Yes" --> S3["Match (exact)"]
+  PHYS -- "No" --> NO
+  KIND -- "Logical key" --> EXACT{"event.key matches (or macOS Cmd+Shift+symbol)?"}
+  EXACT -- "Exact key and Shift" --> S3
+  EXACT -- "Symbol with implicit Shift" --> S2["Match (symbol)"]
+  EXACT -- "No" --> FB{"Shift matches and layout fallback applies? (Non-Latin, macOS Option, dead key, digit row)"}
+  FB -- "Yes (fallback key matches)" --> S1["Match (fallback)"]
+  FB -- "No" --> NO
+  S3 --> RANK["Pick winner: 1. Active scope, 2. Exact over symbol over fallback, 3. Physical over logical"]
+  S2 --> RANK
+  S1 --> RANK
+```
+
+If you're hand-rolling `keydown` listeners (or letting a coding agent whip one up for you), chances are it isn't handling half of that tree. TanStack Hotkeys takes care of it so you don't have to.
 
 ## All of the TanStack Hotkeys Features
 
@@ -147,9 +166,9 @@ function DialogBody({ onClose }: { onClose: () => void }) {
 }
 ```
 
-### App hotkeys, global cheat sheets, and user rebinding
+### App hotkeys and global cheat sheets
 
-Most apps eventually need a `?` cheat sheet, a command palette, and a way for users to customize shortcuts. `defineAppHotkeys` lets you declare your app's shortcuts and metadata in one typed place (including commands that start unbound), and `findAppHotkeyConflicts` lets you catch cross-platform collisions in unit tests:
+Most apps eventually need a `?` cheat sheet and a command palette that knows about every shortcut in the app. `defineAppHotkeys` lets you declare your app's shortcuts and metadata in one typed place (including commands that start unbound), and `findAppHotkeyConflicts` lets you catch cross-platform collisions in unit tests:
 
 ```ts
 import { defineAppHotkeys } from '@tanstack/react-hotkeys'
@@ -161,37 +180,27 @@ export const appHotkeys = defineAppHotkeys({
 })
 ```
 
-Once registered on `HotkeysProvider`, `useAppHotkeyList()` gives you every declared shortcut and its live status for a cheat sheet, and `useHotkeyRegistrations()` exposes mounted registrations with `.trigger()` for command palettes. For settings screens, `useHotkeyRecorder` pairs with `useCustomHotkeys()` to record chords or sequences, validate conflicts, and persist only the user's overrides:
+Once registered on `HotkeysProvider`, `useAppHotkeyList()` gives you every declared shortcut and its live status for a cheat sheet, and `useHotkeyRegistrations()` exposes mounted registrations with `.trigger()` for command palettes.
+
+### User rebinding and the hotkey recorder
+
+For settings screens where users can customize their own shortcuts, `useHotkeyRecorder` pairs with `useCustomHotkeys()` to record chords or sequences, validate against conflicts, and persist only the user's overrides:
 
 ```tsx
-import {
-  useAppHotkeys,
-  useCustomHotkeys,
-  useFormatForDisplay,
-  useHotkeyRecorder,
-} from '@tanstack/react-hotkeys'
-import type { AppHotkeyId } from '@tanstack/react-hotkeys'
+const { setCustomHotkey, findConflicts } = useCustomHotkeys()
+const { isRecording, startRecording } = useHotkeyRecorder({
+  maxSteps: Infinity, // Record chords or sequences; Enter commits
+  validate: (recorded, ctx) =>
+    findConflicts(id, recorded, ctx).length === 0 || 'Already in use',
+  onRecord: (recorded, ctx) => setCustomHotkey(id, recorded, ctx),
+  onClear: () => setCustomHotkey(id, null),
+})
 
-export function ShortcutRow({ id }: { id: AppHotkeyId }) {
-  const { hotkey } = useAppHotkeys()[id]
-  const { setCustomHotkey, findConflicts } = useCustomHotkeys()
-  const formatForDisplay = useFormatForDisplay()
-  const { isRecording, startRecording } = useHotkeyRecorder({
-    maxSteps: Infinity, // Record chords or sequences; Enter commits
-    validate: (recorded, context) =>
-      findConflicts(id, recorded, context).length === 0 || 'Already in use',
-    onRecord: (recorded, context) => setCustomHotkey(id, recorded, context),
-    onClear: () => setCustomHotkey(id, null),
-  })
-
-  return (
-    <button onClick={startRecording}>
-      {isRecording
-        ? 'Press keys, then Enter'
-        : (hotkey && formatForDisplay(hotkey)) || 'Unassigned'}
-    </button>
-  )
-}
+return (
+  <button onClick={startRecording}>
+    {isRecording ? 'Press keys, then Enter' : formatForDisplay(hotkey)}
+  </button>
+)
 ```
 
 ### Display formatting, hints, and accessibility helpers
@@ -223,50 +232,51 @@ export function SaveButton() {
 }
 ```
 
-### Held keys, ten framework adapters, and Devtools
+### Held-key and lock-key tracking
 
-On top of the shortcut hooks, TanStack Hotkeys includes held-key tracking that reconciles modifier state when browsers drop `keyup` events, a framework-agnostic core (`@tanstack/hotkeys`) with ten adapters (React, Preact, Solid 2, Vue, Svelte 5, Angular, Lit, Alpine, Ember, and Octane), and Devtools panels to inspect active scopes, sequence progress, conflicts, and held keys, and to trigger callbacks while developing.
+If you need to know which keys or modifiers are currently held down (for example, to show live key state or drive hold-to-activate UI), hooks like `useHeldKeys()`, `useHeldKeyCodes()`, and `useKeyHold()` track live key state while reconciling modifiers automatically when browsers drop `keyup` events. You can also track lock keys like Caps Lock, Num Lock, and Scroll Lock with `useKeyLockState()` (handy for password fields or canvas tools).
 
-## Measuring Correctness vs. Bundle Size
+### Built-in Devtools
 
-It is easy to say a hotkeys library handles edge cases well, so before calling 1.0 ready I wanted actual numbers. Over the last couple of months, I ran cross-browser benchmark suites across Chromium, Firefox, and WebKit alongside esbuild bundle-size measurements (one `Mod+S` registration plus cleanup, minified ESM, gzipped) to see how correctness and bundle size evolved over the year and how we stack up against other libraries.
+`@tanstack/hotkeys-devtools` (along with framework devtools panels for React, Preact, Solid, Vue, Svelte, and Angular) lets you inspect active scopes, live sequence progress, conflicts, and held keys, and trigger shortcut callbacks directly while developing.
 
-### How TanStack Hotkeys Evolved Through Alpha and Beta
+## TanStack Hotkeys Is a System
 
-We ran 36 published versions of `@tanstack/hotkeys`, all the way back to `0.1.0` from February 13 through `0.49.0` (the final build before 1.0), retrospectively against 159 sourced correctness checks and the same bundle-size fixture:
+We made a deliberate tradeoff with TanStack Hotkeys: we set out to make this the most correct, user-friendly, and accessible hotkeys library available. That also makes it one of the larger hotkey libraries out there, at about 11.2 kB gzip for `@tanstack/hotkeys` 1.0.0 (`12.2 kB` with React).
 
-![Line chart tracing @tanstack/hotkeys across 36 releases in 2026 from 121/159 checks at 4.0 kB gzip in 0.1.0 to 159/159 checks at 11.1 kB gzip in 0.49.0, including the 2.4 kB drop at 0.20.0](/blog-assets/announcing-tanstack-hotkeys-v1/evolution-2026.png)
+If you just need a single `Cmd+K` listener on a marketing page, a 1 kB library like `tinykeys` is great. When keyboard shortcuts are a real part of your application across international layouts, overlays, scopes, sequences, and assistive tech, you need a full system, and those extra kilobytes are paying for real behavior.
 
-Looking at that curve tells the whole story of the year. `0.1.0` started at 121/159 (76.1%) and 4.0 kB gzip, right in the middle of the pack with other libraries, failing mostly on non-US layouts, shifted symbols, sequences, and AltGr. The `0.9.0` matching overhaul jumped us to 142/159 at 6.4 kB. In `0.20.0`, we replaced our `@tanstack/store` runtime dependency with a small built-in store implementing the same API, which shaved 2.4 kB gzip off core (9.5 kB down to 7.1 kB) without losing a single passing check. After our November audit (`0.33.1` scored 153/159), we fixed the remaining 6 edge cases in `0.34.0` through `0.36.0` to hit 159/159, and finished at 11.1 kB gzip in `0.49.0` with the full 1.0 feature set.
+You can see that tradeoff play out across our releases from `0.1.0` in February to `1.0.0` today, measured against our 159-check cross-browser suite (Chromium, Firefox, and WebKit):
 
-### Compared to Other Hotkey Libraries
+![Line chart tracing @tanstack/hotkeys across releases in 2026 from 121/159 checks at 4.0 kB gzip in 0.1.0 to 159/159 checks at 11.2 kB gzip in 1.0.0, including the 2.4 kB drop at 0.20.0](/blog-assets/announcing-tanstack-hotkeys-v1/evolution-2026.png)
 
-For an apples-to-apples comparison across libraries, we also ran a 51-scenario objective suite (mostly trusted browser input, plus synthetic edge cases) where every library is scored against the exact same 51 scenarios across Chromium, Firefox, and WebKit, with unsupported API capabilities tracked separately from failures:
+In `0.1.0`, we scored 121/159 at 4.0 kB gzip, right in the middle of the pack. As we fixed layout matching (`0.9.0`), added scopes and unified sequences (`0.16.0`), swapped out `@tanstack/store` for a small built-in store (`0.20.0`, saving 2.4 kB gzip), and closed the remaining edge cases (`0.36.0`), correctness climbed to 159/159.
+
+Here is how `1.0.0` compares to other hotkey libraries on our 51-scenario cross-browser suite:
 
 ![Scatter plot comparing correctness out of 51 objective scenarios against gzipped bundle size across 10 hotkey libraries](/blog-assets/announcing-tanstack-hotkeys-v1/correctness-vs-bundle-size.png)
 
-| Library                     | Version       | Pass (of 51) | Fail |  Unsupported |  Minified |      Gzip |    Brotli |
-| --------------------------- | ------------- | -----------: | ---: | -----------: | --------: | --------: | --------: |
-| **@tanstack/hotkeys**       | 0.49.0        |       **51** |    0 |            0 |   30.5 kB |   11.1 kB |   10.1 kB |
-| **@tanstack/react-hotkeys** | 0.37.0\*      |       **51** |    0 |            0 | 33.6 kB\* | 12.2 kB\* | 11.2 kB\* |
-| Mousetrap                   | 1.6.5         |           46 |    4 |            1 |    5.9 kB |    2.8 kB |    2.5 kB |
-| react-hotkeys-hook          | 5.4.0         |           43 |    6 |   1 (+1 n/a) |    6.8 kB |    2.7 kB |    2.4 kB |
-| tinykeys                    | 4.0.1         |           41 |    7 |   2 (+1 n/a) |    1.8 kB |    1.0 kB |    0.9 kB |
-| hotkeys-js                  | 4.1.4         |           37 |    5 |            9 |   10.2 kB |    4.4 kB |    3.9 kB |
-| UI SDK core                 | 0.1.0-beta.24 |           37 |    4 |           10 |    5.6 kB |    2.6 kB |    2.4 kB |
-| Mantine `useHotkeys`        | 9.9.0         |           30 |   11 |   9 (+1 n/a) |    1.8 kB |    0.9 kB |    0.8 kB |
-| KeyboardJS                  | 2.8.1         |           30 |   10 | 9 (+2 other) |   18.7 kB |    5.5 kB |    4.9 kB |
-| VueUse `onKeyStroke`        | 15.1.0        |           12 |   10 |  26 (+3 n/a) |    2.9 kB |    1.4 kB |    1.3 kB |
+To be clear about what "correctness" means on these charts: both suites are custom internal benchmarks we built around the keyboard-matching scenarios we care about, sourced from web specs (UI Events, HTML, WAI-ARIA) and real-world bug reports. They test exact modifier matching, sequences, international layouts and modified keys (non-Latin scripts, macOS Option, dead keys, AltGr, and IME composition), dropped `keyup` recovery, editable and ARIA input handling, `<dialog>`/`popover` `Escape` behavior, and SSR safety across Chromium, Firefox, and WebKit. Libraries that intentionally skip features like sequences or shortcut recording naturally score lower on the 51-scenario chart too.
 
-_\*React adapter and competitor sizes were measured on Dec 7, 2026 (`@tanstack/react-hotkeys` 0.34.1); all correctness runs were re-verified on Dec 11._
+Every library on that chart sits at a different point on the size-versus-correctness curve, and we are happy owning the top-right corner. Most of these other libraries didn't even try to handle a lot of the edge cases that we are, and I don't necessarily hold it against them. A lot of this complexity feels like it should be handled by the browser, but it isn't, so we did it ourselves.
 
-On the larger 161-check suite (where unsupported checks are excluded per library), `@tanstack/hotkeys` passed 159/159 (100%), compared to Mousetrap at 141/156 (90.4%), `@zag-js/hotkeys` at 138/161 (85.7%), `tinykeys` at 129/159 (81.1%), and `react-hotkeys-hook` at 122/151 (80.8%).
+## How We Test Across International Layouts
 
-I want to be upfront about the tradeoffs and caveats here. First, TanStack Hotkeys is obviously not the smallest library. At 11.1 kB gzip for one shortcut, it is roughly 11x `tinykeys` and 4x Mousetrap or `react-hotkeys-hook`. If you just need a single `Cmd+K` listener on a marketing page, `tinykeys` is great. With TanStack Hotkeys, you are paying about 8 kB gzip for layout and locale matching, smart input and overlay handling, scopes, sequences, recording, and accessibility helpers. Second, these are our own benchmark suites (built with help from AI agents), we fixed the 6 cases our own suite caught between `0.33.1` and `0.36.0`, and real-layout cross-library testing was Linux-only. Still, backed by 2,359 core unit/fuzz tests, 132 real OS keyboard layout tables, and 248 real-layout browser tests, this is the most confidence I have ever had shipping a 1.0.
+A lot of our confidence in 1.0 comes from how we test it. Writing synthetic `new KeyboardEvent('keydown', { key: 's', code: 'KeyS' })` tests by hand is easy to fool because those tests only verify the assumptions you already had in your head.
+
+To test international keyboards for real, we built our core suite around **132 real OS keyboard layout tables**: 51 Linux layouts extracted from `xkeyboard-config`, 32 Windows layouts from Unicode CLDR, and 49 macOS layouts extracted using Apple's `UCKeyTranslate` on a real Mac. Those tables generate **106,774 key presses** (26,158 distinct keydown events) in our test suite, verifying reachability, AltGr behavior, record-then-match roundtrips, out-of-order key releases, and zero accidental collisions.
+
+On top of the layout tables, CI runs:
+
+- **248 real-layout browser tests** on Linux using Playwright, `setxkbmap`, and `xdotool` to switch between 16 real keyboard layout setups in Chromium and Firefox.
+- **2,359 core unit, property, and fuzz tests**, including `fast-check` fuzzing over random events, hotkey strings, and sequences.
+- **Cross-OS, cross-engine E2E tests** across Chromium, Firefox, and WebKit on Linux, macOS, and Windows, plus specs against real Radix UI and Headless UI dialogs.
 
 ## Getting Started
 
-Huge thanks to everyone who opened issues on non-US keyboards, helped build the framework adapters, and tested alphas and betas throughout the year. Head over to the [TanStack Hotkeys docs](/hotkeys/latest) or jump straight into your framework's Quick Start guide to try 1.0 out:
+Huge thanks to everyone who opened issues on non-US keyboards, helped build the framework adapters, and tested alphas and betas throughout the year. I can't believe that even before we published 2.0, we had already hit 2 million downloads per week! 🤯
+
+Head over to the [TanStack Hotkeys docs](/hotkeys/latest) or jump straight into your framework's Quick Start guide to try 1.0 out:
 
 - [React Hotkeys Quick Start](/hotkeys/latest/docs/framework/react/quick-start)
 - [Preact Hotkeys Quick Start](/hotkeys/latest/docs/framework/preact/quick-start)

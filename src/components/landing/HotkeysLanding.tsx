@@ -2,6 +2,7 @@ import * as React from 'react'
 import { ClientOnly } from '@tanstack/react-router'
 import { createIsomorphicFn } from '@tanstack/react-start'
 
+import { highlightInline, highlightLines } from './highlightLines'
 import {
   LandingSection,
   LandingWindow,
@@ -20,15 +21,12 @@ const ShortcutLab = React.lazy(() =>
 const ScopesLab = React.lazy(() =>
   loadDemos().then((m) => ({ default: m.ScopesLab })),
 )
-const DefaultsLab = React.lazy(() =>
-  loadDemos().then((m) => ({ default: m.DefaultsLab })),
-)
 const RebindLab = React.lazy(() =>
   loadDemos().then((m) => ({ default: m.RebindLab })),
 )
 
 const hotkeysPrompt =
-  'Add keyboard shortcuts with TanStack Hotkeys. Register commands with useHotkey using Mod bindings so they work on macOS, Windows, and Linux, and use physical [Code] bindings only where key position matters. Pass an array of keys such as G G to useHotkey for a sequence. Wrap dialogs and other overlays in a HotkeysProvider with a scope and exclusive so their hotkeys suspend the rest of the page while they are open. Show platform-correct labels with formatForDisplay and reveal hints with useHotkeyHint while modifiers are held. Declare app hotkeys with defineAppHotkeys, list them in a cheat sheet with useAppHotkeyList, and pass them to HotkeysProvider as appHotkeys, with customHotkeys and onCustomHotkeysChange to persist user rebinding. Use useHotkeyRecorder with detectConflicts and onReject to record new bindings.'
+  "Add keyboard shortcuts with TanStack Hotkeys. Register commands with useHotkey using Mod bindings so they work on macOS, Windows, and Linux. When an OS uses different keys, pass a platform object such as { default: 'Mod+Y', mac: 'Mod+Shift+Z' }, use null to leave a command off one OS, and add alternates for extra keys. Use physical [Code] bindings only where key position matters. Pass an array of keys such as ['G', 'G'] for a sequence. Define a hotkey that several components share once with hotkey(), which type-checks it and keeps its literal type. Wrap dialogs and other overlays in a HotkeysProvider with a scope and exclusive so their hotkeys suspend the rest of the page while they are open. Show platform-correct labels with useFormatForDisplay, set aria-keyshortcuts with useFormatForAria, and reveal hints with useHotkeyHint, which shows a hint while its modifier is held or after the first key of its sequence. Let users turn off single-key shortcuts with useSuspendCharacterKeys, and save that choice with suspendCharacterKeys and onSuspendCharacterKeysChange on HotkeysProvider. Declare app hotkeys with defineAppHotkeys, list them in a cheat sheet with useAppHotkeyList, and pass them to HotkeysProvider as appHotkeys, with customHotkeys and onCustomHotkeysChange to persist user rebinding. Use useHotkeyRecorder with detectConflicts and onReject to record new bindings. In a unit test, assert that findAppHotkeyConflicts(appHotkeys) returns an empty array, so no two app hotkeys collide on any OS."
 
 // A hand-written save shortcut after a few bug reports. Each card points at
 // the line that patches it, and most of those patches have holes.
@@ -45,8 +43,11 @@ const listenerCode = [
   '    save()',
   '  }',
   '  // TODO: update the cheat sheet',
+  '  // TODO: Ctrl+Y for redo, except on a Mac',
+  '  // TODO: aria-keyshortcuts',
   '})',
 ]
+const listenerLines = highlightLines(listenerCode.join('\n'), 'ts')
 
 const edgeCases: Array<{
   tag: string
@@ -102,22 +103,63 @@ const edgeCases: Array<{
     body: 'Declare shortcuts once, and the cheat sheet and settings page read the same list.',
     lines: [11],
   },
+  {
+    tag: '⇧⌘Z · Ctrl+Y',
+    title: 'Different keys on each OS',
+    body: 'Redo is ⇧⌘Z on a Mac and Ctrl+Y on Windows. One binding carries both.',
+    lines: [12],
+  },
+  {
+    tag: 'aria-keyshortcuts',
+    title: 'Screen readers and speech input',
+    body: 'Label controls for screen readers, and let people turn off single-key shortcuts so speech input does not set them off.',
+    lines: [13],
+  },
 ]
 
-// Real completions from the Hotkey type for 'Mod+Alt+K.
+// Lines a card points at. Hovering one lights its cards.
+const linesWithCards = new Set(edgeCases.flatMap((item) => item.lines))
+
+// Real completions from the Hotkey type for 'Mod+Shift+Arrow.
 const completions = [
-  ['Mod+Alt+K', ''],
-  ['Mod+Alt+K', 'anaMode'],
-  ['Mod+Alt+K', 'atakana'],
-  ['Mod+Alt+[K', 'anaMode]'],
-  ['Mod+Alt+[K', 'atakana]'],
-  ['Mod+Alt+[K', 'eyA]'],
+  ['Mod+Shift+Arrow', 'Down'],
+  ['Mod+Shift+Arrow', 'Left'],
+  ['Mod+Shift+Arrow', 'Right'],
+  ['Mod+Shift+Arrow', 'Up'],
 ] as const
+
+// The select line is unfinished, as if mid-typing. It is tokenized with its
+// closing quote so the lines after it highlight normally, then shown without.
+const typeErrorUnderline =
+  'underline decoration-ds-terracotta-300 decoration-wavy underline-offset-4'
+const editorSaveSource =
+  "  save: { hotkey: 'Mod+Control+S' }, // Ctrl + Ctrl on Windows"
+const editorRedoSource =
+  "  redo: { hotkey: { default: 'Mod+Y', mac: 'Mod+Shfit+Z' } }, // misspelled"
+// Where each bad string starts, so its Type error label lines up under it.
+const saveErrorColumn = editorSaveSource.indexOf("'")
+const redoErrorColumn = editorRedoSource.indexOf("'Mod+Shfit")
+const [editorOpen, editorSelect, editorSave, editorRedo, editorClose] =
+  highlightLines(
+    [
+      'defineAppHotkeys({',
+      "  select: { hotkey: 'Mod+Shift+Arrow'",
+      editorSaveSource,
+      editorRedoSource,
+      '})',
+    ].join('\n'),
+    'tsx',
+    {
+      "'Mod+Shift+Arrow'": { text: "'Mod+Shift+Arrow" },
+      "'Mod+Control+S'": { className: typeErrorUnderline },
+      "'Mod+Shfit+Z'": { className: typeErrorUnderline },
+    },
+  )
 
 export default function HotkeysLanding() {
   return (
     <LibraryLandingShell
-      description="A type-safe library for keyboard shortcuts in web apps. One framework-agnostic core, plus adapters for React, Vue, Solid, Svelte, Angular, and more."
+      description="Type-safe keyboard shortcuts that keep working in text fields, dialogs, other keyboard layouts, and every OS. One framework-agnostic core, plus adapters for React, Vue, Solid, Svelte, Angular, and more."
       headline="Great defaults for everyone. Superpowers for your power users."
       hero={
         <LiveDemo fallbackHeight="min-h-[27rem]" label="launch board">
@@ -137,44 +179,32 @@ export default function HotkeysLanding() {
       </LandingSection>
 
       <LandingSection>
-        <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
+        <div className="grid gap-12 lg:grid-cols-[0.65fr_1.35fr] lg:items-center">
           <SectionHeader
-            body="Your editor autocompletes every shortcut. Typos and impossible combos fail before you ship them."
+            body="Your editor autocompletes every shortcut, including the keys for each OS. Typos and impossible combos fail before you ship them."
             title="Typed shortcut strings"
           />
           <TypeSafetyEditor />
         </div>
       </LandingSection>
 
-      <LandingSection tone="accent">
+      <LandingSection tone="raised">
         <SectionHeader
           body="Wrap a dialog in an exclusive scope and it owns the keyboard. ⌘S saves the issue, not the board behind it, and the board's other shortcuts wait until it closes. Nothing else has to know the dialog is open."
           title="Hotkey scopes"
         />
         <div className="mt-12">
-          <LiveDemo fallbackHeight="min-h-[30rem]" label="hotkey scopes">
+          <LiveDemo fallbackHeight="min-h-[33rem]" label="hotkey scopes">
             <ScopesLab />
           </LiveDemo>
         </div>
       </LandingSection>
 
-      <LandingSection>
-        <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
-          <SectionHeader
-            body="Hold ⌘ or ⌥ and the buttons show their shortcuts. People learn them without opening a help page."
-            title="Hints while a modifier is held"
-          />
-          <LiveDemo fallbackHeight="min-h-[18rem]" label="discoverable">
-            <DefaultsLab />
-          </LiveDemo>
-        </div>
-      </LandingSection>
-
-      <LandingSection tone="raised">
+      <LandingSection tone="accent">
         <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
           <div>
             <SectionHeader
-              body="List your shortcuts once and get a cheat sheet and a settings page out of it. Users press the keys they want, and Hotkeys tells them when something else already has them. Labels match each platform and keyboard layout, so ⌘P on a Mac is Ctrl+P on Windows."
+              body="List your shortcuts once and get a cheat sheet and a settings page out of it. Users press the keys they want, and Hotkeys tells them when something else already has them. Labels match each OS and keyboard layout, so ⌘P on a Mac is Ctrl+P on Windows."
               title="Shortcuts users can change"
             />
           </div>
@@ -214,55 +244,81 @@ function SectionHeader({
 }
 
 function KeydownMisses() {
-  const [active, setActive] = React.useState<number | null>(null)
-  const litLines = active === null ? [] : edgeCases[active].lines
+  // Hovering a card lights its lines, and hovering a line lights its cards.
+  const [hovered, setHovered] = React.useState<{
+    kind: 'card' | 'line'
+    index: number
+  } | null>(null)
+  const litCards =
+    hovered === null
+      ? []
+      : hovered.kind === 'card'
+        ? [hovered.index]
+        : edgeCases.flatMap((item, index) =>
+            item.lines.includes(hovered.index) ? [index] : [],
+          )
+  const litLines =
+    hovered === null
+      ? []
+      : hovered.kind === 'card'
+        ? edgeCases[hovered.index].lines
+        : [hovered.index]
 
   return (
     <div className="mt-12 grid gap-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
       <div className="lg:sticky lg:top-24">
         <LandingWindow label="keydown.ts">
-          <pre className="overflow-x-auto py-4 font-ds-mono text-ds-mono-xs">
+          <pre className="overflow-x-auto py-4 font-ds-mono text-ds-mono-xs text-(--th-token)">
             <code>
-              {listenerCode.map((line, index) => (
-                <span
-                  key={index}
-                  className={`block h-7 whitespace-pre px-5 leading-7 transition-colors duration-150 ${
-                    litLines.includes(index)
-                      ? 'bg-[rgb(var(--landing-glow)/0.16)] text-(--landing-accent-bright) shadow-[inset_2px_0_0_var(--landing-accent)]'
-                      : active === null
-                        ? 'text-text-primary/70'
-                        : 'text-text-primary/35'
-                  }`}
-                >
-                  {line}
-                </span>
-              ))}
+              {listenerLines.map((line, index) => {
+                const hasCard = linesWithCards.has(index)
+                return (
+                  <span
+                    key={index}
+                    className={`block h-7 whitespace-pre px-5 leading-7 transition-[background-color,opacity] duration-150 ${
+                      litLines.includes(index)
+                        ? 'bg-[rgb(var(--landing-glow)/0.16)] shadow-[inset_2px_0_0_var(--landing-accent)]'
+                        : litLines.length === 0
+                          ? ''
+                          : 'opacity-35'
+                    }`}
+                    onMouseEnter={
+                      hasCard
+                        ? () => setHovered({ kind: 'line', index })
+                        : undefined
+                    }
+                    onMouseLeave={hasCard ? () => setHovered(null) : undefined}
+                  >
+                    {line}
+                  </span>
+                )
+              })}
             </code>
           </pre>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border-subtle px-5 py-4">
             <span className="font-ds-mono text-ds-mono-caps-xs uppercase text-text-primary/45">
               The same shortcut with Hotkeys
             </span>
-            <code className="font-ds-mono text-ds-mono-sm text-(--landing-accent-bright)">
-              useHotkey('Mod+S', save)
+            <code className="font-ds-mono text-ds-mono-sm text-(--th-token)">
+              {highlightInline("useHotkey('Mod+S', save)", 'ts')}
             </code>
           </div>
         </LandingWindow>
         <p className="mt-3 hidden text-ds-label-sm text-text-primary/45 lg:block">
-          Hover a card to find its patch.
+          Hover a card to find its patch, or a patch to find its card.
         </p>
       </div>
       <ul className="grid gap-4 sm:grid-cols-2">
         {edgeCases.map((item, index) => (
           <li
             key={item.title}
-            className={`rounded-xl border bg-background-surface p-5 transition-colors duration-150 ${
-              active === index
-                ? 'border-(--landing-accent)'
+            className={`rounded-xl border bg-background-surface p-5 transition-[border-color,box-shadow] duration-150 ${
+              litCards.includes(index)
+                ? 'border-(--landing-accent) shadow-[0_0_28px_rgb(var(--landing-glow)/0.28)]'
                 : 'border-border-subtle'
             }`}
-            onMouseEnter={() => setActive(index)}
-            onMouseLeave={() => setActive(null)}
+            onMouseEnter={() => setHovered({ kind: 'card', index })}
+            onMouseLeave={() => setHovered(null)}
           >
             <code className="inline-block rounded-md bg-[rgb(var(--landing-glow)/0.12)] px-2 py-1 font-ds-mono text-ds-mono-xs text-(--landing-accent-bright)">
               {item.tag}
@@ -304,13 +360,10 @@ function LiveDemo({
 function TypeSafetyEditor() {
   return (
     <LandingWindow label="Editor.tsx">
-      <div className="overflow-x-auto p-5 font-ds-mono text-ds-mono-sm leading-8 sm:p-6">
-        <p className="text-text-primary/70">
-          <span className="text-ds-blue-300">useHotkeys</span>([
-        </p>
-        <p className="pl-6 text-text-primary/70">
-          {'{ hotkey: '}
-          <span className="text-(--landing-accent-bright)">'Mod+Alt+K</span>
+      <div className="overflow-x-auto p-5 font-ds-mono text-ds-mono-xs leading-8 text-(--th-token) sm:p-6">
+        <p className="whitespace-pre">{editorOpen}</p>
+        <p className="whitespace-pre">
+          {editorSelect}
           <span className="inline-block h-5 w-0.5 translate-y-1 bg-(--landing-accent-bright)" />
         </p>
         <div className="ml-6 mt-1 w-fit min-w-72 rounded-lg border border-border-default bg-background-subtle p-1.5 shadow-lg">
@@ -326,20 +379,24 @@ function TypeSafetyEditor() {
             </p>
           ))}
         </div>
-        <p className="mt-3 pl-6 text-text-primary/70">
-          {'{ hotkey: '}
-          <span className="text-(--landing-accent-bright) underline decoration-ds-terracotta-300 decoration-wavy underline-offset-4">
-            'Mod+Control+S'
-          </span>
-          {' },'}
-        </p>
-        <p className="ml-6 mt-2 max-w-xl rounded-lg border border-border-default bg-background-subtle px-4 py-3 font-sans text-ds-body-sm leading-6 text-text-primary/75">
-          <span className="font-bold text-ds-terracotta-300">Type error: </span>
-          Type '"Mod+Control+S"' is not assignable to type 'RegisterableHotkey'.
-          Did you mean '"Control+S"'?
-        </p>
-        <p className="mt-3 text-text-primary/70">])</p>
+        <p className="mt-3 whitespace-pre">{editorSave}</p>
+        <TypeErrorNote column={saveErrorColumn} />
+        <p className="mt-3 whitespace-pre">{editorRedo}</p>
+        <TypeErrorNote column={redoErrorColumn} />
+        <p className="mt-3 whitespace-pre">{editorClose}</p>
       </div>
     </LandingWindow>
+  )
+}
+
+// `ch` is one character of the editor's monospace font, so the label starts
+// under the underlined string.
+function TypeErrorNote({ column }: { column: number }) {
+  return (
+    <p className="mt-1" style={{ paddingLeft: `${column}ch` }}>
+      <span className="inline-block rounded-md border border-ds-terracotta-300/40 bg-ds-terracotta-300/10 px-2.5 py-1 font-sans text-ds-label-sm font-bold leading-5 text-ds-terracotta-300">
+        Type error
+      </span>
+    </p>
   )
 }

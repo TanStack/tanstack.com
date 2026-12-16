@@ -435,6 +435,27 @@ export const getCart = createServerFn({ method: 'GET' }).handler(
 
     const cart = await fetchCartById(cartId)
     // If Shopify pruned the cart (expired/abandoned), clear the stale cookie.
+    // Reads stay reads. Free-pack changes go through the POST sync below so a
+    // cross-site navigation cannot mutate the cart by loading /shop.
+    if (!cart) {
+      deleteCookie(CART_COOKIE_NAME, { path: '/' })
+      return null
+    }
+    return cart
+  },
+)
+
+export const syncFreeSticker = createServerFn({ method: 'POST' }).handler(
+  async (): Promise<CartDetail | null> => {
+    setCartResponseHeaders()
+    if (
+      process.env.NODE_ENV === 'development' &&
+      !env.SHOPIFY_PRIVATE_STOREFRONT_TOKEN
+    )
+      return null
+    const cartId = getCookie(CART_COOKIE_NAME)
+    if (!cartId) return null
+    const cart = await fetchCartById(cartId)
     if (!cart) {
       deleteCookie(CART_COOKIE_NAME, { path: '/' })
       return null
@@ -538,7 +559,12 @@ export const removeCartLine = createServerFn({ method: 'POST' })
     const cartId = getCookie(CART_COOKIE_NAME)
     if (!cartId) throw new Error('No cart exists to remove from.')
 
-    const before = await fetchCartById(cartId)
+    let before: CartDetail | null = null
+    try {
+      before = await fetchCartById(cartId)
+    } catch {
+      before = null
+    }
     const removingGift = before
       ? removedLineWasFreeSticker(before, data.lineId)
       : false

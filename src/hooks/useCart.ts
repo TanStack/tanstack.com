@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCartDrawerStore } from '~/components/shop/cartDrawerStore'
 import {
@@ -11,6 +12,7 @@ import {
   getCart,
   removeCartLine,
   removeDiscountCode,
+  syncFreeSticker,
   updateCartLine,
 } from '~/utils/shop.functions'
 import type { CartDetail } from '~/utils/shopify-queries'
@@ -65,6 +67,56 @@ function settleWhenIdle(qc: ReturnType<typeof useQueryClient>) {
   if (cartMutationsInFlight === 0) {
     return qc.invalidateQueries({ queryKey: CART_QUERY_KEY })
   }
+}
+
+function freeStickerSyncKey(cart: CartDetail) {
+  const lines = cart.lines.nodes
+    .map(
+      (line) =>
+        `${line.id}:${line.quantity}:${line.attributes
+          .map((attribute) => `${attribute.key}=${attribute.value ?? ''}`)
+          .join(',')}`,
+    )
+    .join('|')
+  const attributes = cart.attributes
+    .map((attribute) => `${attribute.key}=${attribute.value ?? ''}`)
+    .join('|')
+  return `${lines}#${attributes}`
+}
+
+/**
+ * Bring the free sticker pack in line with the cart. POST, not the cart
+ * read, so loading the shop cannot change the cart.
+ */
+export function useSyncFreeSticker() {
+  const { cart } = useCart()
+  const qc = useQueryClient()
+  const synced = useRef<string | null>(null)
+  const sync = useMutation({
+    mutationKey: CART_MUTATION_KEY,
+    mutationFn: () => syncFreeSticker(),
+    onSuccess: (next) => {
+      qc.setQueryData(CART_QUERY_KEY, next)
+    },
+  })
+  const signature =
+    cart &&
+    cart.id !== 'optimistic-cart' &&
+    cart.lines.nodes.every((line) => !line.id.startsWith('optimistic-'))
+      ? freeStickerSyncKey(cart)
+      : null
+
+  const { mutate } = sync
+  useEffect(() => {
+    if (!signature || synced.current === signature || cartMutationsInFlight > 0)
+      return
+    synced.current = signature
+    mutate(undefined, {
+      onSuccess: (next) => {
+        synced.current = next ? freeStickerSyncKey(next) : signature
+      },
+    })
+  }, [mutate, signature])
 }
 
 function openDrawerIfCartHasLines(cart: CartDetail | null | undefined) {

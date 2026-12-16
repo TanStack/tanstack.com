@@ -8,8 +8,10 @@ import {
 } from '@tanstack/react-start/server'
 import * as v from 'valibot'
 import {
+  clearFreeStickerDecline,
   declineFreeSticker,
   reconcileFreeSticker,
+  reconcileFreeStickerResult,
   removedLineWasFreeSticker,
 } from '~/server/shopify/free-sticker'
 import { shopifyServerFetch } from '~/server/shopify/fetch'
@@ -456,13 +458,22 @@ export const syncFreeSticker = createServerFn({ method: 'POST' }).handler(
     const cartId = getCookie(CART_COOKIE_NAME)
     if (!cartId) return null
     const cart = await fetchCartById(cartId)
-    if (!cart) {
-      forgetCartIfUnchanged(cartId)
-      return null
-    }
-    return reconcileFreeSticker(cart)
+    if (!cart) return null
+    const result = await reconcileFreeStickerResult(cart)
+    if (!result.ok) throw new Error('Free sticker sync did not finish.')
+    return result.cart
   },
 )
+
+async function persistFreeStickerDecline(cart: CartDetail) {
+  let current = cart
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const result = await declineFreeSticker(current)
+    if (result.persisted) return result.cart
+    current = result.cart
+  }
+  throw new Error('Could not save the free sticker decline.')
+}
 
 function forgetCartIfUnchanged(cartId: string) {
   if (getCookie(CART_COOKIE_NAME) === cartId) {
@@ -602,19 +613,28 @@ export const removeCartLine = createServerFn({ method: 'POST' })
     const removingGift = before
       ? removedLineWasFreeSticker(before, data.lineId)
       : lookupFailed && data.declineFreePack
-    // Record the decline before the line is gone. A later read must not
-    // treat a successful removal as permission to add the pack back.
-    if (before && removingGift) await declineFreeSticker(before)
+    let markedEarly = false
+    if (before && removingGift) {
+      markedEarly = (await declineFreeSticker(before)).persisted
+    }
 
-    const result = await shopifyServerFetch<CartLinesRemoveResult>({
-      query: CART_LINES_REMOVE_MUTATION,
-      variables: { cartId, lineIds: [data.lineId] },
-    })
-    throwIfUserErrors(result.cartLinesRemove.userErrors)
-    const cart = result.cartLinesRemove.cart
-    if (!cart) throw new Error('Shopify returned no cart after remove.')
-    if (removingGift) return declineFreeSticker(cart)
-    return reconcileFreeSticker(cart)
+    let removed = false
+    try {
+      const result = await shopifyServerFetch<CartLinesRemoveResult>({
+        query: CART_LINES_REMOVE_MUTATION,
+        variables: { cartId, lineIds: [data.lineId] },
+      })
+      throwIfUserErrors(result.cartLinesRemove.userErrors)
+      const cart = result.cartLinesRemove.cart
+      if (!cart) throw new Error('Shopify returned no cart after remove.')
+      removed = true
+      if (removingGift) return persistFreeStickerDecline(cart)
+      return reconcileFreeSticker(cart)
+    } catch (error) {
+      if (!removed && markedEarly && before)
+        await clearFreeStickerDecline(before)
+      throw error
+    }
   })
 
 export const applyDiscountCode = createServerFn({ method: 'POST' })

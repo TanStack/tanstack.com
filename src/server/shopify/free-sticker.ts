@@ -158,19 +158,27 @@ async function applyPlan(
  * the pack is not offered it again until the cart stops qualifying.
  */
 export async function reconcileFreeSticker(cart: CartDetail) {
+  const result = await reconcileFreeStickerResult(cart)
+  return result.cart
+}
+
+/** `ok` is false only when a sticker write threw. A missing pack is `ok`. */
+export async function reconcileFreeStickerResult(
+  cart: CartDetail,
+): Promise<{ cart: CartDetail; ok: boolean }> {
   let current = cart
   try {
     const country = shippingCountry(cart)
     for (let step = 0; step < 3; step++) {
       const plan = planFreeSticker(current, country)
-      if (plan.kind === 'none') return current
+      if (plan.kind === 'none') return { cart: current, ok: true }
       const next = await applyPlan(current, plan)
-      if (!next || next === current) return current
+      if (!next || next === current) return { cart: current, ok: true }
       current = next
     }
-    return current
+    return { cart: current, ok: true }
   } catch {
-    return current
+    return { cart: current, ok: false }
   }
 }
 
@@ -178,13 +186,39 @@ export async function reconcileFreeSticker(cart: CartDetail) {
  * Remember that the shopper removed the free pack, when the cart would
  * otherwise add it straight back.
  */
-export async function declineFreeSticker(cart: CartDetail) {
+function declineIsStored(cart: CartDetail) {
+  return cart.attributes.some(
+    (attribute) =>
+      attribute.key === FREE_STICKER_DECLINED_ATTRIBUTE &&
+      attribute.value === '1',
+  )
+}
+
+export async function declineFreeSticker(
+  cart: CartDetail,
+): Promise<{ cart: CartDetail; persisted: boolean }> {
   try {
-    if (!isFreeStickerEligible(cart, shippingCountry(cart))) return cart
+    if (!isFreeStickerEligible(cart, shippingCountry(cart))) {
+      return { cart, persisted: true }
+    }
+    if (declineIsStored(cart)) return { cart, persisted: true }
     const attributes = attributeInputs(cart.attributes).filter(
       (attribute) => attribute.key !== FREE_STICKER_DECLINED_ATTRIBUTE,
     )
     attributes.push({ key: FREE_STICKER_DECLINED_ATTRIBUTE, value: '1' })
+    const next = await updateAttributes(cart, attributes)
+    if (!next || !declineIsStored(next)) return { cart, persisted: false }
+    return { cart: next, persisted: true }
+  } catch {
+    return { cart, persisted: false }
+  }
+}
+
+export async function clearFreeStickerDecline(cart: CartDetail) {
+  try {
+    const attributes = attributeInputs(cart.attributes).filter(
+      (attribute) => attribute.key !== FREE_STICKER_DECLINED_ATTRIBUTE,
+    )
     return (await updateAttributes(cart, attributes)) ?? cart
   } catch {
     return cart

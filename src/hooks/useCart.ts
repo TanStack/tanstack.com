@@ -127,6 +127,7 @@ export function useSyncFreeSticker() {
     mutate(undefined, {
       onSuccess: (next) => {
         if (generation !== cartWriteGeneration || cartMutationsInFlight > 0) {
+          void qc.invalidateQueries({ queryKey: CART_QUERY_KEY })
           return
         }
         synced.current = next ? freeStickerSyncKey(next) : signature

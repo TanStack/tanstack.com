@@ -19,6 +19,13 @@ import {
   useRemoveDiscountCode,
   useUpdateCartLine,
 } from '~/hooks/useCart'
+import { AddonOffers } from '~/components/shop/AddonOffers'
+import { FreeShippingProgress } from '~/components/shop/FreeShippingProgress'
+import {
+  addonAnchorProductId,
+  isFreeStickerLine,
+  lineAmountDueCents,
+} from '~/utils/shop-addons'
 import { formatMoney, shopifyImageUrl } from '~/utils/shopify-format'
 import type { CartDetail, CartLineDetail } from '~/utils/shopify-queries'
 
@@ -82,6 +89,9 @@ function CartPage() {
             </p>
           </dl>
 
+          <FreeShippingProgress cart={cart} />
+          <CartAddons cart={cart} />
+
           <a
             href={checkoutUrl || undefined}
             aria-disabled={!checkoutUrl}
@@ -106,6 +116,12 @@ function CartPage() {
       </div>
     </div>
   )
+}
+
+function CartAddons({ cart }: { cart: CartDetail }) {
+  const anchorId = addonAnchorProductId(cart.lines.nodes)
+  if (!anchorId) return null
+  return <AddonOffers productId={anchorId} layout="row" />
 }
 
 function DiscountCodeSection({ cart }: { cart: CartDetail }) {
@@ -225,6 +241,9 @@ function CartLineRow({ line }: { line: CartLineDetail }) {
 
   const adding = useIsMutating({ mutationKey: CART_ADD_MUTATION_KEY })
   const isBusy = adding > 0 || update.isPending || remove.isPending
+  const gift = isFreeStickerLine(line)
+  const amountDue = lineAmountDueCents(line)
+  const lineIsFree = amountDue === 0
 
   return (
     <li className="flex gap-4 py-5 border-b border-shop-line items-start">
@@ -262,27 +281,39 @@ function CartLineRow({ line }: { line: CartLineDetail }) {
             ) : null}
           </div>
           <ShopMono className="shrink-0 font-medium text-shop-text">
-            {formatMoney(
-              line.cost.totalAmount.amount,
-              line.cost.totalAmount.currencyCode,
-            )}
+            {lineIsFree
+              ? 'Free'
+              : formatMoney(
+                  (amountDue / 100).toFixed(2),
+                  line.cost.totalAmount.currencyCode,
+                )}
           </ShopMono>
         </div>
 
+        {gift ? (
+          <p className="text-sm text-shop-muted">
+            {lineIsFree ? 'Included free on this order' : 'Free sticker offer'}
+          </p>
+        ) : null}
+
         <div className="flex items-center justify-between mt-1">
-          <ShopQty
-            quantity={line.quantity}
-            onChange={(next) => {
-              if (next <= 0) remove.mutate({ lineId: line.id })
-              else update.mutate({ lineId: line.id, quantity: next })
-            }}
-            disabled={isBusy}
-          />
+          {gift ? (
+            <ShopMono className="text-xs text-shop-muted">Qty 1</ShopMono>
+          ) : (
+            <ShopQty
+              quantity={line.quantity}
+              onChange={(next) => {
+                if (next <= 0) remove.mutate({ lineId: line.id })
+                else update.mutate({ lineId: line.id, quantity: next })
+              }}
+              disabled={isBusy}
+            />
+          )}
           <button
             type="button"
             onClick={() => remove.mutate({ lineId: line.id })}
             disabled={isBusy}
-            aria-label="Remove from cart"
+            aria-label={gift ? 'Remove free sticker pack' : 'Remove from cart'}
             className="p-2 rounded-md text-shop-muted hover:text-shop-text disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <TrashIcon className="w-4 h-4" />

@@ -7,9 +7,15 @@ import {
   setResponseHeaders,
 } from '@tanstack/react-start/server'
 import * as v from 'valibot'
+import {
+  declineFreeSticker,
+  reconcileFreeSticker,
+  removedLineWasFreeSticker,
+} from '~/server/shopify/free-sticker'
 import { shopifyServerFetch } from '~/server/shopify/fetch'
 import {
   shopifyCartLineIdSchema,
+  shopifyProductIdSchema,
   shopifyProductVariantIdSchema,
 } from '~/utils/shopify-id'
 import { shopifyHandleSchema } from '~/utils/shopify-handle'
@@ -20,6 +26,7 @@ import {
   CART_LINES_REMOVE_MUTATION,
   CART_LINES_UPDATE_MUTATION,
   CART_QUERY,
+  PRODUCT_RECOMMENDATIONS_QUERY,
   COLLECTION_QUERY,
   COLLECTIONS_QUERY,
   PAGE_QUERY,
@@ -27,8 +34,10 @@ import {
   PRODUCT_QUERY,
   SEARCH_QUERY,
   SHOP_QUERY,
+  type AddonRecommendation,
   type CartCreateResult,
   type CartDetail,
+  type ProductRecommendationsQueryResult,
   type CartDiscountCodesUpdateResult,
   type CartLinesAddResult,
   type CartLinesRemoveResult,
@@ -204,6 +213,36 @@ export const getProduct = createServerFn({ method: 'POST' })
     })
     return result.product
   })
+
+export const getProductRecommendations = createServerFn({ method: 'POST' })
+  .validator(v.object({ productId: shopifyProductIdSchema }))
+  .handler(
+    async ({
+      data,
+    }): Promise<{
+      complementary: Array<AddonRecommendation>
+      related: Array<AddonRecommendation>
+    }> => {
+      if (
+        process.env.NODE_ENV === 'development' &&
+        !env.SHOPIFY_PRIVATE_STOREFRONT_TOKEN
+      ) {
+        return { complementary: [], related: [] }
+      }
+      setBrowseCacheHeaders()
+      const result = await shopifyServerFetch<
+        ProductRecommendationsQueryResult,
+        { productId: string }
+      >({
+        query: PRODUCT_RECOMMENDATIONS_QUERY,
+        variables: { productId: data.productId },
+      })
+      return {
+        complementary: result.complementary ?? [],
+        related: result.related ?? [],
+      }
+    },
+  )
 
 const collectionSortKeys = [
   'BEST_SELLING',
@@ -396,8 +435,11 @@ export const getCart = createServerFn({ method: 'GET' }).handler(
 
     const cart = await fetchCartById(cartId)
     // If Shopify pruned the cart (expired/abandoned), clear the stale cookie.
-    if (!cart) deleteCookie(CART_COOKIE_NAME, { path: '/' })
-    return cart
+    if (!cart) {
+      deleteCookie(CART_COOKIE_NAME, { path: '/' })
+      return null
+    }
+    return reconcileFreeSticker(cart)
   },
 )
 
@@ -430,7 +472,7 @@ export const addToCart = createServerFn({ method: 'POST' })
       const cart = result.cartCreate.cart
       if (!cart) throw new Error('Shopify returned no cart after create.')
       setCookie(CART_COOKIE_NAME, cart.id, CART_COOKIE_OPTIONS)
-      return cart
+      return reconcileFreeSticker(cart)
     }
 
     const result = await shopifyServerFetch<CartLinesAddResult>({
@@ -459,9 +501,9 @@ export const addToCart = createServerFn({ method: 'POST' })
       if (!newCart)
         throw new Error('Shopify returned no cart after recovery create.')
       setCookie(CART_COOKIE_NAME, newCart.id, CART_COOKIE_OPTIONS)
-      return newCart
+      return reconcileFreeSticker(newCart)
     }
-    return cart
+    return reconcileFreeSticker(cart)
   })
 
 export const updateCartLine = createServerFn({ method: 'POST' })
@@ -486,7 +528,7 @@ export const updateCartLine = createServerFn({ method: 'POST' })
     throwIfUserErrors(result.cartLinesUpdate.userErrors)
     const cart = result.cartLinesUpdate.cart
     if (!cart) throw new Error('Shopify returned no cart after update.')
-    return cart
+    return reconcileFreeSticker(cart)
   })
 
 export const removeCartLine = createServerFn({ method: 'POST' })
@@ -496,6 +538,11 @@ export const removeCartLine = createServerFn({ method: 'POST' })
     const cartId = getCookie(CART_COOKIE_NAME)
     if (!cartId) throw new Error('No cart exists to remove from.')
 
+    const before = await fetchCartById(cartId)
+    const removingGift = before
+      ? removedLineWasFreeSticker(before, data.lineId)
+      : false
+
     const result = await shopifyServerFetch<CartLinesRemoveResult>({
       query: CART_LINES_REMOVE_MUTATION,
       variables: { cartId, lineIds: [data.lineId] },
@@ -503,7 +550,8 @@ export const removeCartLine = createServerFn({ method: 'POST' })
     throwIfUserErrors(result.cartLinesRemove.userErrors)
     const cart = result.cartLinesRemove.cart
     if (!cart) throw new Error('Shopify returned no cart after remove.')
-    return cart
+    if (removingGift) return declineFreeSticker(cart)
+    return reconcileFreeSticker(cart)
   })
 
 export const applyDiscountCode = createServerFn({ method: 'POST' })

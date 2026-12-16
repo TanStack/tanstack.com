@@ -11,6 +11,9 @@ export type AddToCartLineSnapshot = {
   price: CartLineMerchandise['price']
   image: CartLineMerchandise['image']
   selectedOptions: CartLineMerchandise['selectedOptions']
+  productId?: string
+  productType?: string
+  tags?: Array<string>
 }
 
 function moneyMinorUnits(amount: string) {
@@ -60,11 +63,20 @@ function buildOptimisticLine(
       price: snap.price,
       image: snap.image,
       product: {
+        id: snap.productId ?? '',
         handle: snap.productHandle,
         title: snap.productTitle,
+        productType: snap.productType ?? '',
+        tags: snap.tags ?? [],
       },
     },
+    attributes: [],
+    discountAllocations: [],
     cost: {
+      subtotalAmount: {
+        amount: multiplyMoney(snap.price.amount, quantity),
+        currencyCode: snap.price.currencyCode,
+      },
       totalAmount: {
         amount: multiplyMoney(snap.price.amount, quantity),
         currencyCode: snap.price.currencyCode,
@@ -86,6 +98,9 @@ function emptyOptimisticCart(line: CartLineDetail): CartDetail {
     },
     lines: { nodes: [line] },
     discountCodes: [],
+    buyerIdentity: { countryCode: null },
+    attributes: [],
+    discountAllocations: [],
   }
 }
 
@@ -123,15 +138,20 @@ export function applyOptimisticAddToCart(
       ? previous.lines.nodes.map((existing, index) => {
           if (index !== existingIdx) return existing
           const nextQty = existing.quantity + quantity
+          const amount = multiplyMoney(
+            existing.merchandise.price.amount,
+            nextQty,
+          )
           return {
             ...existing,
             quantity: nextQty,
             cost: {
+              subtotalAmount: {
+                amount,
+                currencyCode: existing.cost.totalAmount.currencyCode,
+              },
               totalAmount: {
-                amount: multiplyMoney(
-                  existing.merchandise.price.amount,
-                  nextQty,
-                ),
+                amount,
                 currencyCode: existing.cost.totalAmount.currencyCode,
               },
             },

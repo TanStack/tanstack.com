@@ -83,7 +83,10 @@ function freeStickerSyncKey(cart: CartDetail) {
   const attributes = cart.attributes
     .map((attribute) => `${attribute.key}=${attribute.value ?? ''}`)
     .join('|')
-  return `${lines}#${attributes}`
+  const prices = cart.lines.nodes
+    .map((line) => line.merchandise.price.amount)
+    .join(',')
+  return `${lines}#${attributes}#${cart.buyerIdentity.countryCode ?? ''}#${prices}`
 }
 
 /**
@@ -127,7 +130,9 @@ export function useSyncFreeSticker() {
     mutate(undefined, {
       onSuccess: (next) => {
         if (generation !== cartWriteGeneration || cartMutationsInFlight > 0) {
-          void qc.invalidateQueries({ queryKey: CART_QUERY_KEY })
+          if (cartMutationsInFlight === 0) {
+            void qc.invalidateQueries({ queryKey: CART_QUERY_KEY })
+          }
           return
         }
         synced.current = next ? freeStickerSyncKey(next) : signature

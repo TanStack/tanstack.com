@@ -615,7 +615,7 @@ export const removeCartLine = createServerFn({ method: 'POST' })
       : lookupFailed && data.declineFreePack
     let markedEarly = false
     if (before && removingGift) {
-      markedEarly = (await declineFreeSticker(before)).persisted
+      markedEarly = (await declineFreeSticker(before)).wrote
     }
 
     let removed = false
@@ -628,11 +628,18 @@ export const removeCartLine = createServerFn({ method: 'POST' })
       const cart = result.cartLinesRemove.cart
       if (!cart) throw new Error('Shopify returned no cart after remove.')
       removed = true
-      if (removingGift) return persistFreeStickerDecline(cart)
+      if (removingGift) {
+        const declined = await persistFreeStickerDecline(cart)
+        return reconcileFreeSticker(declined)
+      }
       return reconcileFreeSticker(cart)
     } catch (error) {
-      if (!removed && markedEarly && before)
-        await clearFreeStickerDecline(before)
+      if (!removed && markedEarly) {
+        const latest = await fetchCartById(cartId).catch(() => null)
+        const lineStillThere =
+          latest?.lines.nodes.some((line) => line.id === data.lineId) ?? false
+        if (lineStillThere && latest) await clearFreeStickerDecline(latest)
+      }
       throw error
     }
   })

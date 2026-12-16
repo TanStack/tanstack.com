@@ -194,23 +194,27 @@ function declineIsStored(cart: CartDetail) {
   )
 }
 
-export async function declineFreeSticker(
-  cart: CartDetail,
-): Promise<{ cart: CartDetail; persisted: boolean }> {
+export async function declineFreeSticker(cart: CartDetail): Promise<{
+  cart: CartDetail
+  persisted: boolean
+  wrote: boolean
+}> {
   try {
     if (!isFreeStickerEligible(cart, shippingCountry(cart))) {
-      return { cart, persisted: true }
+      return { cart, persisted: true, wrote: false }
     }
-    if (declineIsStored(cart)) return { cart, persisted: true }
+    if (declineIsStored(cart)) return { cart, persisted: true, wrote: false }
     const attributes = attributeInputs(cart.attributes).filter(
       (attribute) => attribute.key !== FREE_STICKER_DECLINED_ATTRIBUTE,
     )
     attributes.push({ key: FREE_STICKER_DECLINED_ATTRIBUTE, value: '1' })
     const next = await updateAttributes(cart, attributes)
-    if (!next || !declineIsStored(next)) return { cart, persisted: false }
-    return { cart: next, persisted: true }
+    if (!next || !declineIsStored(next)) {
+      return { cart, persisted: false, wrote: false }
+    }
+    return { cart: next, persisted: true, wrote: true }
   } catch {
-    return { cart, persisted: false }
+    return { cart, persisted: false, wrote: false }
   }
 }
 

@@ -542,6 +542,9 @@ export const removeCartLine = createServerFn({ method: 'POST' })
     const removingGift = before
       ? removedLineWasFreeSticker(before, data.lineId)
       : false
+    // Record the decline before the line is gone. A later read must not
+    // treat a successful removal as permission to add the pack back.
+    if (before && removingGift) await declineFreeSticker(before)
 
     const result = await shopifyServerFetch<CartLinesRemoveResult>({
       query: CART_LINES_REMOVE_MUTATION,

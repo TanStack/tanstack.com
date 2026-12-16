@@ -298,7 +298,9 @@ function CartLineRow({ line }: { line: CartLineDetail }) {
 
         <div className="flex items-center justify-between mt-1">
           {gift ? (
-            <ShopMono className="text-xs text-shop-muted">Qty 1</ShopMono>
+            <ShopMono className="text-xs text-shop-muted">
+              Qty {line.quantity}
+            </ShopMono>
           ) : (
             <ShopQty
               quantity={line.quantity}

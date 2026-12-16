@@ -158,16 +158,20 @@ async function applyPlan(
  * the pack is not offered it again until the cart stops qualifying.
  */
 export async function reconcileFreeSticker(cart: CartDetail) {
-  const country = shippingCountry(cart)
   let current = cart
-  for (let step = 0; step < 3; step++) {
-    const plan = planFreeSticker(current, country)
-    if (plan.kind === 'none') return current
-    const next = await applyPlan(current, plan)
-    if (!next || next === current) return current
-    current = next
+  try {
+    const country = shippingCountry(cart)
+    for (let step = 0; step < 3; step++) {
+      const plan = planFreeSticker(current, country)
+      if (plan.kind === 'none') return current
+      const next = await applyPlan(current, plan)
+      if (!next || next === current) return current
+      current = next
+    }
+    return current
+  } catch {
+    return current
   }
-  return current
 }
 
 /**
@@ -175,12 +179,16 @@ export async function reconcileFreeSticker(cart: CartDetail) {
  * otherwise add it straight back.
  */
 export async function declineFreeSticker(cart: CartDetail) {
-  if (!isFreeStickerEligible(cart, shippingCountry(cart))) return cart
-  const attributes = attributeInputs(cart.attributes).filter(
-    (attribute) => attribute.key !== FREE_STICKER_DECLINED_ATTRIBUTE,
-  )
-  attributes.push({ key: FREE_STICKER_DECLINED_ATTRIBUTE, value: '1' })
-  return (await updateAttributes(cart, attributes)) ?? cart
+  try {
+    if (!isFreeStickerEligible(cart, shippingCountry(cart))) return cart
+    const attributes = attributeInputs(cart.attributes).filter(
+      (attribute) => attribute.key !== FREE_STICKER_DECLINED_ATTRIBUTE,
+    )
+    attributes.push({ key: FREE_STICKER_DECLINED_ATTRIBUTE, value: '1' })
+    return (await updateAttributes(cart, attributes)) ?? cart
+  } catch {
+    return cart
+  }
 }
 
 export function removedLineWasFreeSticker(cart: CartDetail, lineId: string) {

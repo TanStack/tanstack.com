@@ -45,6 +45,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
   const mutating = useIsMutating({ mutationKey: CART_ADD_MUTATION_KEY })
   const hasLines = !!cart && cart.lines.nodes.length > 0
   const awaitingCart = !hasLines && mutating > 0
+  const anchorId = cart ? addonAnchorProductId(cart.lines.nodes) : null
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -82,6 +83,11 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                   />
                 ))}
               </ul>
+              {anchorId ? (
+                <div className="py-4">
+                  <AddonOffers productId={anchorId} layout="row" />
+                </div>
+              ) : null}
             </DrawerBody>
             <CartFooter cart={cart} onClose={() => onOpenChange(false)} />
           </>
@@ -135,7 +141,6 @@ function CartFooter({
   onClose: () => void
 }) {
   const subtotal = cart.cost.subtotalAmount
-  const anchorId = addonAnchorProductId(cart.lines.nodes)
   return (
     <footer className="px-5 py-4 flex flex-col gap-3 border-t border-shop-line">
       <FreeShippingProgress cart={cart} />
@@ -148,7 +153,6 @@ function CartFooter({
       <p className="font-shop-mono text-xs text-shop-muted tracking-[0.06em]">
         Shipping and taxes calculated at checkout.
       </p>
-      {anchorId ? <AddonOffers productId={anchorId} layout="row" /> : null}
       {cart.checkoutUrl ? (
         <a
           href={cart.checkoutUrl}
@@ -246,7 +250,9 @@ function DrawerCartLine({
         ) : null}
         <div className="flex items-center justify-between mt-1">
           {gift ? (
-            <ShopMono className="text-xs text-shop-muted">Qty 1</ShopMono>
+            <ShopMono className="text-xs text-shop-muted">
+              Qty {line.quantity}
+            </ShopMono>
           ) : (
             <div className="inline-flex items-center border border-shop-line rounded-md text-xs">
               <button

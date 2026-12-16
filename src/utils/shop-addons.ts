@@ -332,7 +332,7 @@ export function addonVariantLabel(variant: AddonVariantChoice) {
 function passesAddonGate(product: AddonCandidate, cart: AddonCart | null) {
   if (product.handle === FREE_STICKER_PACK_HANDLE) return false
   if (!purchasableVariant(product)) return false
-  if (isPatchOrSticker(product) && !(cart && cartHasAndyShippedItem(cart))) {
+  if (isAndyShipped(product) && !(cart && cartHasAndyShippedItem(cart))) {
     return false
   }
   return true
@@ -340,9 +340,9 @@ function passesAddonGate(product: AddonCandidate, cart: AddonCart | null) {
 
 /**
  * Complementary recommendations win when Search & Discovery has any that
- * survive the fulfillment gate. If every complementary product was a patch
- * or sticker on a Printful-only cart, fall back to related so hats and
- * other items can still be pitched.
+ * survive the fulfillment gate. If every complementary product is
+ * Andy-shipped (patches, stickers, koozies) and the cart is Printful-only,
+ * fall back to related so hats and other Printful items can still be pitched.
  */
 export function selectAddonRecommendations<
   TProduct extends AddonCandidate,

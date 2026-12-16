@@ -252,7 +252,7 @@ function candidate(
   }
 }
 
-test('recommendations prefer complementary and hide patches on a Printful-only cart', () => {
+test('recommendations hide Andy-shipped pitches on a Printful-only cart', () => {
   const hatProduct = candidate('trucker-cap', hat)
   const patchProduct = candidate('tanstack-patch', patch)
   const stickerProduct = candidate('mega-sticker-pack', sticker)
@@ -276,7 +276,16 @@ test('recommendations prefer complementary and hide patches on a Printful-only c
       related: [hatProduct, koozieProduct],
       cart: printfulCart,
     }).map((product) => product.handle),
-    ['trucker-cap', 'tanstack-koozie'],
+    ['trucker-cap'],
+  )
+
+  assert.deepEqual(
+    selectAddonRecommendations({
+      complementary: [koozieProduct],
+      related: [hatProduct],
+      cart: printfulCart,
+    }).map((product) => product.handle),
+    ['trucker-cap'],
   )
 
   assert.deepEqual(

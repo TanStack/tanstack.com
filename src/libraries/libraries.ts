@@ -589,10 +589,10 @@ export const hotkeys: LibrarySlim = {
   name: 'TanStack Hotkeys',
   to: '/hotkeys/latest',
   tagline:
-    'Type-safe keyboard shortcuts with scopes, sequences, and user rebinding',
+    'Type-safe keyboard shortcuts for every OS, with scopes, sequences, and user rebinding',
   description:
     'A type-safe, cross-platform hotkey library with scopes, sequences, user rebinding, platform-correct labels, and devtools, with adapters for React, Vue, Solid, Svelte, Angular, and more.',
-  badge: 'beta',
+  badge: 'fresh',
   repo: 'tanstack/hotkeys',
   frameworks: [
     'vanilla',
@@ -609,9 +609,9 @@ export const hotkeys: LibrarySlim = {
   ],
   corePackageName: '@tanstack/hotkeys',
   npmPackageNames: ['@tanstack/hotkeys'],
-  latestVersion: 'v0',
+  latestVersion: 'v1',
   latestBranch: 'main',
-  availableVersions: ['v0'],
+  availableVersions: ['v1'],
   defaultDocs: 'overview',
   sitemap: {
     includeLandingPage: true,

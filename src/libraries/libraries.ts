@@ -592,7 +592,7 @@ export const hotkeys: LibrarySlim = {
     'Type-safe keyboard shortcuts for every OS, with scopes, sequences, and user rebinding',
   description:
     'A type-safe, cross-platform hotkey library with scopes, sequences, user rebinding, platform-correct labels, and devtools, with adapters for React, Vue, Solid, Svelte, Angular, and more.',
-  badge: 'fresh',
+  badge: 'new',
   repo: 'tanstack/hotkeys',
   frameworks: [
     'vanilla',
@@ -737,7 +737,7 @@ export const ai: LibrarySlim = {
     'AI building blocks for TypeScript. We build the hard parts, you keep the stack.',
   description:
     'TanStack AI is a TypeScript library for building AI features and agents. It ships the agent loop, provider adapters, durability, interrupts, sandboxes, and tools, and plugs into the server, database, and UI you already have.',
-  badge: 'fresh',
+  badge: 'new',
   repo: 'tanstack/ai',
   frameworks: [
     'react',

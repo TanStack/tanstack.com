@@ -1,7 +1,7 @@
 ---
 title: 'TanStack Source Is in Private Beta: Source Control Built for Agents'
 published: 2026-12-14
-excerpt: TanStack Source is a git forge built for AI-assisted development. Agents get the whole forge from the CLI, REST and MCP, CI never holds a secret, and strangers never reach your agents.
+excerpt: TanStack Source is a git forge built for AI-assisted development. Agents get the whole forge from the CLI, REST and MCP, CI never holds a secret, and strangers never reach your agents unchecked.
 authors:
   - Alem Tuzlak
 ---
@@ -196,7 +196,7 @@ src ci run --repro '<run>/test (shard: 2)'
 
 It runs that exact job cell again on your machine. Fix it there, and push once. Your agent can do the same loop, with no push for each try.
 
-### About 2 times faster than GitHub's standard runner
+### Nearly 2x faster than GitHub's standard runner
 
 Safe CI is no good if it is slow. So we measured. The workload is the install, build and unit tests of TanStack/form, with no cache, in a private repository on each side. Each time is the median of 5 to 6 runs:
 
@@ -260,7 +260,7 @@ Build a change in a public repository before anyone knows about it: a v1, an exp
 src pr create --private --title "Version 1" --body "Not public yet"
 ```
 
-The branch lives in a private companion repository, so its commits stay out of the public repository until you merge. In all else it is a normal pull request, with CI and agents. To show it to an outside reviewer, share it read only, by a link or by name, for 1, 7 or 30 days.
+The branch lives in a private companion repository, so its commits stay out of the public repository until you merge. Otherwise it is a normal pull request, with CI and agents. To show it to an outside reviewer, share it read only, by a link or by name, for 1, 7 or 30 days.
 
 ### Private files, like `.env`
 
@@ -298,21 +298,21 @@ In git, anyone who can fetch from a store can ask for any object in it by its id
 
 GitHub is a great forge for people. Here is how the usual GitHub setup compares with Source today, when agents do part of the work. On GitHub, we assume agents that run in GitHub Actions with the repository's secrets.
 
-|                                        | Usual GitHub setup                             | TanStack Source                                                                                    |
-| -------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Secrets during CI                      | Inside the job                                 | Never inside the job                                                                               |
-| A stranger posts a prompt injection    | It reaches your agent                          | Held. Agents never read it                                                                         |
-| A stranger's comment starts a workflow | It runs at once, with the repository's secrets | It waits for approval, then runs with no write permission and no secret                            |
-| Who can change the agent's prompts?    | A pull request runs its own                    | Admins only                                                                                        |
-| Wait for CI                            | Poll the API, or `gh run watch`, which polls   | A live stream with `src watch`                                                                     |
-| Run CI on your machine                 | Only with a third-party tool such as act       | `src ci run`, with the same runner as the forge                                                    |
-| A secret change to a public repository | A separate private copy                        | A private pull request, with CI and agents                                                         |
-| Hide part of a public repository       | Public or private, as a whole                  | Code, clones, issues, pull requests, CI, agents and assets each get their own audience             |
-| `.env` files and local keys            | Outside the repository, shared by hand         | In the vault, at their paths, written into each clone                                              |
-| Where CI time goes                     | The time of each step                          | Each part of each job, its CPU time, and a comparison with its last 10 runs, for people and agents |
-| CI fails on a pull request             | You read the log and push a fix                | An agent can fix the cause, when you turn it on                                                    |
-| Merge conflicts                        | You resolve them                               | An agent can merge the base in, when you turn it on                                                |
-| What changed since you last looked     | One long timeline                              | The timeline in rounds, one for each push                                                          |
+|                                        | Usual GitHub setup                             | TanStack Source                                                                                                                 |
+| -------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Secrets during CI                      | Inside the job                                 | Never inside the job                                                                                                            |
+| A stranger posts a prompt injection    | It reaches your agent                          | Held. Agents never read it                                                                                                      |
+| A stranger's comment starts a workflow | It runs at once, with the repository's secrets | It waits for approval, then runs with no write permission, and no secret unless an admin lets untrusted runs use an environment |
+| Who can change the agent's prompts?    | A pull request runs its own                    | Admins only                                                                                                                     |
+| Wait for CI                            | Poll the API, or `gh run watch`, which polls   | A live stream with `src watch`                                                                                                  |
+| Run CI on your machine                 | Only with a third-party tool such as act       | `src ci run`, with the same runner as the forge                                                                                 |
+| A secret change to a public repository | A separate private copy                        | A private pull request, with CI and agents                                                                                      |
+| Hide part of a public repository       | Public or private, as a whole                  | Code, clones, issues, pull requests, CI, agents and assets each get their own audience                                          |
+| `.env` files and local keys            | Outside the repository, shared by hand         | In the vault, at their paths, written into each clone                                                                           |
+| Where CI time goes                     | The time of each step                          | Each part of each job, its CPU time, and a comparison with its last 10 runs, for people and agents                              |
+| CI fails on a pull request             | You read the log and push a fix                | An agent can fix the cause, when you turn it on                                                                                 |
+| Merge conflicts                        | You resolve them                               | An agent can merge the base in, when you turn it on                                                                             |
+| What changed since you last looked     | One long timeline                              | The timeline in rounds, one for each push                                                                                       |
 
 ## More to explore
 

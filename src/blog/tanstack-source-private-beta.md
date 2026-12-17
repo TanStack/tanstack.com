@@ -1,6 +1,6 @@
 ---
 title: 'TanStack Source Is in Private Beta: Source Control Built for Agents'
-published: 2026-12-14
+published: 2026-12-17
 excerpt: TanStack Source is a git forge built for AI-assisted development. Agents get the whole forge from the CLI, REST and MCP, CI never holds a secret, and strangers never reach your agents unchecked.
 authors:
   - Alem Tuzlak

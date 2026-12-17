@@ -6,6 +6,8 @@ authors:
   - Alem Tuzlak
 ---
 
+![TanStack Source private beta](/blog-assets/tanstack-source-private-beta/header.png)
+
 # TanStack Source Is in Private Beta: Source Control Built for Agents
 
 Coding agents now open pull requests, wait on CI, fix failed tests and read your issues. On many teams, they now do a real share of the work.

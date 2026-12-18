@@ -203,6 +203,8 @@ export const PRODUCT_QUERY = /* GraphQL */ `
       id
       handle
       title
+      productType
+      tags
       descriptionHtml
       options {
         id
@@ -306,7 +308,7 @@ export function findExactVariant<
 
 export type ProductDetail = Pick<
   Product,
-  'id' | 'handle' | 'title' | 'descriptionHtml'
+  'id' | 'handle' | 'title' | 'descriptionHtml' | 'productType' | 'tags'
 > & {
   options: Array<Pick<ProductOption, 'id' | 'name' | 'values'>>
   images: {
@@ -355,11 +357,29 @@ export type CollectionsQueryResult = {
  * which is Shopify-hosted.
  * ────────────────────────────────────────────────────────────────────────── */
 
+const CART_DISCOUNT_ALLOCATION_FIELDS = /* GraphQL */ `
+  fragment CartDiscountAllocationFields on CartDiscountAllocation {
+    targetType
+    discountedAmount {
+      amount
+      currencyCode
+    }
+  }
+`
+
 const CART_FRAGMENT = /* GraphQL */ `
+  ${CART_DISCOUNT_ALLOCATION_FIELDS}
   fragment CartFields on Cart {
     id
     checkoutUrl
     totalQuantity
+    buyerIdentity {
+      countryCode
+    }
+    attributes {
+      key
+      value
+    }
     cost {
       totalAmount {
         amount
@@ -374,10 +394,20 @@ const CART_FRAGMENT = /* GraphQL */ `
         currencyCode
       }
     }
+    discountAllocations {
+      ...CartDiscountAllocationFields
+    }
     lines(first: 100) {
       nodes {
         id
         quantity
+        attributes {
+          key
+          value
+        }
+        discountAllocations {
+          ...CartDiscountAllocationFields
+        }
         merchandise {
           ... on ProductVariant {
             id
@@ -398,12 +428,19 @@ const CART_FRAGMENT = /* GraphQL */ `
               height
             }
             product {
+              id
               handle
               title
+              productType
+              tags
             }
           }
         }
         cost {
+          subtotalAmount {
+            amount
+            currencyCode
+          }
           totalAmount {
             amount
             currencyCode
@@ -487,29 +524,44 @@ export const CART_LINES_REMOVE_MUTATION = /* GraphQL */ `
   }
 `
 
+export type CartMoney = Pick<MoneyV2, 'amount' | 'currencyCode'>
+
+export type CartAttributeDetail = { key: string; value: string | null }
+
+export type CartDiscountAllocationDetail = {
+  targetType: 'LINE_ITEM' | 'SHIPPING_LINE'
+  discountedAmount: CartMoney
+}
+
 export type CartLineMerchandise = Pick<
   ProductVariant,
   'id' | 'title' | 'availableForSale'
 > & {
   selectedOptions: Array<{ name: string; value: string }>
-  price: Pick<MoneyV2, 'amount' | 'currencyCode'>
+  price: CartMoney
   image: Pick<StorefrontImage, 'url' | 'altText' | 'width' | 'height'> | null
-  product: Pick<Product, 'handle' | 'title'>
+  product: Pick<Product, 'id' | 'handle' | 'title' | 'productType' | 'tags'>
 }
 
 export type CartLineDetail = Pick<CartLine, 'id' | 'quantity'> & {
+  attributes: Array<CartAttributeDetail>
+  discountAllocations: Array<CartDiscountAllocationDetail>
   merchandise: CartLineMerchandise
   cost: {
-    totalAmount: Pick<MoneyV2, 'amount' | 'currencyCode'>
+    subtotalAmount: CartMoney
+    totalAmount: CartMoney
   }
 }
 
 export type CartDetail = Pick<Cart, 'id' | 'checkoutUrl' | 'totalQuantity'> & {
+  buyerIdentity: { countryCode: string | null }
+  attributes: Array<CartAttributeDetail>
   cost: {
-    totalAmount: Pick<MoneyV2, 'amount' | 'currencyCode'>
-    subtotalAmount: Pick<MoneyV2, 'amount' | 'currencyCode'>
-    totalTaxAmount: Pick<MoneyV2, 'amount' | 'currencyCode'> | null
+    totalAmount: CartMoney
+    subtotalAmount: CartMoney
+    totalTaxAmount: CartMoney | null
   }
+  discountAllocations: Array<CartDiscountAllocationDetail>
   lines: { nodes: Array<CartLineDetail> }
   discountCodes: Array<{ code: string; applicable: boolean }>
 }
@@ -562,6 +614,126 @@ export type CartDiscountCodesUpdateResult = {
     cart: CartDetail | null
     userErrors: Array<CartUserError>
   }
+}
+
+export const CART_ATTRIBUTES_UPDATE_MUTATION = /* GraphQL */ `
+  ${CART_FRAGMENT}
+  mutation CartAttributesUpdate($cartId: ID!, $attributes: [AttributeInput!]!) {
+    cartAttributesUpdate(cartId: $cartId, attributes: $attributes) {
+      cart {
+        ...CartFields
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`
+
+export type CartAttributesUpdateResult = {
+  cartAttributesUpdate: {
+    cart: CartDetail | null
+    userErrors: Array<CartUserError>
+  }
+}
+
+const ADDON_PRODUCT_FRAGMENT = /* GraphQL */ `
+  fragment AddonProduct on Product {
+    id
+    handle
+    title
+    productType
+    tags
+    featuredImage {
+      url
+      altText
+      width
+      height
+    }
+    priceRange {
+      minVariantPrice {
+        amount
+        currencyCode
+      }
+    }
+    variants(first: 50) {
+      nodes {
+        id
+        title
+        availableForSale
+        selectedOptions {
+          name
+          value
+        }
+        price {
+          amount
+          currencyCode
+        }
+        image {
+          url
+          altText
+          width
+          height
+        }
+      }
+    }
+  }
+`
+
+export const PRODUCT_RECOMMENDATIONS_QUERY = /* GraphQL */ `
+  ${ADDON_PRODUCT_FRAGMENT}
+  query ProductRecommendations($productId: ID!) {
+    complementary: productRecommendations(
+      productId: $productId
+      intent: COMPLEMENTARY
+    ) {
+      ...AddonProduct
+    }
+    related: productRecommendations(productId: $productId, intent: RELATED) {
+      ...AddonProduct
+    }
+  }
+`
+
+export type AddonRecommendation = Pick<
+  Product,
+  'id' | 'handle' | 'title' | 'productType' | 'tags'
+> & {
+  featuredImage: Pick<
+    StorefrontImage,
+    'url' | 'altText' | 'width' | 'height'
+  > | null
+  priceRange: {
+    minVariantPrice: Pick<MoneyV2, 'amount' | 'currencyCode'>
+  }
+  variants: { nodes: Array<ProductDetailVariant> }
+}
+
+export type ProductRecommendationsQueryResult = {
+  complementary: Array<AddonRecommendation> | null
+  related: Array<AddonRecommendation> | null
+}
+
+export const FREE_STICKER_VARIANT_QUERY = /* GraphQL */ `
+  query FreeStickerVariant($handle: String!) {
+    product(handle: $handle) {
+      variants(first: 10) {
+        nodes {
+          id
+          availableForSale
+        }
+      }
+    }
+  }
+`
+
+export type FreeStickerVariantQueryResult = {
+  product: {
+    variants: {
+      nodes: Array<Pick<ProductVariant, 'id' | 'availableForSale'>>
+    }
+  } | null
 }
 
 /* ──────────────────────────────────────────────────────────────────────────

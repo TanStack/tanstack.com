@@ -70,3 +70,15 @@ test('generated descriptions end on a word boundary', () => {
   assert.ok(result.data.description.length <= 203)
   assert.match(result.data.description, /(?:Short|words\.)\.\.\.$/)
 })
+
+test('malformed frontmatter YAML degrades to empty data instead of throwing', () => {
+  const result = extractFrontMatter(`---
+title: [invalid YAML
+---
+Body text.
+`)
+
+  assert.equal(result.content, 'Body text.\n')
+  assert.equal(result.data.title, undefined)
+  assert.equal(result.data.description, 'Body text.')
+})

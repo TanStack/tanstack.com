@@ -46,5 +46,8 @@ export const Route = createFileRoute('/_library/charts/catalog/charts/$caseId')(
 
 function ChartsCatalogCaseRoute() {
   const data = Route.useLoaderData()
+  // Loader data can be briefly undefined during client navigation; show the
+  // pending UI instead of crashing on `data.case`.
+  if (!data) return <ChartsCatalogDetailPending />
   return <ChartsCatalogDetail catalogCase={data.case} />
 }

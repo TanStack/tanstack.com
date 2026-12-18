@@ -45,7 +45,7 @@ import {
   type DeploymentProviderId,
   useDeploymentProviderPlacement,
 } from '~/utils/useDeploymentProviderPlacement'
-import { joinRepoPath } from '~/utils/repo-path'
+import { isValidRepoPath, joinRepoPath } from '~/utils/repo-path'
 import {
   getLocalStorageItem,
   setLocalStorageItem,
@@ -156,6 +156,12 @@ export const Route = createFileRoute(
 
     // Used to tell the github contents api where to start looking for files in the target repository
     const repoStartingDirPath = `examples/${examplePath}`
+
+    // Malformed URLs (broken backlinks, scrapers) can produce paths the
+    // server functions reject; treat them as missing examples.
+    if (!isValidRepoPath(repoStartingDirPath)) {
+      throw notFound()
+    }
 
     // Old-version examples that still exist on latest canonicalize to /latest,
     // mirroring the docs routes. Resolved in parallel with the example fetch.

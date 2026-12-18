@@ -4,8 +4,15 @@ import type { AnalyticsProvider } from './types'
 const SCARF_ENDPOINT = 'https://tanstack.gateway.scarf.sh/site-events'
 const CLIPBOARD_TEXT_LIMIT = 512
 
+let scarfAllowed = false
+
+export function setScarfAllowed(allowed: boolean) {
+  scarfAllowed = allowed
+}
+
 function sendScarfEvent(event: string, fields: Record<string, string>) {
   if (
+    !scarfAllowed ||
     import.meta.env.DEV ||
     import.meta.env.MODE === 'staging' ||
     typeof window === 'undefined'
@@ -81,23 +88,27 @@ export function trackScarfPageView(page: string) {
 }
 
 export function trackScarfClipboardText(event: 'copy' | 'paste', text: string) {
-  if (import.meta.env.DEV || import.meta.env.MODE === 'staging') return
+  if (
+    !scarfAllowed ||
+    import.meta.env.DEV ||
+    import.meta.env.MODE === 'staging'
+  )
+    return
+
+  const body = new Blob(
+    [
+      JSON.stringify({
+        event,
+        page: window.location.pathname,
+        text: text.slice(0, CLIPBOARD_TEXT_LIMIT),
+        truncated: text.length > CLIPBOARD_TEXT_LIMIT,
+      }),
+    ],
+    { type: 'application/json' },
+  )
 
   try {
-    navigator.sendBeacon(
-      '/_a/scarf/clipboard',
-      new Blob(
-        [
-          JSON.stringify({
-            event,
-            page: window.location.pathname,
-            text: text.slice(0, CLIPBOARD_TEXT_LIMIT),
-            truncated: text.length > CLIPBOARD_TEXT_LIMIT,
-          }),
-        ],
-        { type: 'application/json' },
-      ),
-    )
+    navigator.sendBeacon('/_a/scarf/clipboard', body)
   } catch {
     // Clipboard tracking must not affect copying or pasting.
   }

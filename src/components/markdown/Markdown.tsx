@@ -1,6 +1,7 @@
 import { renderMarkdownReact } from '@tanstack/markdown/react'
 import * as React from 'react'
 import { InlineCode, MarkdownImg } from '~/ui'
+import { ConsentVideoEmbed, getVideoEmbed } from './ConsentVideoEmbed'
 import { ChartsCatalogEmbed } from '~/components/charts/ChartsCatalogEmbed'
 import {
   mapChartsCatalogEmbeds,
@@ -163,6 +164,17 @@ function MarkdownIframe(props: React.IframeHTMLAttributes<HTMLIFrameElement>) {
 
   if (!isTrustedIframeSrc(props.src)) return null
 
+  const video = getVideoEmbed(props.src)
+  if (video) {
+    return (
+      <ConsentVideoEmbed
+        {...video}
+        title={title?.trim() || `${video.provider} video`}
+        iframeProps={iframeProps}
+      />
+    )
+  }
+
   if (props.src && parseChartsCatalogEmbed(props.src)) {
     return (
       <ChartsCatalogEmbed
@@ -182,6 +194,26 @@ function MarkdownIframe(props: React.IframeHTMLAttributes<HTMLIFrameElement>) {
     />
   )
 }
+
+// TanStack Markdown renders raw HTML in divs and spans at every nesting
+// level. Only load the HTML parser for fragments that contain an iframe.
+const IframeHtml = React.lazy(() => import('./IframeHtml'))
+
+function markdownHtml(Tag: 'div' | 'span') {
+  return function MarkdownHtml(props: React.HTMLAttributes<HTMLElement>) {
+    const html = props.dangerouslySetInnerHTML?.__html
+    if (typeof html !== 'string' || !/<iframe\b/i.test(html))
+      return <Tag {...props} />
+    return (
+      <React.Suspense fallback={null}>
+        <IframeHtml html={html} />
+      </React.Suspense>
+    )
+  }
+}
+
+const MarkdownDiv = markdownHtml('div')
+const MarkdownSpan = markdownHtml('span')
 
 function CodeElement({
   children,
@@ -250,6 +282,8 @@ function createMarkdownComponents(
   return {
     a: LinkElement,
     'chart-catalog-embed': ChartsCatalogEmbed,
+    div: MarkdownDiv,
+    span: MarkdownSpan,
     code: CodeElement,
     figcaption: CodeFigcaption,
     figure: CodeFigure,

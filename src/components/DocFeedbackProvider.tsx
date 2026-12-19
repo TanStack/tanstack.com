@@ -650,9 +650,6 @@ function CreatingFeedbackNote({
 
       return { previousData }
     },
-    onSuccess: () => {
-      onClose()
-    },
     onError: (error: Error, variables, context) => {
       // Rollback on error
       if (context?.previousData) {
@@ -660,8 +657,6 @@ function CreatingFeedbackNote({
           queryClient.setQueryData(queryKey, data)
         })
       }
-      setError(error.message)
-      setIsSaving(false)
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['docFeedback'] })
@@ -684,18 +679,29 @@ function CreatingFeedbackNote({
 
     setIsSaving(true)
     setError(null)
-    createMutation.mutate({
-      data: {
-        type,
-        content: content.trim(),
-        pagePath,
-        libraryId,
-        libraryVersion,
-        blockSelector,
-        blockContentHash,
-        blockMarkdown,
+    createMutation.mutate(
+      {
+        data: {
+          type,
+          content: content.trim(),
+          pagePath,
+          libraryId,
+          libraryVersion,
+          blockSelector,
+          blockContentHash,
+          blockMarkdown,
+        },
       },
-    })
+      {
+        onSuccess: () => {
+          onClose()
+        },
+        onError: (error: Error) => {
+          setError(error.message)
+          setIsSaving(false)
+        },
+      },
+    )
   }
 
   const charCount = content.length

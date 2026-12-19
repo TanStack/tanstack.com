@@ -136,8 +136,6 @@ export function DocFeedbackNote({
           queryClient.setQueryData(queryKey, data)
         })
       }
-      setDeleteError(error.message)
-      setIsDeleting(false)
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['docFeedback'] })
@@ -199,10 +197,6 @@ export function DocFeedbackNote({
 
       return { previousData }
     },
-    onSuccess: () => {
-      setIsSaving(false)
-      setSaveError(null)
-    },
     onError: (error: Error, variables, context) => {
       // Rollback on error
       if (context?.previousData) {
@@ -210,8 +204,6 @@ export function DocFeedbackNote({
           queryClient.setQueryData(queryKey, data)
         })
       }
-      setSaveError(error.message)
-      setIsSaving(false)
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['docFeedback'] })
@@ -291,7 +283,15 @@ export function DocFeedbackNote({
     if (!isDeleting && confirm('Are you sure you want to delete this note?')) {
       setIsDeleting(true)
       setDeleteError(null)
-      deleteMutation.mutate({ data: { feedbackId: note.id } })
+      deleteMutation.mutate(
+        { data: { feedbackId: note.id } },
+        {
+          onError: (error: Error) => {
+            setDeleteError(error.message)
+            setIsDeleting(false)
+          },
+        },
+      )
     }
   }
 
@@ -303,12 +303,24 @@ export function DocFeedbackNote({
 
     setIsSaving(true)
     setSaveError(null)
-    updateMutation.mutate({
-      data: {
-        feedbackId: note.id,
-        content: content.trim(),
+    updateMutation.mutate(
+      {
+        data: {
+          feedbackId: note.id,
+          content: content.trim(),
+        },
       },
-    })
+      {
+        onSuccess: () => {
+          setIsSaving(false)
+          setSaveError(null)
+        },
+        onError: (error: Error) => {
+          setSaveError(error.message)
+          setIsSaving(false)
+        },
+      },
+    )
   }
 
   const handleCancel = () => {

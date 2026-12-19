@@ -74,14 +74,7 @@ function ChatAccessAdminPage() {
   })
   const createMutation = useMutation({
     mutationFn: () => createAdminChatInvite(),
-    onSuccess: async ({ token }) => {
-      setInviteLink(
-        `${window.location.origin}/chat-access?invite=${encodeURIComponent(token)}`,
-      )
-      setCopied(false)
-      setCopyError('')
-      await refresh()
-    },
+    onSuccess: refresh,
   })
 
   if (guard.status === 'loading') return <AdminLoading />
@@ -192,7 +185,17 @@ function ChatAccessAdminPage() {
               </label>
               <Button
                 className="ml-auto"
-                onClick={() => createMutation.mutate()}
+                onClick={() =>
+                  createMutation.mutate(undefined, {
+                    onSuccess: ({ token }) => {
+                      setInviteLink(
+                        `${window.location.origin}/chat-access?invite=${encodeURIComponent(token)}`,
+                      )
+                      setCopied(false)
+                      setCopyError('')
+                    },
+                  })
+                }
                 disabled={createMutation.isPending}
               >
                 {createMutation.isPending ? 'Creating…' : 'Create invite'}

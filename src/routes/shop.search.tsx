@@ -67,12 +67,6 @@ function SearchPage() {
         data: { query, first: PAGE_SIZE, after: endCursor },
       })
     },
-    onSuccess: (next) => {
-      if (!next) return
-      setAccumulated((prev) => [...prev, ...next.products])
-      setEndCursor(next.pageInfo.endCursor)
-      setHasNextPage(next.pageInfo.hasNextPage)
-    },
   })
 
   const products = [...(page?.products ?? []), ...accumulated]
@@ -137,7 +131,16 @@ function SearchPage() {
           {hasNextPage ? (
             <div className="flex justify-center py-6">
               <ShopButton
-                onClick={() => loadMore.mutate()}
+                onClick={() =>
+                  loadMore.mutate(undefined, {
+                    onSuccess: (next) => {
+                      if (!next) return
+                      setAccumulated((prev) => [...prev, ...next.products])
+                      setEndCursor(next.pageInfo.endCursor)
+                      setHasNextPage(next.pageInfo.hasNextPage)
+                    },
+                  })
+                }
                 disabled={loadMore.isPending}
               >
                 {loadMore.isPending ? 'Loading…' : 'Load more'}

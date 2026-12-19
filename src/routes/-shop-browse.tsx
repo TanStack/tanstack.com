@@ -104,12 +104,6 @@ export function ShopBrowsePage({
         },
       })
     },
-    onSuccess: (next) => {
-      if (!next) return
-      setAccumulated((prev) => [...prev, ...next.nodes])
-      setEndCursor(next.pageInfo.endCursor)
-      setHasNextPage(next.pageInfo.hasNextPage)
-    },
   })
 
   const allProducts = React.useMemo(
@@ -222,7 +216,16 @@ export function ShopBrowsePage({
             {hasNextPage ? (
               <div className="flex justify-center py-8">
                 <ShopButton
-                  onClick={() => loadMore.mutate()}
+                  onClick={() =>
+                    loadMore.mutate(undefined, {
+                      onSuccess: (next) => {
+                        if (!next) return
+                        setAccumulated((prev) => [...prev, ...next.nodes])
+                        setEndCursor(next.pageInfo.endCursor)
+                        setHasNextPage(next.pageInfo.hasNextPage)
+                      },
+                    })
+                  }
                   disabled={loadMore.isPending}
                 >
                   {loadMore.isPending ? 'Loading...' : 'Load more'}

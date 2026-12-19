@@ -35,49 +35,15 @@ export function ShowcaseModerationPage() {
 
   const featuredMutation = useMutation({
     mutationFn: setShowcaseFeatured,
-    onSuccess: (_, variables) => {
-      notify(
-        <div>
-          <div className="font-medium">Featured status updated</div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            Showcase {variables.data.isFeatured ? 'featured' : 'unfeatured'}{' '}
-            successfully.
-          </div>
-        </div>,
-      )
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['showcases'] })
-    },
-    onError: (error: Error) => {
-      notify(
-        <div>
-          <div className="font-medium">Update failed</div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            {error.message}
-          </div>
-        </div>,
-      )
     },
   })
 
   const deleteMutation = useMutation({
     mutationFn: adminDeleteShowcase,
     onSuccess: () => {
-      notify(
-        <div>
-          <div className="font-medium">Showcase deleted</div>
-        </div>,
-      )
       queryClient.invalidateQueries({ queryKey: ['showcases'] })
-    },
-    onError: (error: Error) => {
-      notify(
-        <div>
-          <div className="font-medium">Delete failed</div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            {error.message}
-          </div>
-        </div>,
-      )
     },
   })
 
@@ -115,18 +81,64 @@ export function ShowcaseModerationPage() {
   }
 
   const handleToggleFeatured = (showcaseId: string, isFeatured: boolean) => {
-    featuredMutation.mutate({
-      data: {
-        showcaseId,
-        isFeatured,
+    featuredMutation.mutate(
+      {
+        data: {
+          showcaseId,
+          isFeatured,
+        },
       },
-    })
+      {
+        onSuccess: (_, variables) => {
+          notify(
+            <div>
+              <div className="font-medium">Featured status updated</div>
+              <div className="text-gray-500 dark:text-gray-400 text-xs">
+                Showcase {variables.data.isFeatured ? 'featured' : 'unfeatured'}{' '}
+                successfully.
+              </div>
+            </div>,
+          )
+        },
+        onError: (error: Error) => {
+          notify(
+            <div>
+              <div className="font-medium">Update failed</div>
+              <div className="text-gray-500 dark:text-gray-400 text-xs">
+                {error.message}
+              </div>
+            </div>,
+          )
+        },
+      },
+    )
   }
 
   const handleDelete = (showcaseId: string) => {
-    deleteMutation.mutate({
-      data: { showcaseId },
-    })
+    deleteMutation.mutate(
+      {
+        data: { showcaseId },
+      },
+      {
+        onSuccess: () => {
+          notify(
+            <div>
+              <div className="font-medium">Showcase deleted</div>
+            </div>,
+          )
+        },
+        onError: (error: Error) => {
+          notify(
+            <div>
+              <div className="font-medium">Delete failed</div>
+              <div className="text-gray-500 dark:text-gray-400 text-xs">
+                {error.message}
+              </div>
+            </div>,
+          )
+        },
+      },
+    )
   }
 
   const handleVote = (showcaseId: string, value: 1 | -1) => {

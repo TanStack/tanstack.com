@@ -31,7 +31,7 @@ import { ArrowLeftIcon } from '@phosphor-icons/react/ArrowLeft'
 import { ArrowRightIcon } from '@phosphor-icons/react/ArrowRight'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react/ArrowSquareOut'
 import { BriefcaseIcon } from '@phosphor-icons/react/Briefcase'
-import { ChatCircleIcon } from '@phosphor-icons/react/ChatCircle'
+import { GitBranchIcon } from '@phosphor-icons/react/GitBranch'
 import { CodeIcon } from '@phosphor-icons/react/Code'
 import { GearIcon } from '@phosphor-icons/react/Gear'
 import { GridFourIcon } from '@phosphor-icons/react/GridFour'
@@ -282,10 +282,11 @@ const NAV_GROUPS = [
         label: 'Tools',
         items: [
           {
-            label: 'TanChat',
-            to: '/chat',
-            preload: false,
-            icon: ChatCircleIcon,
+            label: 'TanStack Source',
+            to: 'https://source.tanstack.com/signup',
+            description: 'The git forge for coding agents.',
+            badge: 'Beta',
+            icon: GitBranchIcon,
           },
           {
             label: 'Application Starter',

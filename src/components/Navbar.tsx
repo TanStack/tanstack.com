@@ -20,7 +20,7 @@ const LazyMobileNavbarAuthControls = React.lazy(() =>
   })),
 )
 import { NavbarCartButton } from './NavbarCartButton'
-import { MegaMenuItem } from './MegaMenuItem'
+import { isExternal, MegaMenuItem } from './MegaMenuItem'
 import {
   CatchBoundary,
   Link,
@@ -31,7 +31,7 @@ import { ArrowLeftIcon } from '@phosphor-icons/react/ArrowLeft'
 import { ArrowRightIcon } from '@phosphor-icons/react/ArrowRight'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react/ArrowSquareOut'
 import { BriefcaseIcon } from '@phosphor-icons/react/Briefcase'
-import { GitBranchIcon } from '@phosphor-icons/react/GitBranch'
+import { ChatCircleIcon } from '@phosphor-icons/react/ChatCircle'
 import { CodeIcon } from '@phosphor-icons/react/Code'
 import { GearIcon } from '@phosphor-icons/react/Gear'
 import { GridFourIcon } from '@phosphor-icons/react/GridFour'
@@ -153,6 +153,7 @@ type NavMenuKey =
   | 'libraries'
   | 'learn'
   | 'community'
+  | 'source'
   | 'tools'
   | 'merch'
   | 'support'
@@ -179,6 +180,7 @@ type NavMenuGroup = {
   key: NavMenuKey
   label: string
   to?: string
+  badge?: string
   sections: readonly NavMenuSection[]
   rail?: {
     eyebrow: string
@@ -275,6 +277,13 @@ const NAV_GROUPS = [
     ],
   },
   {
+    key: 'source',
+    label: 'Source',
+    to: 'https://source.tanstack.com/signup',
+    badge: 'Beta',
+    sections: [],
+  },
+  {
     key: 'tools',
     label: 'Tools',
     sections: [
@@ -282,11 +291,10 @@ const NAV_GROUPS = [
         label: 'Tools',
         items: [
           {
-            label: 'TanStack Source',
-            to: 'https://source.tanstack.com/signup',
-            description: 'The git forge for coding agents.',
-            badge: 'Beta',
-            icon: GitBranchIcon,
+            label: 'TanChat',
+            to: '/chat',
+            preload: false,
+            icon: ChatCircleIcon,
           },
           {
             label: 'Application Starter',
@@ -826,6 +834,18 @@ function DesktopNavTrigger({
         >
           <span>{group.label}</span>
         </button>
+      ) : group.to && isExternal(group.to) ? (
+        <a
+          href={group.to}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-menu-key={group.key}
+          className={triggerClassName}
+          onClick={onDismiss}
+        >
+          <span>{group.label}</span>
+          <NavGroupBadge label={group.badge} />
+        </a>
       ) : group.to ? (
         <Link
           to={group.to}
@@ -856,6 +876,15 @@ function DesktopNavTrigger({
         />
       )}
     </div>
+  )
+}
+
+function NavGroupBadge({ label }: { label?: string }) {
+  if (!label) return null
+  return (
+    <span className="rounded bg-blue-100 px-1 py-0.5 text-[8px] font-semibold uppercase leading-none text-blue-600 dark:bg-blue-400/15 dark:text-blue-300">
+      {label}
+    </span>
   )
 }
 
@@ -953,28 +982,49 @@ function MobileNavigation({
           aria-hidden={Boolean(activeGroup)}
         >
           <div className="mobile-mega-menu-enter grid gap-4">
-            {NAV_GROUPS.map((group) => (
-              <button
-                key={group.key}
-                type="button"
-                tabIndex={activeGroup ? -1 : 0}
-                onClick={() => {
-                  if (group.key === 'libraries') {
-                    onOpenLibraries()
-                  } else if ('to' in group && group.sections.length === 0) {
-                    onNavigate()
-                    void navigate({ to: group.to })
-                  } else {
-                    onSelect(group.key)
-                  }
-                }}
-                className={`mobile-mega-menu-enter-item flex w-full items-center rounded-[18px] p-3 text-left font-ds-display text-ds-heading-3 text-white transition-colors hover:bg-[#171717] focus-visible:bg-[#171717] focus-visible:outline-none ${
-                  group.key === 'libraries' ? 'bg-[#171717]' : ''
-                }`}
-              >
-                <span className="min-w-0 flex-1">{group.label}</span>
-              </button>
-            ))}
+            {NAV_GROUPS.map((group) =>
+              'to' in group && isExternal(group.to) ? (
+                <a
+                  key={group.key}
+                  href={group.to}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  tabIndex={activeGroup ? -1 : 0}
+                  onClick={onNavigate}
+                  className="mobile-mega-menu-enter-item flex w-full items-center gap-3 rounded-[18px] p-3 text-left font-ds-display text-ds-heading-3 text-white transition-colors hover:bg-[#171717] focus-visible:bg-[#171717] focus-visible:outline-none"
+                >
+                  <span className="min-w-0 flex-1">{group.label}</span>
+                  {'badge' in group ? (
+                    <NavGroupBadge label={group.badge} />
+                  ) : null}
+                </a>
+              ) : (
+                <button
+                  key={group.key}
+                  type="button"
+                  tabIndex={activeGroup ? -1 : 0}
+                  onClick={() => {
+                    if (group.key === 'libraries') {
+                      onOpenLibraries()
+                    } else if (
+                      'to' in group &&
+                      !isExternal(group.to) &&
+                      group.sections.length === 0
+                    ) {
+                      onNavigate()
+                      void navigate({ to: group.to })
+                    } else {
+                      onSelect(group.key)
+                    }
+                  }}
+                  className={`mobile-mega-menu-enter-item flex w-full items-center rounded-[18px] p-3 text-left font-ds-display text-ds-heading-3 text-white transition-colors hover:bg-[#171717] focus-visible:bg-[#171717] focus-visible:outline-none ${
+                    group.key === 'libraries' ? 'bg-[#171717]' : ''
+                  }`}
+                >
+                  <span className="min-w-0 flex-1">{group.label}</span>
+                </button>
+              ),
+            )}
           </div>
 
           <div className="mt-6 grid gap-3 border-t border-[#2e2e2e] pt-6">

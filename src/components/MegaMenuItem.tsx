@@ -25,7 +25,9 @@ export interface MegaMenuItemProps {
   className?: string
 }
 
-function isExternal(to: string) {
+export function isExternal(
+  to: string,
+): to is `http${string}` | `mailto:${string}` {
   return to.startsWith('http') || to.startsWith('mailto:')
 }
 

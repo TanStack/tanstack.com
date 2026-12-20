@@ -6,11 +6,11 @@ import { PartnersSponsorsContent } from '~/components/PartnersSponsorsSection'
 import type { RecentPost } from '~/utils/blog.functions'
 
 type HomeSocialProofSectionProps = {
-  recentPosts: ReadonlyArray<RecentPost>
+  recentPosts?: ReadonlyArray<RecentPost>
 }
 
 export function HomeSocialProofSection({
-  recentPosts,
+  recentPosts = [],
 }: HomeSocialProofSectionProps) {
   return (
     <div className="space-y-24 md:space-y-32 lg:space-y-40">

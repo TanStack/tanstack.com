@@ -327,6 +327,9 @@ function RouteComponent() {
   const { _splat } = Route.useParams()
   const data = Route.useLoaderData()
 
+  // beforeLoad's reloadDocument redirect skips the loader; render nothing until the reload.
+  if (!data) return null
+
   return data.kind === 'client' ? (
     <ClientExamplePage
       key={`client-page-${_splat}`}

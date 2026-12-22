@@ -1,9 +1,8 @@
 // @ts-expect-error - troika-three-text has no types
 import { preloadFont } from 'troika-three-text'
 
-// Font URL - using Inter from Google Fonts CDN for reliability
-export const GAME_FONT_URL =
-  'https://fonts.gstatic.com/s/inter/v13/UcCO3FwrK3iLTeHuS_fvQtMwCp50KnMw2boKoduKmMEVuLyfAZ9hiJ-Ek-_EeA.woff2'
+// Troika supports TrueType but cannot decode WOFF2.
+export const GAME_FONT_URL = '/fonts/Inter-Regular.ttf'
 
 // Common characters used in the game
 const COMMON_CHARS =

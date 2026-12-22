@@ -45,7 +45,8 @@ const INSTALL_TRAFFIC_QUALITY = `function installTrafficQuality(id, classify, co
   const entry = {
     userAgent: navigator.userAgent,
     referrer: document.referrer,
-    url: location.href,
+    // SPA navigation can change location before the visitor opts in.
+    url: window.performance?.getEntriesByType('navigation')[0]?.name ?? location.href,
   }
   let diagnosedSession = ''
   let pending = []

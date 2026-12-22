@@ -2,14 +2,10 @@ import { queryOptions } from '@tanstack/react-query'
 import {
   getMyShowcases,
   getApprovedShowcases,
-  getShowcasesByLibrary,
-  getFeaturedShowcases,
   listShowcasesForModeration,
-  getShowcase,
-  getMyShowcaseVotes,
-  getRelatedShowcases,
 } from '~/utils/showcase.functions'
-import type { ShowcaseStatus, ShowcaseUseCase } from '~/db/types'
+import type { ShowcaseUseCase } from '~/db/types'
+import type { ShowcaseDecision } from '~/utils/showcase.shared'
 
 export interface ShowcasePagination {
   page: number
@@ -17,13 +13,10 @@ export interface ShowcasePagination {
 }
 
 export interface ShowcaseFilters {
-  placement?: import('~/db/types').ShowcasePlacement
-  status?: ShowcaseStatus[]
+  decision?: ShowcaseDecision
+  q?: string
   libraryId?: string[]
-  useCases?: ShowcaseUseCase[]
   userId?: string
-  isFeatured?: boolean
-  featured?: boolean
 }
 
 export const getMyShowcasesQueryOptions = (params: {
@@ -32,15 +25,15 @@ export const getMyShowcasesQueryOptions = (params: {
   queryOptions({
     queryKey: ['showcases', 'mine', params],
     queryFn: () => getMyShowcases({ data: params }),
+    staleTime: 0,
+    refetchOnMount: false,
   })
 
 export const getApprovedShowcasesQueryOptions = (params: {
   pagination: ShowcasePagination
   filters?: {
-    placement?: 'showcase' | 'community'
     libraryIds?: string[]
     useCases?: ShowcaseUseCase[]
-    featured?: boolean
     hasSourceCode?: boolean
     q?: string
   }
@@ -48,24 +41,8 @@ export const getApprovedShowcasesQueryOptions = (params: {
   queryOptions({
     queryKey: ['showcases', 'approved', params],
     queryFn: () => getApprovedShowcases({ data: params }),
-  })
-
-export const getShowcasesByLibraryQueryOptions = (params: {
-  libraryId: string
-  limit?: number
-}) =>
-  queryOptions({
-    queryKey: ['showcases', 'library', params.libraryId, params.limit],
-    queryFn: () =>
-      getShowcasesByLibrary({
-        data: { libraryId: params.libraryId, limit: params.limit ?? 6 },
-      }),
-  })
-
-export const getFeaturedShowcasesQueryOptions = (params: { limit?: number }) =>
-  queryOptions({
-    queryKey: ['showcases', 'featured', params.limit],
-    queryFn: () => getFeaturedShowcases({ data: { limit: params.limit ?? 6 } }),
+    staleTime: 0,
+    refetchOnMount: false,
   })
 
 export const listShowcasesForModerationQueryOptions = (params: {
@@ -76,35 +53,5 @@ export const listShowcasesForModerationQueryOptions = (params: {
     queryKey: ['showcases', 'moderation', params],
     queryFn: () => listShowcasesForModeration({ data: params }),
     staleTime: 0,
-  })
-
-export const getShowcaseQueryOptions = (showcaseId: string) =>
-  queryOptions({
-    queryKey: ['showcases', 'detail', showcaseId],
-    queryFn: () => getShowcase({ data: { showcaseId } }),
-  })
-
-export const getMyShowcaseVotesQueryOptions = (showcaseIds: string[]) =>
-  queryOptions({
-    queryKey: ['showcases', 'votes', 'mine', showcaseIds],
-    queryFn: () => getMyShowcaseVotes({ data: { showcaseIds } }),
-    enabled: showcaseIds.length > 0,
-  })
-
-export const getRelatedShowcasesQueryOptions = (params: {
-  showcaseId: string
-  libraries: string[]
-  limit?: number
-}) =>
-  queryOptions({
-    queryKey: ['showcases', 'related', params.showcaseId],
-    queryFn: () =>
-      getRelatedShowcases({
-        data: {
-          showcaseId: params.showcaseId,
-          libraries: params.libraries,
-          limit: params.limit ?? 4,
-        },
-      }),
-    enabled: params.libraries.length > 0,
+    refetchOnMount: false,
   })

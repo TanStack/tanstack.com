@@ -116,7 +116,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       requiredCapability: 'moderate-feedback',
     },
     {
-      label: 'Showcases',
+      label: 'Showcase',
       icon: <SparkleIcon />,
       to: '/admin/showcases',
       requiredCapability: 'moderate-showcases',

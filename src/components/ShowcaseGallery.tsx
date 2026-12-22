@@ -1,50 +1,28 @@
-import * as React from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import {
-  getApprovedShowcasesQueryOptions,
-  getMyShowcaseVotesQueryOptions,
-} from '~/queries/showcases'
-import { voteShowcase } from '~/utils/showcase.functions'
+import { getApprovedShowcasesQueryOptions } from '~/queries/showcases'
 import { ShowcaseCard, ShowcaseCardSkeleton } from './ShowcaseCard'
-import { CommunityProjectCard } from './CommunityProjectCard'
-import { SubmitShowcasePlaceholder } from './ShowcaseSection'
 import { PaginationControls } from './PaginationControls'
 import { ShowcaseTopBarFilters } from './ShowcaseTopBarFilters'
 import type { ShowcaseUseCase } from '~/db/types'
-import { PlusIcon } from '@phosphor-icons/react'
-import { Button } from '~/ui'
-import { useCurrentUser } from '~/hooks/useCurrentUser'
-import { useLoginModal } from '~/contexts/LoginModalContext'
+import { ArrowRightIcon } from '@phosphor-icons/react'
 import type { LibraryId } from '~/libraries'
 import { PAGE_SIZE_OPTIONS } from '~/routes/showcase'
 
-export function ShowcaseGallery({
-  community = false,
-}: {
-  community?: boolean
-}) {
-  const gridClassName = community
-    ? 'grid grid-cols-1 md:grid-cols-2 gap-x-10'
-    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'
-  const from = community ? '/community-projects' : '/showcase/'
-  const placement = community ? 'community' : 'showcase'
-  const navigate = useNavigate({ from })
-  const search = useSearch({ from })
-  const queryClient = useQueryClient()
-  const currentUser = useCurrentUser()
-  const { openLoginModal } = useLoginModal()
+const gridClassName = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'
 
+export function ShowcaseGallery() {
+  const navigate = useNavigate({ from: '/showcase/' })
+  const search = useSearch({ from: '/showcase/' })
   const pageSize = search.pageSize ?? 24
 
-  const { data, isLoading } = useQuery(
+  const { data, isPending, isError, refetch } = useQuery(
     getApprovedShowcasesQueryOptions({
       pagination: {
         page: search.page,
         pageSize,
       },
       filters: {
-        placement,
         libraryIds: search.libraryIds,
         useCases: search.useCases,
         hasSourceCode: search.hasSourceCode,
@@ -52,160 +30,6 @@ export function ShowcaseGallery({
       },
     }),
   )
-
-  const showcaseIds = React.useMemo(
-    () => data?.showcases.map((s) => s.showcase.id) ?? [],
-    [data?.showcases],
-  )
-
-  const { data: votesData } = useQuery({
-    ...getMyShowcaseVotesQueryOptions(showcaseIds),
-    enabled: !community && !!currentUser && showcaseIds.length > 0,
-  })
-
-  const votesMap = React.useMemo(() => {
-    const map = new Map<string, 1 | -1>()
-    votesData?.votes.forEach((v) => {
-      if (v.value === 1 || v.value === -1) {
-        map.set(v.showcaseId, v.value)
-      }
-    })
-    return map
-  }, [votesData])
-
-  const voteMutation = useMutation({
-    mutationFn: (params: { showcaseId: string; value: 1 | -1 }) =>
-      voteShowcase({ data: params }),
-    onMutate: async ({ showcaseId, value }) => {
-      // Cancel outgoing refetches
-      await queryClient.cancelQueries({ queryKey: ['showcases'] })
-
-      // Snapshot previous values
-      const previousShowcases = queryClient.getQueryData(
-        getApprovedShowcasesQueryOptions({
-          pagination: { page: search.page, pageSize },
-          filters: {
-            placement,
-            libraryIds: search.libraryIds,
-            useCases: search.useCases,
-            hasSourceCode: search.hasSourceCode,
-            q: search.q,
-          },
-        }).queryKey,
-      )
-      const previousVotes = queryClient.getQueryData(
-        getMyShowcaseVotesQueryOptions(showcaseIds).queryKey,
-      )
-
-      // Optimistically update votes
-      queryClient.setQueryData(
-        getMyShowcaseVotesQueryOptions(showcaseIds).queryKey,
-        (old: typeof votesData) => {
-          if (!old) return { votes: [{ showcaseId, value }] }
-          const existingVote = old.votes.find(
-            (v) => v.showcaseId === showcaseId,
-          )
-          if (existingVote) {
-            if (existingVote.value === value) {
-              // Toggle off
-              return {
-                votes: old.votes.filter((v) => v.showcaseId !== showcaseId),
-              }
-            } else {
-              // Change vote
-              return {
-                votes: old.votes.map((v) =>
-                  v.showcaseId === showcaseId ? { ...v, value } : v,
-                ),
-              }
-            }
-          } else {
-            // New vote
-            return { votes: [...old.votes, { showcaseId, value }] }
-          }
-        },
-      )
-
-      // Optimistically update showcase score
-      queryClient.setQueryData(
-        getApprovedShowcasesQueryOptions({
-          pagination: { page: search.page, pageSize },
-          filters: {
-            placement,
-            libraryIds: search.libraryIds,
-            useCases: search.useCases,
-            hasSourceCode: search.hasSourceCode,
-            q: search.q,
-          },
-        }).queryKey,
-        (old: typeof data) => {
-          if (!old) return old
-          const currentVote = votesMap.get(showcaseId)
-          return {
-            ...old,
-            showcases: old.showcases.map((s) => {
-              if (s.showcase.id !== showcaseId) return s
-              let scoreDelta: number = value
-              if (currentVote === value) {
-                // Toggling off
-                scoreDelta = -value
-              } else if (currentVote) {
-                // Changing vote
-                scoreDelta = value * 2
-              }
-              return {
-                ...s,
-                showcase: {
-                  ...s.showcase,
-                  voteScore: s.showcase.voteScore + scoreDelta,
-                },
-              }
-            }),
-          }
-        },
-      )
-
-      return { previousShowcases, previousVotes }
-    },
-    onError: (_err, _vars, context) => {
-      // Rollback on error
-      if (context?.previousShowcases) {
-        queryClient.setQueryData(
-          getApprovedShowcasesQueryOptions({
-            pagination: { page: search.page, pageSize },
-            filters: {
-              placement,
-              libraryIds: search.libraryIds,
-              useCases: search.useCases,
-              hasSourceCode: search.hasSourceCode,
-              q: search.q,
-            },
-          }).queryKey,
-          context.previousShowcases,
-        )
-      }
-      if (context?.previousVotes) {
-        queryClient.setQueryData(
-          getMyShowcaseVotesQueryOptions(showcaseIds).queryKey,
-          context.previousVotes,
-        )
-      }
-    },
-    onSettled: () => {
-      // Refetch to sync with server
-      queryClient.invalidateQueries({ queryKey: ['showcases'] })
-    },
-  })
-
-  const handleVote = (showcaseId: string, value: 1 | -1) => {
-    if (!currentUser) {
-      openLoginModal({
-        onSuccess: () => voteMutation.mutate({ showcaseId, value }),
-      })
-      return
-    }
-    voteMutation.mutate({ showcaseId, value })
-  }
 
   const handleLibraryToggle = (libraryId: LibraryId) => {
     const current = search.libraryIds || []
@@ -311,49 +135,17 @@ export function ShowcaseGallery({
 
   return (
     <div className="min-h-screen">
-      {/* Header */}
-      <div
-        className={
-          community
-            ? 'bg-white dark:bg-gray-950'
-            : 'bg-linear-to-b from-gray-50 to-white dark:from-gray-900 dark:to-gray-950'
-        }
-      >
-        <div
-          className={`max-w-7xl mx-auto px-4 ${community ? 'py-8' : 'py-12 sm:py-16'}`}
+      <div className="max-w-7xl mx-auto px-4 pt-10 sm:pt-14 pb-6 flex flex-wrap gap-3 items-center justify-between">
+        <h1 className="text-4xl font-bold text-gray-900 dark:text-white">
+          Showcase
+        </h1>
+        <Link
+          to="/showcase/submit"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h1
-                className={`${community ? 'text-3xl' : 'text-4xl'} font-bold text-gray-900 dark:text-white`}
-              >
-                {community ? 'Community projects' : 'Showcase'}
-              </h1>
-              {!community && (
-                <p className="mt-2 text-lg text-gray-600 dark:text-gray-400 max-w-xl">
-                  Selected by the TanStack team for their adoption, craft, and
-                  technical depth.
-                </p>
-              )}
-            </div>
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 shrink-0">
-              <Link
-                to={community ? '/showcase' : '/community-projects'}
-                className="text-blue-600 dark:text-blue-400 hover:underline"
-              >
-                {community ? 'Showcase' : 'Community projects'}
-              </Link>
-              <Button
-                as={Link}
-                to="/showcase/submit"
-                className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg border-none"
-              >
-                <PlusIcon className="w-5 h-5" />
-                Submit Your Project
-              </Button>
-            </div>
-          </div>
-        </div>
+          Apply for the showcase
+          <ArrowRightIcon className="size-4" />
+        </Link>
       </div>
 
       {/* Filters */}
@@ -379,39 +171,28 @@ export function ShowcaseGallery({
 
       {/* Grid */}
       <div className="max-w-7xl mx-auto px-4 py-8">
-        {isLoading ? (
+        {isPending ? (
           <div className={gridClassName}>
-            {Array.from({ length: 6 }).map((_, i) =>
-              community ? (
-                <div
-                  key={i}
-                  className="h-32 animate-pulse border-b border-gray-200 dark:border-gray-800"
-                />
-              ) : (
-                <ShowcaseCardSkeleton key={i} />
-              ),
-            )}
+            {Array.from({ length: 6 }).map((_, i) => (
+              <ShowcaseCardSkeleton key={i} />
+            ))}
           </div>
-        ) : data?.showcases && data.showcases.length > 0 ? (
+        ) : isError ? (
+          <div className="text-center py-16">
+            <p>Couldn't load the showcase.</p>
+            <button
+              onClick={() => refetch()}
+              className="mt-4 text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              Try again
+            </button>
+          </div>
+        ) : data.showcases.length > 0 ? (
           <>
             <div className={gridClassName}>
-              {data.showcases.map(({ showcase, user }) =>
-                community ? (
-                  <CommunityProjectCard key={showcase.id} showcase={showcase} />
-                ) : (
-                  <ShowcaseCard
-                    key={showcase.id}
-                    showcase={showcase}
-                    user={user}
-                    currentUserVote={votesMap.get(showcase.id)}
-                    onVote={(value) => handleVote(showcase.id, value)}
-                    isVoting={
-                      voteMutation.isPending &&
-                      voteMutation.variables?.showcaseId === showcase.id
-                    }
-                  />
-                ),
-              )}
+              {data.showcases.map(({ showcase }) => (
+                <ShowcaseCard key={showcase.id} showcase={showcase} />
+              ))}
             </div>
 
             {data.pagination.totalPages > 1 && (
@@ -420,6 +201,7 @@ export function ShowcaseGallery({
                   currentPage={search.page - 1}
                   totalPages={data.pagination.totalPages}
                   totalItems={data.pagination.total}
+                  filteredItems={data.showcases.length}
                   pageSize={pageSize}
                   onPageChange={handlePageChange}
                   onPageSizeChange={handlePageSizeChange}
@@ -446,12 +228,9 @@ export function ShowcaseGallery({
           </div>
         ) : (
           <div className="text-center py-16">
-            <p className="text-gray-600 dark:text-gray-400 text-lg mb-8">
-              No projects found.
+            <p className="text-gray-600 dark:text-gray-400 text-lg">
+              No projects have been selected yet.
             </p>
-            <div className="max-w-sm mx-auto">
-              <SubmitShowcasePlaceholder />
-            </div>
           </div>
         )}
       </div>

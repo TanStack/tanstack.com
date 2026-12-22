@@ -79,7 +79,7 @@ export function AuthenticatedUserMenu({
           render={
             <Link to="/account/submissions" className="flex items-center gap-2">
               <SparkleIcon className="w-4 h-4" />
-              <span>My Showcases</span>
+              <span>Showcase applications</span>
             </Link>
           }
         />

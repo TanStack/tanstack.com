@@ -306,6 +306,7 @@ test('showcase collection excludes drafts, submission, and editing paths', () =>
   assert.equal(isLivePage('/showcase/'), true)
   assert.equal(isLivePage('/showcases'), true)
   for (const page of [
+    '/community-projects',
     '/showcase/submit',
     '/showcase/submit/',
     '/showcase/edit/123',

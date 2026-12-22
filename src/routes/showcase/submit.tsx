@@ -19,9 +19,9 @@ export const Route = createFileRoute('/showcase/submit')({
   head: () => ({
     meta: seo({
       noindex: true,
-      title: 'Submit Your Project | Showcase | TanStack',
+      title: 'Apply for the Showcase | TanStack',
       description:
-        'Submit a TanStack project for Community review and possible Showcase selection.',
+        'Apply for the TanStack Showcase. Applications stay private unless the TanStack team selects them.',
     }),
   }),
 })

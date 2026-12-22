@@ -660,8 +660,9 @@ export const showcases = pgTable(
     // Use cases (multi-select)
     useCases: showcaseUseCaseEnum('use_cases').array().notNull().default([]),
 
-    // Featured flag (admin-set for homepage prominence)
+    // Only featured, approved Showcase entries are public.
     isFeatured: boolean('is_featured').notNull().default(false),
+    isMajorBrand: boolean('is_major_brand').notNull().default(false),
 
     // Moderation
     status: showcaseStatusEnum('status').notNull().default('pending'),

@@ -12,13 +12,7 @@ const resend = env.RESEND_API_KEY ? new Resend(env.RESEND_API_KEY) : null
 
 const FROM_EMAIL = 'TanStack <notifications@tanstack.com>'
 
-type ShowcaseData = {
-  name: string
-  url: string
-  tagline: string
-  libraries: Array<string>
-  userName?: string
-}
+type ShowcaseData = { id: string }
 
 type FeedbackData = {
   type: 'note' | 'improvement'
@@ -65,17 +59,8 @@ export async function notifyModerators(notification: ModeratorNotification) {
 }
 
 export function formatShowcaseSubmittedEmail(showcase: ShowcaseData) {
-  const subject = `New Showcase: ${showcase.name}`
-  const text = `A new showcase has been submitted for review.
-
-Name: ${showcase.name}
-URL: ${showcase.url}
-Tagline: ${showcase.tagline}
-Libraries: ${showcase.libraries.join(', ')}
-Submitted by: ${showcase.userName || 'Unknown'}
-
-Review it at: https://tanstack.com/admin/showcases`
-
+  const subject = 'New showcase application'
+  const text = `Review this application at https://tanstack.com/admin/showcases/${showcase.id}`
   return { subject, text, _showcase: showcase }
 }
 

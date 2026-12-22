@@ -69,29 +69,11 @@ const COLORS = {
   purple: 0xa855f7,
 } as const
 
-export function formatShowcaseEmbed(showcase: {
-  name: string
-  url: string
-  tagline: string
-  libraries: Array<string>
-  userName?: string
-}): DiscordEmbed {
+export function formatShowcaseEmbed(showcase: { id: string }): DiscordEmbed {
   return {
-    title: '🎨 New Showcase Submitted',
-    description: showcase.tagline,
+    title: 'Review a new showcase application',
     color: COLORS.blue,
-    fields: [
-      { name: 'Name', value: showcase.name, inline: true },
-      { name: 'URL', value: showcase.url, inline: true },
-      { name: 'Libraries', value: showcase.libraries.join(', '), inline: true },
-      {
-        name: 'Submitted by',
-        value: showcase.userName || 'Unknown',
-        inline: true,
-      },
-    ],
-    url: 'https://tanstack.com/admin/showcases',
-    footer: { text: 'Review in Admin → /admin/showcases' },
+    url: `https://tanstack.com/admin/showcases/${showcase.id}`,
     timestamp: new Date().toISOString(),
   }
 }
@@ -125,11 +107,7 @@ export function formatFeedbackEmbed(feedback: {
 }
 
 export async function notifyShowcaseSubmitted(showcase: {
-  name: string
-  url: string
-  tagline: string
-  libraries: Array<string>
-  userName?: string
+  id: string
 }): Promise<boolean> {
   const embed = formatShowcaseEmbed(showcase)
   return sendDiscordNotification({ embeds: [embed] })

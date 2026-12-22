@@ -8,21 +8,18 @@ import {
   libraryIdSchema,
   pageNumberSchema,
   pageSizeSchema,
-  showcaseStatusSchema,
-  showcasePlacementSchema,
 } from '~/utils/schemas'
+import { showcaseDecisionSchema } from '~/utils/showcase.shared'
 
 const searchSchema = v.object({
   page: v.optional(pageNumberSchema, 1),
   pageSize: v.optional(pageSizeSchema, 50),
-  placement: v.optional(showcasePlacementSchema),
-  status: v.optional(v.pipe(v.array(showcaseStatusSchema), v.maxLength(3))),
+  decision: v.optional(showcaseDecisionSchema),
+  q: v.optional(v.pipe(v.string(), v.maxLength(120))),
   libraryId: v.optional(v.pipe(v.array(libraryIdSchema), v.maxLength(16))),
-  isFeatured: v.optional(v.boolean()),
 })
 
 export const Route = createFileRoute('/admin/showcases/')({
-  staleTime: 1000 * 60 * 5, // 5 minutes
   beforeLoad: async () => {
     try {
       const user = await requireCapability({
@@ -37,35 +34,33 @@ export const Route = createFileRoute('/admin/showcases/')({
   loaderDeps: ({ search }) => ({
     page: search.page,
     pageSize: search.pageSize,
-    status: search.status,
-    placement: search.placement,
+    decision: search.decision,
+    q: search.q,
     libraryId: search.libraryId,
-    isFeatured: search.isFeatured,
   }),
   loader: async ({ deps, context: { queryClient } }) => {
-    await queryClient.ensureQueryData(
+    await queryClient.fetchQuery(
       listShowcasesForModerationQueryOptions({
         pagination: {
           page: deps.page,
           pageSize: deps.pageSize,
         },
         filters: {
-          status: deps.status,
-          placement: deps.placement,
+          decision: deps.decision,
+          q: deps.q,
           libraryId: deps.libraryId,
-          isFeatured: deps.isFeatured,
         },
       }),
     )
   },
   headers: () => ({
-    'cache-control': 'private, max-age=0, must-revalidate',
+    'cache-control': 'private, no-store',
   }),
   component: ShowcaseModerationPage,
   head: () => ({
     meta: seo({
-      title: 'Moderate Showcases | Admin | TanStack',
-      description: 'Moderate product showcase submissions',
+      title: 'Showcase applications | Admin | TanStack',
+      noindex: true,
     }),
   }),
 })

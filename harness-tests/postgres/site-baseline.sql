@@ -7,8 +7,22 @@ CREATE TABLE users (
   capabilities capability[] NOT NULL DEFAULT '{}'
 );
 
--- The existing showcase migration also runs before chat migrations.
-CREATE TABLE showcases (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), status text);
+-- The Showcase migrations read the site's existing projects and review history.
+CREATE TABLE showcases (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  status text,
+  libraries text[] NOT NULL DEFAULT '{}',
+  moderated_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE audit_logs (
+  actor_id uuid NOT NULL,
+  action text NOT NULL,
+  target_type text NOT NULL,
+  target_id text NOT NULL,
+  details jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 
 -- Stored roles participate in the same effective admin check as authentication.
 CREATE TABLE roles (

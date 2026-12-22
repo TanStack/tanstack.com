@@ -1,43 +1,20 @@
-import { showcaseLinkRel } from '~/utils/showcase.shared'
+import { SHOWCASE_LINK_REL } from '~/utils/showcase.shared'
 import { Link } from '@tanstack/react-router'
 import { twMerge } from 'tailwind-merge'
-import {
-  ArrowSquareOutIcon,
-  ThumbsUpIcon,
-  ThumbsDownIcon,
-  CodeIcon,
-} from '@phosphor-icons/react'
-import { libraries, type LibraryId } from '~/libraries'
+import { ArrowSquareOutIcon, CodeIcon } from '@phosphor-icons/react'
+import { findLibrary } from '~/libraries'
 import type { PublicShowcase } from '~/db/types'
 
 interface ShowcaseCardProps {
   showcase: PublicShowcase
-  user?: {
-    id: string
-    name: string | null
-    image: string | null
-  } | null
-  currentUserVote?: 1 | -1 | null
-  onVote?: (value: 1 | -1) => void
-  isVoting?: boolean
   className?: string
 }
 
-const libraryMap = new Map(libraries.map((lib) => [lib.id, lib]))
-
-export function ShowcaseCard({
-  showcase,
-  currentUserVote,
-  onVote,
-  isVoting,
-  className,
-}: ShowcaseCardProps) {
-  const displayScore = Math.max(0, showcase.voteScore)
-
+export function ShowcaseCard({ showcase, className }: ShowcaseCardProps) {
   return (
     <div
       className={twMerge(
-        'group relative rounded-xl corner-squircle overflow-hidden bg-white dark:bg-gray-800 shadow-lg hover:shadow-xl transition-all duration-300 border border-gray-200 dark:border-gray-700 flex flex-col h-full',
+        'group relative rounded-xl corner-squircle overflow-hidden bg-white dark:bg-gray-900 shadow-sm hover:shadow-md transition-shadow border border-gray-200 dark:border-gray-700 flex flex-col h-full',
         className,
       )}
     >
@@ -45,13 +22,13 @@ export function ShowcaseCard({
       <Link
         to="/showcase/$id"
         params={{ id: showcase.id }}
-        className="block flex-1 flex flex-col"
+        className="flex-1 flex flex-col"
       >
         {/* Screenshot */}
         <div className="relative aspect-video overflow-hidden bg-gray-100 dark:bg-gray-900">
           <img
             src={showcase.screenshotUrl}
-            alt={showcase.name}
+            alt=""
             loading="lazy"
             decoding="async"
             fetchPriority="low"
@@ -84,13 +61,14 @@ export function ShowcaseCard({
 
       {/* Action buttons - separate from card link */}
       <div className="absolute top-3 right-3 flex gap-2">
-        {showcase.sourceUrl && (
+        {showcase.sourceUrl && showcase.sourceUrl !== showcase.url && (
           <a
             href={showcase.sourceUrl}
             target="_blank"
-            rel={showcaseLinkRel(showcase)}
+            rel={SHOWCASE_LINK_REL}
             onClick={(e) => e.stopPropagation()}
             className="p-2 rounded-full bg-white/90 dark:bg-gray-800/90 shadow-sm hover:bg-white dark:hover:bg-gray-700 transition-colors"
+            aria-label={`View source for ${showcase.name}`}
             title="View source code"
           >
             <CodeIcon className="w-4 h-4 text-gray-600 dark:text-gray-300" />
@@ -99,93 +77,33 @@ export function ShowcaseCard({
         <a
           href={showcase.url}
           target="_blank"
-          rel={showcaseLinkRel(showcase)}
+          rel={SHOWCASE_LINK_REL}
           onClick={(e) => e.stopPropagation()}
           className="p-2 rounded-full bg-white/90 dark:bg-gray-800/90 shadow-sm hover:bg-white dark:hover:bg-gray-700 transition-colors"
+          aria-label={`Visit ${showcase.name}`}
           title="Visit site"
         >
           <ArrowSquareOutIcon className="w-4 h-4 text-gray-600 dark:text-gray-300" />
         </a>
       </div>
 
-      {/* Footer with libraries and voting */}
-      <div className="px-4 pb-4 mt-auto">
-        <div className="flex items-end justify-between gap-2">
-          {/* Libraries */}
-          <div className="flex flex-wrap gap-1.5 min-w-0">
-            {showcase.libraries.slice(0, 3).map((libId) => {
-              const lib = libraryMap.get(libId as LibraryId)
-              return (
-                <span
-                  key={libId}
-                  className="px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300"
-                >
-                  {lib?.name?.replace('TanStack ', '') || libId}
-                </span>
-              )
-            })}
-            {showcase.libraries.length > 3 && (
-              <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500">
-                +{showcase.libraries.length - 3}
-              </span>
-            )}
-          </div>
-
-          {/* Voting */}
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                onVote?.(1)
-              }}
-              disabled={isVoting}
-              className={twMerge(
-                'p-1.5 rounded-md transition-colors',
-                currentUserVote === 1
-                  ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30'
-                  : 'text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-gray-100 dark:hover:bg-gray-700',
-                isVoting && 'opacity-50 cursor-not-allowed',
-              )}
-              title="Upvote"
+      <div className="px-4 pb-4 flex flex-wrap gap-1.5 mt-auto">
+        {showcase.libraries.slice(0, 3).map((libId) => {
+          const lib = findLibrary(libId)
+          return (
+            <span
+              key={libId}
+              className="px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300"
             >
-              <ThumbsUpIcon
-                className="w-4 h-4"
-                weight={currentUserVote === 1 ? 'fill' : 'regular'}
-              />
-            </button>
-
-            {displayScore > 0 && (
-              <span className="text-sm font-medium text-gray-600 dark:text-gray-400 min-w-[1.5rem] text-center">
-                {displayScore}
-              </span>
-            )}
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                onVote?.(-1)
-              }}
-              disabled={isVoting}
-              className={twMerge(
-                'p-1.5 rounded-md transition-colors',
-                currentUserVote === -1
-                  ? 'text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/30'
-                  : 'text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-gray-100 dark:hover:bg-gray-700',
-                isVoting && 'opacity-50 cursor-not-allowed',
-              )}
-              title="Downvote"
-            >
-              <ThumbsDownIcon
-                className="w-4 h-4"
-                weight={currentUserVote === -1 ? 'fill' : 'regular'}
-              />
-            </button>
-          </div>
-        </div>
+              {lib?.name?.replace('TanStack ', '') || libId}
+            </span>
+          )
+        })}
+        {showcase.libraries.length > 3 && (
+          <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500">
+            +{showcase.libraries.length - 3}
+          </span>
+        )}
       </div>
     </div>
   )
@@ -193,7 +111,7 @@ export function ShowcaseCard({
 
 export function ShowcaseCardSkeleton() {
   return (
-    <div className="rounded-xl corner-squircle overflow-hidden bg-white dark:bg-gray-800 shadow-lg border border-gray-200 dark:border-gray-700 animate-pulse">
+    <div className="rounded-xl corner-squircle overflow-hidden bg-white dark:bg-gray-800 shadow-sm border border-gray-200 dark:border-gray-700 animate-pulse">
       <div className="aspect-video bg-gray-200 dark:bg-gray-700" />
       <div className="p-4">
         <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-3/4" />

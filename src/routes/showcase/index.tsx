@@ -1,4 +1,8 @@
-import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
+import {
+  createFileRoute,
+  redirect,
+  stripSearchParams,
+} from '@tanstack/react-router'
 import * as v from 'valibot'
 import { seo } from '~/utils/seo'
 import { ShowcaseGallery } from '~/components/ShowcaseGallery'
@@ -35,14 +39,13 @@ export const Route = createFileRoute('/showcase/')({
     q: search.q,
   }),
   loader: async ({ deps, context: { queryClient } }) => {
-    await queryClient.ensureQueryData(
+    const { pagination } = await queryClient.fetchQuery(
       getApprovedShowcasesQueryOptions({
         pagination: {
           page: deps.page,
           pageSize: deps.pageSize,
         },
         filters: {
-          placement: 'showcase',
           libraryIds: deps.libraryIds,
           useCases: deps.useCases,
           hasSourceCode: deps.hasSourceCode,
@@ -50,6 +53,14 @@ export const Route = createFileRoute('/showcase/')({
         },
       }),
     )
+
+    if (deps.page > 1 && deps.page > pagination.totalPages) {
+      throw redirect({
+        to: '/showcase',
+        search: { ...deps, page: 1 },
+        replace: true,
+      })
+    }
 
     return {
       hasNonCanonicalSearch: hasNonCanonicalSearch(deps),
@@ -60,7 +71,7 @@ export const Route = createFileRoute('/showcase/')({
     meta: seo({
       title: 'Showcase | TanStack',
       description:
-        'Projects selected by the TanStack team for their adoption, craft, and technical depth.',
+        'See how companies use TanStack in production. Each project is selected by the TanStack team.',
       noindex: loaderData?.hasNonCanonicalSearch,
     }),
   }),

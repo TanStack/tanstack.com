@@ -1,8 +1,9 @@
-import type {
-  ShowcaseUseCase,
-  ShowcasePlacement,
-  ShowcaseStatus,
-} from '~/db/types'
+import * as v from 'valibot'
+import type { Showcase, ShowcaseUseCase } from '~/db/types'
+
+export function isQueryOnly(libraries: readonly string[]) {
+  return libraries.length === 1 && libraries[0] === 'query'
+}
 
 export function expandLibraryDependencies(libraries: Array<string>) {
   const expanded = new Set(libraries)
@@ -24,13 +25,10 @@ export function getAutoIncludedLibraries(selectedLibraries: Array<string>) {
   return autoIncluded
 }
 
-export function isValidUrl(urlString: string) {
-  try {
-    const url = new URL(urlString)
-    return url.protocol === 'http:' || url.protocol === 'https:'
-  } catch {
-    return false
-  }
+export function parseShowcaseUrl(value: string) {
+  const url = URL.parse(value)
+  if (!url || url.username || url.password) return null
+  return url.protocol === 'http:' || url.protocol === 'https:' ? url : null
 }
 
 export const USE_CASE_LABELS: Record<ShowcaseUseCase, string> = {
@@ -47,28 +45,34 @@ export const USE_CASE_LABELS: Record<ShowcaseUseCase, string> = {
   social: 'Social',
 }
 
-export const PLACEMENT_LABELS: Record<ShowcasePlacement, string> = {
-  showcase: 'Showcase',
-  community: 'Community',
-  private: 'Private',
+export const showcaseDecisionSchema = v.picklist([
+  'private',
+  'published',
+  'declined',
+])
+export type ShowcaseDecision = v.InferOutput<typeof showcaseDecisionSchema>
+type Publication = Pick<Showcase, 'status' | 'placement' | 'isFeatured'>
+
+// Older approvals included directory listings. Only the team's featured
+// Showcase selections carry over. A review writes all three fields together.
+export const showcaseDecisions: Record<ShowcaseDecision, Publication> = {
+  private: { status: 'pending', placement: 'private', isFeatured: false },
+  published: { status: 'approved', placement: 'showcase', isFeatured: true },
+  declined: { status: 'denied', placement: 'private', isFeatured: false },
 }
 
-export function isPublicShowcase(project: {
-  status: ShowcaseStatus
-  placement: ShowcasePlacement
-}) {
-  return project.status === 'approved' && project.placement !== 'private'
+export function isPublicShowcase(project: Publication) {
+  const { published } = showcaseDecisions
+  return (
+    project.status === published.status &&
+    project.placement === published.placement &&
+    project.isFeatured === published.isFeatured
+  )
 }
 
-export function isCuratedShowcase(project: {
-  status: ShowcaseStatus
-  placement: ShowcasePlacement
-}) {
-  return project.status === 'approved' && project.placement === 'showcase'
+export function getShowcaseDecision(project: Publication): ShowcaseDecision {
+  if (isPublicShowcase(project)) return 'published'
+  return project.status === 'denied' ? 'declined' : 'private'
 }
 
-export function showcaseLinkRel(project: { placement: ShowcasePlacement }) {
-  return project.placement === 'showcase'
-    ? 'noopener noreferrer'
-    : 'noopener noreferrer ugc nofollow'
-}
+export const SHOWCASE_LINK_REL = 'noopener noreferrer ugc nofollow'

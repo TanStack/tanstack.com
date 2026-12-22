@@ -20,6 +20,7 @@ export const DOC_FEEDBACK_STATUSES = ['pending', 'approved', 'denied'] as const
 
 export const SHOWCASE_STATUSES = ['pending', 'approved', 'denied'] as const
 
+// 'community' remains in the database for legacy applications only.
 export const SHOWCASE_PLACEMENTS: ['showcase', 'community', 'private'] = [
   'showcase',
   'community',
@@ -190,6 +191,7 @@ export interface Showcase {
   libraries: string[]
   useCases: ShowcaseUseCase[]
   isFeatured: boolean
+  isMajorBrand: boolean
   status: ShowcaseStatus
   placement: ShowcasePlacement
   reviewReason: string | null
@@ -205,7 +207,15 @@ export interface Showcase {
 
 export type PublicShowcase = Omit<
   Showcase,
-  'moderatedBy' | 'moderatedAt' | 'moderationNote' | 'reviewReason'
+  | 'userId'
+  | 'isMajorBrand'
+  | 'moderatedBy'
+  | 'moderatedAt'
+  | 'moderationNote'
+  | 'reviewReason'
+  | 'trancoRank'
+  | 'trancoRankUpdatedAt'
+  | 'voteScore'
 >
 
 export interface ShowcaseVote {

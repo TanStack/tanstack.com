@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { submitShowcase, updateShowcase } from '~/utils/showcase.functions'
 import { libraries } from '~/libraries'
@@ -9,10 +9,11 @@ import {
 } from '~/db/types'
 import {
   getAutoIncludedLibraries,
+  isPublicShowcase,
   USE_CASE_LABELS,
 } from '~/utils/showcase.shared'
 import { useToast } from './ToastProvider'
-import { CheckIcon, WarningCircleIcon } from '@phosphor-icons/react'
+import { CheckIcon } from '@phosphor-icons/react'
 import { Button, FormInput } from '~/ui'
 import { ImageUpload } from './ImageUpload'
 import { SubmitEvent, useMemo, useState } from 'react'
@@ -32,6 +33,7 @@ interface ShowcaseSubmitFormProps {
 
 export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { notify } = useToast()
   const isEditMode = !!showcase
 
@@ -60,17 +62,11 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
     [selectedLibraries],
   )
 
-  const onSuccess = () => {
+  const onSuccess = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['showcases'] })
     notify(
-      <div>
-        <div className="font-medium">
-          {isEditMode ? 'Showcase updated!' : 'Showcase submitted!'}
-        </div>
-        <div className="text-gray-500 dark:text-gray-400 text-xs">
-          {isEditMode
-            ? 'Your changes are pending review. Votes have been preserved.'
-            : 'Your project is pending review. You can check its status in your account.'}
-        </div>
+      <div className="font-medium">
+        {isEditMode ? 'Application updated' : 'Application submitted'}
       </div>,
     )
     navigate({ to: '/account/submissions' })
@@ -156,10 +152,9 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
       return
     }
 
-    // Warn user if editing an approved showcase
-    if (isEditMode && showcase.status === 'approved') {
+    if (isEditMode && isPublicShowcase(showcase)) {
       const confirmed = confirm(
-        'Saving changes will reset your showcase to pending review until re-approved. Your votes will be preserved. Continue?',
+        'Saving will remove this project from the showcase until the TanStack team selects it again. Continue?',
       )
       if (!confirmed) {
         return
@@ -169,7 +164,7 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
     const formData = {
       name,
       tagline,
-      description: description || undefined,
+      description,
       url,
       logoUrl,
       screenshotUrl,
@@ -191,12 +186,12 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
       <div className="max-w-2xl mx-auto px-4 py-12">
         <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-          {isEditMode ? 'Edit Your Project' : 'Submit Your Project'}
+          {isEditMode ? 'Edit application' : 'Apply for the showcase'}
         </h1>
         <p className="mt-2 text-gray-600 dark:text-gray-400">
-          {isEditMode
-            ? 'Update your showcase submission. Changes will require re-approval but votes will be preserved.'
-            : 'Submit your project for the Community directory. The TanStack team selects Showcase projects for their adoption, craft, or technical depth. Submitting does not guarantee a listing.'}
+          {isEditMode && isPublicShowcase(showcase)
+            ? 'Saving takes this project off the showcase and sends it back for review.'
+            : 'We select a few companies whose use of TanStack we can verify. Your application stays private unless we publish it.'}
         </p>
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-6">
@@ -206,7 +201,7 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
               htmlFor="name"
               className="block text-sm font-medium text-gray-700 dark:text-gray-300"
             >
-              Project Name *
+              Company or product name *
             </label>
             <FormInput
               type="text"
@@ -216,7 +211,6 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
               required
               maxLength={255}
               className="mt-1 px-4 py-3"
-              placeholder="My Awesome App"
             />
           </div>
 
@@ -226,7 +220,7 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
               htmlFor="url"
               className="block text-sm font-medium text-gray-700 dark:text-gray-300"
             >
-              Project URL *
+              Official website *
             </label>
             <FormInput
               type="url"
@@ -235,7 +229,7 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
               onChange={(e) => setUrl(e.target.value)}
               required
               className="mt-1 px-4 py-3"
-              placeholder="https://your-project.com"
+              placeholder="https://"
             />
           </div>
 
@@ -268,16 +262,22 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
               htmlFor="description"
               className="block text-sm font-medium text-gray-700 dark:text-gray-300"
             >
-              Description
+              How does your company use TanStack? *
             </label>
             <textarea
               id="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              required
+              maxLength={4000}
               rows={4}
               className="mt-1 block w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-              placeholder="Tell us more about your project..."
+              placeholder="Describe a feature in production and which TanStack libraries power it."
             />
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              Include a public example we can check. This description may appear
+              in the showcase.
+            </p>
           </div>
 
           {/* Screenshot */}
@@ -295,7 +295,7 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
             value={logoUrl}
             onChange={setLogoUrl}
             label="Logo"
-            hint="Optional: Square logo for your project"
+            hint="Square logo (optional)"
             aspectRatio="square"
           />
 
@@ -333,19 +333,15 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
                   className="mt-1 px-4 py-3"
                   placeholder="https://github.com/username/repo"
                 />
-                <p className="mt-1 text-xs text-gray-500">
-                  Link to GitHub, GitLab, or other repository
-                </p>
               </div>
             )}
           </div>
 
           {/* Libraries */}
-          <div>
-            {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-              TanStack Libraries Used *
-            </label>
+          <fieldset>
+            <legend className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+              TanStack libraries *
+            </legend>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {selectableLibraries.map((lib) => {
                 const isSelected = selectedLibraries.includes(lib.id)
@@ -355,6 +351,7 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
                   <button
                     key={lib.id}
                     type="button"
+                    aria-pressed={isSelected || isAutoIncluded}
                     onClick={() => toggleLibrary(lib.id)}
                     disabled={isAutoIncluded}
                     className={`relative flex items-center gap-2 px-4 py-3 rounded-lg border transition-colors text-left ${
@@ -378,20 +375,13 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
                 )
               })}
             </div>
-            {selectedLibraries.length === 0 && (
-              <p className="mt-2 text-sm text-red-500 flex items-center gap-1">
-                <WarningCircleIcon className="w-4 h-4" />
-                Select at least one library
-              </p>
-            )}
-          </div>
+          </fieldset>
 
           {/* Use Cases */}
-          <div>
-            {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-              Use Cases
-            </label>
+          <fieldset>
+            <legend className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+              Use cases
+            </legend>
             <div className="flex flex-wrap gap-2">
               {SHOWCASE_USE_CASES_UI.map((useCase) => {
                 const isSelected = selectedUseCases.includes(useCase)
@@ -400,6 +390,7 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
                   <button
                     key={useCase}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => toggleUseCase(useCase)}
                     className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
                       isSelected
@@ -412,10 +403,7 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
                 )
               })}
             </div>
-            <p className="mt-2 text-xs text-gray-500">
-              Optional: Help others discover your project by category
-            </p>
-          </div>
+          </fieldset>
 
           {/* Submit Button */}
           <div className="pt-4 flex gap-3">
@@ -441,7 +429,7 @@ export function ShowcaseSubmitForm({ showcase }: ShowcaseSubmitFormProps) {
                   : 'Submitting...'
                 : isEditMode
                   ? 'Save Changes'
-                  : 'Submit for Review'}
+                  : 'Submit application'}
             </Button>
           </div>
         </form>

@@ -1,42 +1,32 @@
-import { PLACEMENT_LABELS } from '~/utils/showcase.shared'
-import * as React from 'react'
+import { isPublicShowcase } from '~/utils/showcase.shared'
+import { ShowcaseStatusBadge } from '~/components/ShowcaseStatusBadge'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { getMyShowcasesQueryOptions } from '~/queries/showcases'
 import { deleteShowcase } from '~/utils/showcase.functions'
-import { libraries } from '~/libraries'
+import { findLibrary } from '~/libraries'
 import { useToast } from '~/components/ToastProvider'
 import { seo } from '~/utils/seo'
-import {
-  PlusIcon,
-  TrashIcon,
-  ArrowSquareOutIcon,
-  ClockIcon,
-  CheckIcon,
-  XIcon,
-  PencilIcon,
-} from '@phosphor-icons/react'
-import type { Showcase } from '~/db/types'
-import { Badge, Button } from '~/ui'
+import { PlusIcon, TrashIcon, PencilIcon } from '@phosphor-icons/react'
+import { Button } from '~/ui'
 
 export const Route = createFileRoute('/account/submissions')({
   loader: async ({ context: { queryClient } }) => {
-    await queryClient.ensureQueryData(
+    await queryClient.fetchQuery(
       getMyShowcasesQueryOptions({
         pagination: { page: 1, pageSize: 20 },
       }),
     )
   },
+  headers: () => ({ 'cache-control': 'private, no-store' }),
   component: AccountSubmissionsPage,
   head: () => ({
     meta: seo({
-      title: 'My Submissions | Account | TanStack',
-      description: 'View and manage your showcase submissions.',
+      title: 'Showcase applications | Account | TanStack',
+      noindex: true,
     }),
   }),
 })
-
-const libraryMap = new Map(libraries.map((lib) => [lib.id as string, lib]))
 
 function AccountSubmissionsPage() {
   const queryClient = useQueryClient()
@@ -53,10 +43,10 @@ function AccountSubmissionsPage() {
     onSuccess: () => {
       notify(
         <div>
-          <div className="font-medium">Showcase deleted</div>
+          <div className="font-medium">Application deleted</div>
         </div>,
       )
-      queryClient.invalidateQueries({ queryKey: ['showcases', 'mine'] })
+      queryClient.invalidateQueries({ queryKey: ['showcases'] })
     },
     onError: (error: Error) => {
       notify(
@@ -70,52 +60,25 @@ function AccountSubmissionsPage() {
     },
   })
 
-  const handleDelete = (showcaseId: string) => {
-    if (confirm('Are you sure you want to delete this showcase?')) {
+  const handleDelete = (showcaseId: string, published: boolean) => {
+    if (
+      confirm(
+        published
+          ? 'Delete this application and remove it from the showcase?'
+          : 'Delete this application?',
+      )
+    ) {
       deleteMutation.mutate({ data: { showcaseId } })
-    }
-  }
-
-  const getStatusBadge = (status: Showcase['status']) => {
-    switch (status) {
-      case 'pending':
-        return (
-          <Badge variant="warning" className="gap-1">
-            <ClockIcon className="w-3 h-3" />
-            Pending Review
-          </Badge>
-        )
-      case 'approved':
-        return (
-          <Badge variant="success" className="gap-1">
-            <CheckIcon className="w-3 h-3" />
-            Approved
-          </Badge>
-        )
-      case 'denied':
-        return (
-          <Badge variant="error" className="gap-1">
-            <XIcon className="w-3 h-3" />
-            Denied
-          </Badge>
-        )
     }
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <p className="text-gray-600 dark:text-gray-400">
-          View and manage your showcase submissions
-        </p>
-        <Button
-          size="xs"
-          as={Link}
-          to="/showcase/submit"
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg border-none"
-        >
-          <PlusIcon className="w-4 h-4" />
-          New Submission
+      <div className="flex flex-wrap gap-3 items-center justify-between">
+        <h1 className="text-xl font-semibold">Showcase applications</h1>
+        <Button size="sm" as={Link} to="/showcase/submit">
+          <PlusIcon className="size-4" />
+          New application
         </Button>
       </div>
 
@@ -146,18 +109,12 @@ function AccountSubmissionsPage() {
                     alt={showcase.name}
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute top-2 right-2 sm:hidden">
-                    {getStatusBadge(showcase.status)}
-                    <span className="text-sm text-gray-500">
-                      {PLACEMENT_LABELS[showcase.placement]}
-                    </span>
-                  </div>
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 p-4">
-                  <div className="flex items-start justify-between">
-                    <div>
+                <div className="flex-1 min-w-0 p-4">
+                  <div className="flex flex-col-reverse sm:flex-row items-start justify-between gap-2">
+                    <div className="min-w-0 wrap-anywhere">
                       <h3 className="font-bold text-lg text-gray-900 dark:text-white">
                         {showcase.name}
                       </h3>
@@ -165,18 +122,15 @@ function AccountSubmissionsPage() {
                         {showcase.tagline}
                       </p>
                     </div>
-                    <div className="hidden sm:block">
-                      {getStatusBadge(showcase.status)}
-                      <span className="text-sm text-gray-500">
-                        {PLACEMENT_LABELS[showcase.placement]}
-                      </span>
+                    <div className="shrink-0">
+                      <ShowcaseStatusBadge showcase={showcase} />
                     </div>
                   </div>
 
                   {/* Libraries */}
                   <div className="flex flex-wrap gap-1 mt-3">
                     {showcase.libraries.map((libId) => {
-                      const lib = libraryMap.get(libId)
+                      const lib = findLibrary(libId)
                       return (
                         <span
                           key={libId}
@@ -188,26 +142,32 @@ function AccountSubmissionsPage() {
                     })}
                   </div>
 
-                  {/* Moderation note */}
-
-                  {/* Actions */}
-                  <div className="flex items-center gap-2 mt-4">
-                    <Button
-                      as="a"
-                      href={showcase.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                  <div className="flex flex-wrap items-center gap-2 mt-4">
+                    <Link
+                      to="/showcase/$id"
+                      params={{ id: showcase.id }}
+                      className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline"
                     >
-                      <ArrowSquareOutIcon className="w-3 h-3" />
-                      Visit
-                    </Button>
-                    <Link to="/showcase/edit/$id" params={{ id: showcase.id }}>
-                      <Button variant="ghost" size="xs">
-                        <PencilIcon className="w-3 h-3" />
-                        Edit
-                      </Button>
+                      {isPublicShowcase(showcase)
+                        ? 'View showcase'
+                        : 'Private preview'}
                     </Link>
-                    <Button onClick={() => handleDelete(showcase.id)}>
+                    <Link
+                      to="/showcase/edit/$id"
+                      params={{ id: showcase.id }}
+                      className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm hover:bg-gray-500/10"
+                    >
+                      <PencilIcon className="w-3 h-3" />
+                      Edit
+                    </Link>
+                    <Button
+                      variant="icon"
+                      color="red"
+                      size="xs"
+                      onClick={() =>
+                        handleDelete(showcase.id, isPublicShowcase(showcase))
+                      }
+                    >
                       <TrashIcon className="w-3 h-3" />
                       Delete
                     </Button>
@@ -220,16 +180,8 @@ function AccountSubmissionsPage() {
       ) : (
         <div className="text-center py-16 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
           <p className="text-gray-600 dark:text-gray-400 text-lg">
-            You haven't submitted any showcases yet.
+            You haven't applied for the showcase yet.
           </p>
-          <Button
-            as={Link}
-            to="/showcase/submit"
-            className="mt-4 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg border-none"
-          >
-            <PlusIcon className="w-5 h-5" />
-            Submit Your First Project
-          </Button>
         </div>
       )}
     </div>

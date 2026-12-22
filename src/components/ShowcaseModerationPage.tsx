@@ -1,12 +1,7 @@
-import * as React from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { listShowcasesForModerationQueryOptions } from '~/queries/showcases'
-import {
-  setShowcaseFeatured,
-  adminDeleteShowcase,
-  voteShowcase,
-} from '~/utils/showcase.functions'
+import { adminDeleteShowcase } from '~/utils/showcase.functions'
 import { ShowcaseModerationTopBar } from './ShowcaseModerationTopBar'
 import { ShowcaseModerationList } from './ShowcaseModerationList'
 import { useToast } from '~/components/ToastProvider'
@@ -25,46 +20,19 @@ export function ShowcaseModerationPage() {
         pageSize: search.pageSize,
       },
       filters: {
-        status: search.status,
-        placement: search.placement,
+        decision: search.decision,
+        q: search.q,
         libraryId: search.libraryId,
-        isFeatured: search.isFeatured,
       },
     }),
   )
-
-  const featuredMutation = useMutation({
-    mutationFn: setShowcaseFeatured,
-    onSuccess: (_, variables) => {
-      notify(
-        <div>
-          <div className="font-medium">Featured status updated</div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            Showcase {variables.data.isFeatured ? 'featured' : 'unfeatured'}{' '}
-            successfully.
-          </div>
-        </div>,
-      )
-      queryClient.invalidateQueries({ queryKey: ['showcases'] })
-    },
-    onError: (error: Error) => {
-      notify(
-        <div>
-          <div className="font-medium">Update failed</div>
-          <div className="text-gray-500 dark:text-gray-400 text-xs">
-            {error.message}
-          </div>
-        </div>,
-      )
-    },
-  })
 
   const deleteMutation = useMutation({
     mutationFn: adminDeleteShowcase,
     onSuccess: () => {
       notify(
         <div>
-          <div className="font-medium">Showcase deleted</div>
+          <div className="font-medium">Application deleted</div>
         </div>,
       )
       queryClient.invalidateQueries({ queryKey: ['showcases'] })
@@ -78,13 +46,6 @@ export function ShowcaseModerationPage() {
           </div>
         </div>,
       )
-    },
-  })
-
-  const voteMutation = useMutation({
-    mutationFn: voteShowcase,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['showcases'] })
     },
   })
 
@@ -114,24 +75,9 @@ export function ShowcaseModerationPage() {
     })
   }
 
-  const handleToggleFeatured = (showcaseId: string, isFeatured: boolean) => {
-    featuredMutation.mutate({
-      data: {
-        showcaseId,
-        isFeatured,
-      },
-    })
-  }
-
   const handleDelete = (showcaseId: string) => {
     deleteMutation.mutate({
       data: { showcaseId },
-    })
-  }
-
-  const handleVote = (showcaseId: string, value: 1 | -1) => {
-    voteMutation.mutate({
-      data: { showcaseId, value },
     })
   }
 
@@ -140,7 +86,7 @@ export function ShowcaseModerationPage() {
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3">
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-            Moderate Showcases
+            Showcase applications
           </h1>
           {isLoading && (
             <Spinner className="text-gray-500 dark:text-gray-400" />
@@ -149,10 +95,9 @@ export function ShowcaseModerationPage() {
 
         <ShowcaseModerationTopBar
           filters={{
-            status: search.status,
-            placement: search.placement,
+            decision: search.decision,
+            q: search.q,
             libraryId: search.libraryId,
-            isFeatured: search.isFeatured,
           }}
           onFilterChange={handleFilterChange}
         />
@@ -161,14 +106,12 @@ export function ShowcaseModerationPage() {
           <ShowcaseModerationList
             data={data}
             isLoading={isLoading}
-            error={error as Error}
+            error={error}
             page={search.page}
             pageSize={search.pageSize}
             onPageChange={handlePageChange}
             onPageSizeChange={handlePageSizeChange}
-            onToggleFeatured={handleToggleFeatured}
             onDelete={handleDelete}
-            onVote={handleVote}
             isModeratingId={
               deleteMutation.isPending
                 ? deleteMutation.variables?.data.showcaseId

@@ -1,6 +1,6 @@
-import { PLACEMENT_LABELS } from '~/utils/showcase.shared'
+import { parseShowcaseUrl, SHOWCASE_LINK_REL } from '~/utils/showcase.shared'
+import { ShowcaseStatusBadge } from './ShowcaseStatusBadge'
 import { Link } from '@tanstack/react-router'
-import { twMerge } from 'tailwind-merge'
 import {
   Table,
   TableHeader,
@@ -13,15 +13,9 @@ import {
 import { PaginationControls } from './PaginationControls'
 import { Spinner } from './Spinner'
 import type { Showcase } from '~/db/types'
-import {
-  StarIcon,
-  ArrowSquareOutIcon,
-  TrashIcon,
-  ThumbsUpIcon,
-  ThumbsDownIcon,
-} from '@phosphor-icons/react'
-import { libraries } from '~/libraries'
-import { Badge, Button } from '~/ui'
+import { ArrowSquareOutIcon, TrashIcon } from '@phosphor-icons/react'
+import { findLibrary } from '~/libraries'
+import { Button } from '~/ui'
 import { Fragment, useState } from 'react'
 
 interface ShowcaseModerationListProps {
@@ -50,13 +44,9 @@ interface ShowcaseModerationListProps {
   pageSize: number
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
-  onToggleFeatured: (showcaseId: string, isFeatured: boolean) => void
   onDelete: (showcaseId: string) => void
-  onVote: (showcaseId: string, value: 1 | -1) => void
   isModeratingId?: string
 }
-
-const libraryMap = new Map(libraries.map((lib) => [lib.id as string, lib]))
 
 export function ShowcaseModerationList({
   data,
@@ -66,9 +56,7 @@ export function ShowcaseModerationList({
   pageSize,
   onPageChange,
   onPageSizeChange,
-  onToggleFeatured,
   onDelete,
-  onVote,
   isModeratingId,
 }: ShowcaseModerationListProps) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
@@ -103,7 +91,7 @@ export function ShowcaseModerationList({
       <div className="text-center py-12">
         <Spinner className="text-3xl" />
         <p className="mt-4 text-gray-600 dark:text-gray-400">
-          Loading showcases...
+          Loading applications...
         </p>
       </div>
     )
@@ -113,7 +101,7 @@ export function ShowcaseModerationList({
     return (
       <div className="text-center py-12">
         <p className="text-gray-600 dark:text-gray-400">
-          No projects found matching the current filters.
+          No applications found.
         </p>
       </div>
     )
@@ -124,76 +112,55 @@ export function ShowcaseModerationList({
       <Table>
         <TableHeader>
           <TableHeaderRow>
-            <TableHeaderCell className="w-12">#</TableHeaderCell>
             <TableHeaderCell>Project</TableHeaderCell>
             <TableHeaderCell className="w-24">Status</TableHeaderCell>
-            <TableHeaderCell>User</TableHeaderCell>
-            <TableHeaderCell>Libraries</TableHeaderCell>
-            <TableHeaderCell className="w-20">Featured</TableHeaderCell>
-            <TableHeaderCell className="w-20">Votes</TableHeaderCell>
-            <TableHeaderCell className="w-24">Tranco</TableHeaderCell>
-            <TableHeaderCell className="w-32">Date</TableHeaderCell>
-            <TableHeaderCell className="w-40">Actions</TableHeaderCell>
+            <TableHeaderCell className="hidden md:table-cell">
+              Applicant
+            </TableHeaderCell>
+            <TableHeaderCell className="hidden lg:table-cell">
+              Libraries
+            </TableHeaderCell>
+            <TableHeaderCell className="hidden lg:table-cell w-28">
+              Updated
+            </TableHeaderCell>
+            <TableHeaderCell className="w-28">Actions</TableHeaderCell>
           </TableHeaderRow>
         </TableHeader>
         <TableBody>
-          {showcaseList.map((entry, index) => {
+          {showcaseList.map((entry) => {
             const { showcase, user } = entry
+            const website = parseShowcaseUrl(showcase.url)
             const isExpanded = expandedIds.has(showcase.id)
-            const isPending = showcase.status === 'pending'
             const isModeratingThis = isModeratingId === showcase.id
 
             return (
               <Fragment key={showcase.id}>
                 <TableRow
-                  className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700"
+                  className="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700"
                   onClick={() => toggleExpanded(showcase.id)}
                 >
-                  <TableCell className="font-mono text-xs">
-                    {(page - 1) * pageSize + index + 1}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      {showcase.logoUrl && (
-                        <img
-                          src={showcase.logoUrl}
-                          alt=""
-                          className="w-8 h-8 rounded object-cover"
-                        />
-                      )}
-                      <div>
-                        <Link
-                          to="/admin/showcases/$id"
-                          params={{ id: showcase.id }}
-                          className="font-medium text-sm hover:text-blue-600 dark:hover:text-blue-400"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {showcase.name}
-                        </Link>
-                        <div className="text-xs text-gray-500 truncate max-w-[200px]">
-                          {showcase.tagline}
-                        </div>
+                  <TableCell className="min-w-0 max-md:pb-0">
+                    <div className="max-w-xs wrap-anywhere">
+                      <Link
+                        to="/admin/showcases/$id"
+                        params={{ id: showcase.id }}
+                        className="font-medium text-sm hover:text-blue-600 dark:hover:text-blue-400"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {showcase.name}
+                      </Link>
+                      <div
+                        className="text-xs text-gray-500 truncate"
+                        title={showcase.url}
+                      >
+                        {website?.host ?? showcase.url}
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        showcase.status === 'pending'
-                          ? 'warning'
-                          : showcase.status === 'approved'
-                            ? 'success'
-                            : 'error'
-                      }
-                    >
-                      {showcase.status.charAt(0).toUpperCase() +
-                        showcase.status.slice(1)}
-                      <span className="block">
-                        {PLACEMENT_LABELS[showcase.placement]}
-                      </span>
-                    </Badge>
+                  <TableCell className="max-md:pt-1">
+                    <ShowcaseStatusBadge showcase={showcase} />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden md:table-cell wrap-anywhere">
                     <div>
                       <div className="font-medium text-sm">
                         {user?.name || 'Unknown'}
@@ -201,10 +168,10 @@ export function ShowcaseModerationList({
                       <div className="text-xs text-gray-500">{user?.email}</div>
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden lg:table-cell">
                     <div className="flex flex-wrap gap-1">
                       {showcase.libraries.slice(0, 3).map((libId) => {
-                        const lib = libraryMap.get(libId)
+                        const lib = findLibrary(libId)
                         return (
                           <span
                             key={libId}
@@ -221,80 +188,21 @@ export function ShowcaseModerationList({
                       )}
                     </div>
                   </TableCell>
-                  <TableCell onClick={(e) => e.stopPropagation()}>
-                    <button
-                      onClick={() =>
-                        onToggleFeatured(showcase.id, !showcase.isFeatured)
-                      }
-                      className={twMerge(
-                        'p-1.5 rounded transition-colors',
-                        showcase.isFeatured
-                          ? 'text-yellow-500 hover:bg-yellow-100 dark:hover:bg-yellow-900/30'
-                          : 'text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700',
-                      )}
-                      title={
-                        showcase.isFeatured
-                          ? 'Remove from featured'
-                          : 'Add to featured'
-                      }
-                    >
-                      <StarIcon
-                        className={twMerge(
-                          'w-4 h-4',
-                          showcase.isFeatured && 'fill-current',
-                        )}
-                      />
-                    </button>
+                  <TableCell className="hidden lg:table-cell text-xs text-gray-600 dark:text-gray-400">
+                    {new Date(showcase.updatedAt).toLocaleDateString()}
                   </TableCell>
-                  <TableCell onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center gap-0.5">
-                      <button
-                        onClick={() => onVote(showcase.id, 1)}
-                        className="p-1 rounded hover:bg-emerald-100 dark:hover:bg-emerald-900/30 text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
-                        title="Upvote"
-                      >
-                        <ThumbsUpIcon className="w-3.5 h-3.5" />
-                      </button>
-                      <span
-                        className={twMerge(
-                          'text-xs font-medium min-w-[24px] text-center',
-                          showcase.voteScore > 0 &&
-                            'text-emerald-600 dark:text-emerald-400',
-                          showcase.voteScore < 0 &&
-                            'text-red-600 dark:text-red-400',
-                          showcase.voteScore === 0 &&
-                            'text-gray-400 dark:text-gray-500',
-                        )}
-                      >
-                        {showcase.voteScore > 0 ? '+' : ''}
-                        {showcase.voteScore}
-                      </span>
-                      <button
-                        onClick={() => onVote(showcase.id, -1)}
-                        className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/30 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
-                        title="Downvote"
-                      >
-                        <ThumbsDownIcon className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-xs text-gray-600 dark:text-gray-400">
-                    {showcase.trancoRank
-                      ? `#${showcase.trancoRank.toLocaleString()}`
-                      : '-'}
-                  </TableCell>
-                  <TableCell className="text-xs text-gray-600 dark:text-gray-400">
-                    {new Date(showcase.createdAt).toLocaleDateString()}
-                  </TableCell>
-                  <TableCell onClick={(e) => e.stopPropagation()}>
+                  <TableCell
+                    className="max-md:row-start-1 max-md:row-span-2 max-md:col-start-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     {isModeratingThis ? (
                       <div className="text-xs text-gray-500">Processing...</div>
                     ) : (
-                      <div className="flex gap-1">
+                      <div className="flex items-center gap-1">
                         <Link
                           to="/admin/showcases/$id"
                           params={{ id: showcase.id }}
-                          className="px-2 py-1 text-sm text-blue-600 hover:underline"
+                          className="px-2 py-1 text-sm text-blue-600 hover:underline max-md:py-3"
                         >
                           Review
                         </Link>
@@ -304,14 +212,12 @@ export function ShowcaseModerationList({
                           size="icon-sm"
                           onClick={() => {
                             if (
-                              confirm(
-                                'Are you sure you want to delete this showcase?',
-                              )
+                              confirm('Permanently delete this application?')
                             ) {
                               onDelete(showcase.id)
                             }
                           }}
-                          title="Delete"
+                          title="Delete application"
                         >
                           <TrashIcon className="w-3.5 h-3.5" />
                         </Button>
@@ -322,32 +228,33 @@ export function ShowcaseModerationList({
                 {isExpanded && (
                   <TableRow>
                     <TableCell
-                      colSpan={10}
+                      colSpan={6}
                       className="bg-gray-50 dark:bg-gray-900"
                     >
-                      <div className="p-4 space-y-4">
+                      <div className="p-4 space-y-4 wrap-anywhere">
                         {/* Screenshot */}
                         <div>
                           <h4 className="text-sm font-semibold mb-2">
-                            Screenshot:
+                            Screenshot
                           </h4>
                           <img
                             src={showcase.screenshotUrl}
                             alt={showcase.name}
-                            className="max-w-md rounded-lg border border-gray-200 dark:border-gray-700"
+                            referrerPolicy="no-referrer"
+                            className="w-full max-w-md rounded-lg border border-gray-200 dark:border-gray-700"
                           />
                         </div>
 
                         {/* Project Details */}
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid sm:grid-cols-2 gap-4 wrap-anywhere">
                           <div>
                             <h4 className="text-sm font-semibold mb-2">
-                              Project URL:
+                              Project URL
                             </h4>
                             <a
-                              href={showcase.url}
+                              href={website?.href}
                               target="_blank"
-                              rel="noopener noreferrer"
+                              rel={SHOWCASE_LINK_REL}
                               className="text-sm text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
                             >
                               {showcase.url}
@@ -356,11 +263,11 @@ export function ShowcaseModerationList({
                           </div>
                           <div>
                             <h4 className="text-sm font-semibold mb-2">
-                              All Libraries:
+                              All Libraries
                             </h4>
                             <div className="flex flex-wrap gap-1">
                               {showcase.libraries.map((libId) => {
-                                const lib = libraryMap.get(libId)
+                                const lib = findLibrary(libId)
                                 return (
                                   <span
                                     key={libId}
@@ -378,7 +285,7 @@ export function ShowcaseModerationList({
                         {showcase.description && (
                           <div>
                             <h4 className="text-sm font-semibold mb-2">
-                              Description:
+                              Description
                             </h4>
                             <div className="text-sm text-gray-600 dark:text-gray-400 whitespace-pre-wrap bg-white dark:bg-gray-800 p-3 rounded border border-gray-200 dark:border-gray-700">
                               {showcase.description}
@@ -390,7 +297,7 @@ export function ShowcaseModerationList({
                         {showcase.useCases && showcase.useCases.length > 0 && (
                           <div>
                             <h4 className="text-sm font-semibold mb-2">
-                              Use Cases:
+                              Use Cases
                             </h4>
                             <div className="flex flex-wrap gap-1">
                               {showcase.useCases.map((useCase) => (
@@ -405,64 +312,14 @@ export function ShowcaseModerationList({
                           </div>
                         )}
 
-                        {/* Vote Score */}
-                        <div>
-                          <h4 className="text-sm font-semibold mb-2">
-                            Community Votes:
-                          </h4>
-                          <div
-                            className={twMerge(
-                              'inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium',
-                              showcase.voteScore > 0 &&
-                                'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300',
-                              showcase.voteScore < 0 &&
-                                'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300',
-                              showcase.voteScore === 0 &&
-                                'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400',
-                            )}
-                          >
-                            {showcase.voteScore > 0 ? (
-                              <ThumbsUpIcon className="w-4 h-4" />
-                            ) : showcase.voteScore < 0 ? (
-                              <ThumbsDownIcon className="w-4 h-4" />
-                            ) : null}
-                            <span>
-                              {showcase.voteScore > 0 ? '+' : ''}
-                              {showcase.voteScore} votes
-                            </span>
-                          </div>
-                          {showcase.voteScore < 0 && (
-                            <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                              Negative score may indicate community concerns
-                            </p>
-                          )}
-                        </div>
-
-                        {/* Existing Moderation Info */}
-                        {!isPending && showcase.moderatedBy && (
+                        {showcase.reviewReason && (
                           <div>
                             <h4 className="text-sm font-semibold mb-2">
-                              Moderation Info:
+                              Last review
                             </h4>
-                            <div className="text-xs space-y-1">
-                              <div>
-                                <span className="text-gray-600 dark:text-gray-400">
-                                  Moderated at:
-                                </span>{' '}
-                                {showcase.moderatedAt &&
-                                  new Date(
-                                    showcase.moderatedAt,
-                                  ).toLocaleString()}
-                              </div>
-                              {showcase.moderationNote && (
-                                <div>
-                                  <span className="text-gray-600 dark:text-gray-400">
-                                    Note:
-                                  </span>{' '}
-                                  {showcase.moderationNote}
-                                </div>
-                              )}
-                            </div>
+                            <p className="text-sm whitespace-pre-wrap">
+                              {showcase.reviewReason}
+                            </p>
                           </div>
                         )}
                       </div>
@@ -475,20 +332,23 @@ export function ShowcaseModerationList({
         </TableBody>
       </Table>
 
-      <PaginationControls
-        currentPage={page - 1}
-        totalPages={pagination.totalPages}
-        totalItems={pagination.total}
-        pageSize={pageSize}
-        pageSizeOptions={[25, 50, 100]}
-        onPageChange={(newPage) => onPageChange(newPage + 1)}
-        onPageSizeChange={onPageSizeChange}
-        canGoPrevious={page > 1}
-        canGoNext={page < pagination.totalPages}
-        showPageSizeSelector={true}
-        itemLabel="showcases"
-        sticky
-      />
+      {pagination.totalPages > 1 && (
+        <PaginationControls
+          currentPage={page - 1}
+          totalPages={pagination.totalPages}
+          totalItems={pagination.total}
+          filteredItems={showcaseList.length}
+          pageSize={pageSize}
+          pageSizeOptions={[25, 50, 100]}
+          onPageChange={(newPage) => onPageChange(newPage + 1)}
+          onPageSizeChange={onPageSizeChange}
+          canGoPrevious={page > 1}
+          canGoNext={page < pagination.totalPages}
+          showPageSizeSelector={true}
+          itemLabel="applications"
+          sticky
+        />
+      )}
     </>
   )
 }

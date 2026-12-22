@@ -1,20 +1,16 @@
 import { createServerFn } from '@tanstack/react-start'
 import * as v from 'valibot'
 import { db } from '~/db/client'
-import {
-  showcases,
-  showcaseVotes,
-  users,
-  auditLogs,
-  type ShowcaseStatus,
-} from '~/db/schema'
-import { eq, and, or, sql, desc, inArray, arrayContains } from 'drizzle-orm'
+import { showcases, users, auditLogs } from '~/db/schema'
+import { eq, ne, and, or, sql, desc, ilike, arrayOverlaps } from 'drizzle-orm'
 import { getAuthenticatedUser } from './auth.server-helpers'
+import { getCurrentUser } from './auth.functions'
 import {
   requireModerateShowcases,
-  expandLibraryDependencies,
-  isValidUrl,
-  validLibraryIds,
+  validateShowcaseUrls,
+  validateLibraryIds,
+  publishedShowcaseCondition,
+  showcaseOrder,
   // Core operations
   submitShowcaseCore,
   updateShowcaseCore,
@@ -24,13 +20,16 @@ import {
   publicShowcaseColumns,
   getShowcaseCore,
 } from './showcase.server'
-import { getTrancoRank } from './tranco.server'
+import {
+  expandLibraryDependencies,
+  isQueryOnly,
+  showcaseDecisionSchema,
+  showcaseDecisions,
+} from './showcase.shared'
 import {
   pageNumberSchema,
   pageSizeSchema,
   showcaseUseCaseSchema,
-  showcaseStatusSchema,
-  showcasePlacementSchema,
 } from './schemas'
 
 const showcaseLimitSchema = v.pipe(
@@ -40,9 +39,7 @@ const showcaseLimitSchema = v.pipe(
   v.maxValue(24),
 )
 const showcaseTextSchema = (maxLength: number) =>
-  v.pipe(v.string(), v.minLength(1), v.maxLength(maxLength))
-const optionalShowcaseTextSchema = (maxLength: number) =>
-  v.optional(v.pipe(v.string(), v.maxLength(maxLength)))
+  v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(maxLength))
 const optionalNullableShowcaseTextSchema = (maxLength: number) =>
   v.optional(v.nullable(v.pipe(v.string(), v.maxLength(maxLength))))
 const showcaseUrlSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(2048))
@@ -74,7 +71,7 @@ export const submitShowcase = createServerFn({ method: 'POST' })
     v.object({
       name: showcaseTextSchema(255),
       tagline: showcaseTextSchema(500),
-      description: optionalShowcaseTextSchema(4000),
+      description: showcaseTextSchema(4000),
       url: showcaseUrlSchema,
       logoUrl: optionalShowcaseUrlSchema,
       screenshotUrl: showcaseUrlSchema,
@@ -85,10 +82,6 @@ export const submitShowcase = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }) => {
     const user = await getAuthenticatedUser()
-
-    if (!user) {
-      throw new Error('Authentication required')
-    }
 
     const result = await submitShowcaseCore(
       {
@@ -120,7 +113,7 @@ export const updateShowcase = createServerFn({ method: 'POST' })
       showcaseId: v.pipe(v.string(), v.uuid()),
       name: showcaseTextSchema(255),
       tagline: showcaseTextSchema(500),
-      description: optionalShowcaseTextSchema(4000),
+      description: showcaseTextSchema(4000),
       url: showcaseUrlSchema,
       logoUrl: optionalShowcaseUrlSchema,
       screenshotUrl: showcaseUrlSchema,
@@ -131,10 +124,6 @@ export const updateShowcase = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }) => {
     const user = await getAuthenticatedUser()
-
-    if (!user) {
-      throw new Error('Authentication required')
-    }
 
     return await updateShowcaseCore(
       {
@@ -161,10 +150,6 @@ export const deleteShowcase = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const user = await getAuthenticatedUser()
 
-    if (!user) {
-      throw new Error('Authentication required')
-    }
-
     return await deleteShowcaseCore(data.showcaseId, {
       userId: user.userId,
       source: 'web',
@@ -186,10 +171,6 @@ export const getMyShowcases = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const user = await getAuthenticatedUser()
 
-    if (!user) {
-      throw new Error('Authentication required')
-    }
-
     return await getMyShowcasesCore({
       userId: user.userId,
       pagination: data.pagination,
@@ -197,7 +178,7 @@ export const getMyShowcases = createServerFn({ method: 'POST' })
   })
 
 /**
- * Get approved showcases (public)
+ * Get published showcases
  */
 export const getApprovedShowcases = createServerFn({ method: 'POST' })
   .validator(
@@ -208,7 +189,6 @@ export const getApprovedShowcases = createServerFn({ method: 'POST' })
       }),
       filters: v.optional(
         v.object({
-          placement: v.optional(v.picklist(['showcase', 'community'])),
           libraryIds: v.optional(
             v.pipe(
               v.array(v.pipe(v.string(), v.maxLength(64))),
@@ -218,7 +198,6 @@ export const getApprovedShowcases = createServerFn({ method: 'POST' })
           useCases: v.optional(
             v.pipe(v.array(showcaseUseCaseSchema), v.maxLength(12)),
           ),
-          featured: v.optional(v.boolean()),
           hasSourceCode: v.optional(v.boolean()),
           q: v.optional(v.pipe(v.string(), v.maxLength(120))),
         }),
@@ -232,28 +211,7 @@ export const getApprovedShowcases = createServerFn({ method: 'POST' })
     })
   })
 
-/**
- * Get showcases by library (public)
- */
-export const getShowcasesByLibrary = createServerFn({ method: 'POST' })
-  .validator(
-    v.object({
-      libraryId: v.pipe(v.string(), v.maxLength(64)),
-      limit: v.optional(showcaseLimitSchema, 6),
-    }),
-  )
-  .handler(async ({ data }) => {
-    const result = await searchShowcasesCore({
-      filters: { libraryIds: [data.libraryId] },
-      pagination: { page: 1, pageSize: data.limit },
-    })
-    return { showcases: result.showcases }
-  })
-
-/**
- * Get featured showcases (public, for homepage)
- * Shows featured first, then by popularity (Tranco rank), then by date
- */
+/** Featured projects for the game. */
 export const getFeaturedShowcases = createServerFn({ method: 'POST' })
   .validator(
     v.object({
@@ -279,10 +237,8 @@ export const listShowcasesForModeration = createServerFn({ method: 'POST' })
       }),
       filters: v.optional(
         v.object({
-          placement: v.optional(showcasePlacementSchema),
-          status: v.optional(
-            v.pipe(v.array(showcaseStatusSchema), v.maxLength(3)),
-          ),
+          decision: v.optional(showcaseDecisionSchema),
+          q: v.optional(v.pipe(v.string(), v.maxLength(120))),
           libraryId: v.optional(
             v.pipe(
               v.array(v.pipe(v.string(), v.maxLength(64))),
@@ -290,7 +246,6 @@ export const listShowcasesForModeration = createServerFn({ method: 'POST' })
             ),
           ),
           userId: v.optional(v.pipe(v.string(), v.uuid())),
-          isFeatured: v.optional(v.boolean()),
         }),
       ),
     }),
@@ -304,35 +259,37 @@ export const listShowcasesForModeration = createServerFn({ method: 'POST' })
     // Build where conditions
     const conditions = []
 
-    if (filters.status && filters.status.length > 0) {
+    switch (filters.decision) {
+      case 'published':
+        conditions.push(publishedShowcaseCondition)
+        break
+      case 'declined':
+        conditions.push(eq(showcases.status, 'denied'))
+        break
+      case 'private':
+        conditions.push(
+          ne(showcases.status, 'denied'),
+          sql`NOT ${publishedShowcaseCondition}`,
+        )
+        break
+    }
+
+    if (filters.q?.trim()) {
+      const term = '%' + filters.q.trim() + '%'
       conditions.push(
-        inArray(showcases.status, filters.status as ShowcaseStatus[]),
+        or(ilike(showcases.name, term), ilike(showcases.url, term)),
       )
     }
 
-    if (filters.libraryId && filters.libraryId.length > 0) {
-      // Match showcases that have ANY of the selected libraries
-      conditions.push(
-        or(
-          ...filters.libraryId.map((libId) =>
-            arrayContains(showcases.libraries, [libId]),
-          ),
-        )!,
-      )
+    if (filters.libraryId?.length) {
+      conditions.push(arrayOverlaps(showcases.libraries, filters.libraryId))
     }
-
-    if (filters.placement)
-      conditions.push(eq(showcases.placement, filters.placement))
 
     if (filters.userId) {
       conditions.push(eq(showcases.userId, filters.userId))
     }
 
-    if (filters.isFeatured !== undefined) {
-      conditions.push(eq(showcases.isFeatured, filters.isFeatured))
-    }
-
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined
+    const whereClause = and(...conditions)
 
     // Get total count
     const [countResult] = await db
@@ -359,7 +316,9 @@ export const listShowcasesForModeration = createServerFn({ method: 'POST' })
       .where(whereClause)
       .orderBy(
         sql`CASE ${showcases.status} WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 WHEN 'denied' THEN 2 END`,
-        desc(showcases.createdAt),
+        ...(filters.decision === 'published'
+          ? showcaseOrder
+          : [desc(showcases.updatedAt), showcases.id]),
       )
       .limit(pageSize)
       .offset(offset)
@@ -375,154 +334,11 @@ export const listShowcasesForModeration = createServerFn({ method: 'POST' })
     }
   })
 
-/**
- * Moderate a showcase (approve or deny)
- */
-export const moderateShowcase = createServerFn({ method: 'POST' })
-  .validator(
-    v.object({
-      showcaseId: v.pipe(v.string(), v.uuid()),
-      action: v.picklist(['approve', 'deny']),
-      placement: v.optional(v.picklist(['showcase', 'community']), 'community'),
-      moderationNote: v.pipe(
-        v.string(),
-        v.trim(),
-        v.minLength(1, 'A decision reason is required'),
-        v.maxLength(4000),
-      ),
-    }),
-  )
-  .handler(async ({ data }) => {
-    const moderator = await requireModerateShowcases()
-
-    await db.transaction(async (tx) => {
-      // Lock the current state before updating it or recording the audit.
-      const existing = await tx
-        .select()
-        .from(showcases)
-        .where(eq(showcases.id, data.showcaseId))
-        .limit(1)
-        .for('update')
-
-      if (!existing[0]) {
-        throw new Error('Showcase not found')
-      }
-
-      const status: ShowcaseStatus =
-        data.action === 'approve' ? 'approved' : 'denied'
-
-      await tx
-        .update(showcases)
-        .set({
-          status,
-          placement: data.action === 'approve' ? data.placement : 'private',
-          isFeatured: false,
-          reviewReason: data.moderationNote ?? null,
-          moderatedBy: moderator.userId,
-          moderatedAt: new Date(),
-          moderationNote: data.moderationNote,
-          updatedAt: new Date(),
-        })
-        .where(eq(showcases.id, data.showcaseId))
-
-      // Log the moderation
-      await tx.insert(auditLogs).values({
-        actorId: moderator.userId,
-        action: 'showcase.moderate',
-        targetType: 'showcase',
-        targetId: data.showcaseId,
-        details: {
-          action: data.action,
-          moderationNote: data.moderationNote,
-          before: {
-            status: existing[0].status,
-            placement: existing[0].placement,
-            reviewReason: existing[0].reviewReason,
-          },
-          after: {
-            status,
-            placement: data.action === 'approve' ? data.placement : 'private',
-            reviewReason: data.moderationNote,
-          },
-        },
-      })
-    })
-
-    return { success: true }
-  })
-
-/**
- * Set featured status for a showcase
- */
-export const setShowcaseFeatured = createServerFn({ method: 'POST' })
-  .validator(
-    v.object({
-      showcaseId: v.pipe(v.string(), v.uuid()),
-      isFeatured: v.boolean(),
-    }),
-  )
-  .handler(async ({ data }) => {
-    const moderator = await requireModerateShowcases()
-
-    await db.transaction(async (tx) => {
-      // Lock the current state before updating it or recording the audit.
-      const existing = await tx
-        .select()
-        .from(showcases)
-        .where(eq(showcases.id, data.showcaseId))
-        .limit(1)
-        .for('update')
-
-      if (!existing[0]) {
-        throw new Error('Showcase not found')
-      }
-
-      if (
-        data.isFeatured &&
-        (existing[0].status !== 'approved' ||
-          existing[0].placement !== 'showcase')
-      ) {
-        throw new Error('Only approved Showcase projects can be featured')
-      }
-
-      await tx
-        .update(showcases)
-        .set({
-          isFeatured: data.isFeatured,
-          updatedAt: new Date(),
-        })
-        .where(eq(showcases.id, data.showcaseId))
-
-      // Log the change
-      await tx.insert(auditLogs).values({
-        actorId: moderator.userId,
-        action: 'showcase.moderate',
-        targetType: 'showcase',
-        targetId: data.showcaseId,
-        details: {
-          action: 'set_featured',
-          before: { isFeatured: existing[0].isFeatured },
-          after: { isFeatured: data.isFeatured },
-        },
-      })
-    })
-
-    return { success: true }
-  })
-
-/**
- * Get a single showcase by ID (public for approved, owner for any status)
- */
+// Only published projects and the caller's own applications are visible here.
 export const getShowcase = createServerFn({ method: 'POST' })
   .validator(v.object({ showcaseId: v.pipe(v.string(), v.uuid()) }))
   .handler(async ({ data }) => {
-    let user
-    try {
-      user = await getAuthenticatedUser()
-    } catch {
-      // User not authenticated, that's okay for approved showcases
-    }
-
+    const user = await getCurrentUser()
     return await getShowcaseCore(data.showcaseId, { userId: user?.userId })
   })
 
@@ -558,7 +374,7 @@ export const adminGetShowcase = createServerFn({ method: 'POST' })
 
 /**
  * Admin update a showcase (moderate-showcases capability required)
- * Allows editing all fields without resetting status
+ * Publish the reviewed version or keep the application private.
  */
 export const adminUpdateShowcase = createServerFn({ method: 'POST' })
   .validator(
@@ -573,8 +389,8 @@ export const adminUpdateShowcase = createServerFn({ method: 'POST' })
       sourceUrl: optionalNullableShowcaseUrlSchema,
       libraries: showcaseLibrariesSchema,
       useCases: showcaseUseCasesSchema,
-      status: showcaseStatusSchema,
-      placement: showcasePlacementSchema,
+      decision: showcaseDecisionSchema,
+      isMajorBrand: v.boolean(),
       expectedUpdatedAt: v.date(),
       reviewReason: v.pipe(
         v.string(),
@@ -582,39 +398,14 @@ export const adminUpdateShowcase = createServerFn({ method: 'POST' })
         v.minLength(1, 'A decision reason is required'),
         v.maxLength(4000),
       ),
-      isFeatured: v.boolean(),
       moderationNote: optionalNullableShowcaseTextSchema(20000),
-      trancoRank: v.optional(v.nullable(v.pipe(v.number(), v.minValue(1)))),
-      voteScore: v.pipe(v.number(), v.integer()),
     }),
   )
   .handler(async ({ data }) => {
     const moderator = await requireModerateShowcases()
 
-    // Validate URL format
-    if (!isValidUrl(data.url)) {
-      throw new Error('Invalid URL format')
-    }
-
-    if (data.logoUrl && !isValidUrl(data.logoUrl)) {
-      throw new Error('Invalid logo URL format')
-    }
-
-    if (data.sourceUrl && !isValidUrl(data.sourceUrl)) {
-      throw new Error('Invalid source code URL format')
-    }
-
-    if (!isValidUrl(data.screenshotUrl)) {
-      throw new Error('Invalid screenshot URL format')
-    }
-
-    // Validate library IDs
-    const invalidLibraries = data.libraries.filter(
-      (lib) => !validLibraryIds.includes(lib),
-    )
-    if (invalidLibraries.length > 0) {
-      throw new Error(`Invalid library IDs: ${invalidLibraries.join(', ')}`)
-    }
+    validateShowcaseUrls(data)
+    validateLibraryIds(data.libraries)
 
     // Get existing for audit log
     const existing = await db
@@ -630,23 +421,13 @@ export const adminUpdateShowcase = createServerFn({ method: 'POST' })
     // Expand library dependencies
     const expandedLibraries = expandLibraryDependencies(data.libraries)
 
-    // Check if URL changed for Tranco rank update
-    const urlChanged = existing[0].url !== data.url
-    let trancoRank = data.trancoRank
-    if (urlChanged) {
-      trancoRank = await getTrancoRank(data.url)
+    const publication = {
+      ...showcaseDecisions[data.decision],
+      isMajorBrand:
+        data.isMajorBrand &&
+        isQueryOnly(expandedLibraries) &&
+        data.decision !== 'declined',
     }
-
-    if (data.status !== 'approved' && data.placement !== 'private') {
-      throw new Error(
-        'Pending and denied submissions must have Private placement',
-      )
-    }
-
-    const isFeatured =
-      data.status === 'approved' &&
-      data.placement === 'showcase' &&
-      data.isFeatured
 
     // Update showcase
     await db.transaction(async (tx) => {
@@ -662,19 +443,11 @@ export const adminUpdateShowcase = createServerFn({ method: 'POST' })
           sourceUrl: data.sourceUrl ?? null,
           libraries: expandedLibraries,
           useCases: data.useCases,
-          status: data.status,
-          placement: data.placement,
+          ...publication,
           reviewReason: data.reviewReason,
-          isFeatured,
           moderationNote: data.moderationNote ?? null,
           moderatedBy: moderator.userId,
           moderatedAt: new Date(),
-          voteScore: data.voteScore,
-          trancoRank: trancoRank ?? null,
-          trancoRankUpdatedAt:
-            urlChanged && trancoRank
-              ? new Date()
-              : existing[0].trancoRankUpdatedAt,
           updatedAt: new Date(),
         })
         .where(
@@ -706,11 +479,8 @@ export const adminUpdateShowcase = createServerFn({ method: 'POST' })
             tagline: data.tagline,
             url: data.url,
             libraries: expandedLibraries,
-            status: data.status,
-            placement: data.placement,
+            ...publication,
             reviewReason: data.reviewReason,
-            isFeatured,
-            voteScore: data.voteScore,
           },
         },
       })
@@ -754,133 +524,6 @@ export const adminDeleteShowcase = createServerFn({ method: 'POST' })
   })
 
 /**
- * Vote on a showcase (upvote or downvote)
- * If user already voted with the same value, removes the vote (toggle off)
- * If user voted with different value, updates to new value
- */
-export const voteShowcase = createServerFn({ method: 'POST' })
-  .validator(
-    v.object({
-      showcaseId: v.pipe(v.string(), v.uuid()),
-      value: v.picklist([1, -1]),
-    }),
-  )
-  .handler(async ({ data }) => {
-    const user = await getAuthenticatedUser()
-
-    if (!user) {
-      throw new Error('Authentication required')
-    }
-
-    // Check showcase exists and is approved
-    const [showcase] = await db
-      .select({
-        id: showcases.id,
-        status: showcases.status,
-        placement: showcases.placement,
-      })
-      .from(showcases)
-      .where(eq(showcases.id, data.showcaseId))
-      .limit(1)
-
-    if (!showcase) {
-      throw new Error('Showcase not found')
-    }
-
-    if (showcase.status !== 'approved' || showcase.placement === 'private') {
-      throw new Error('Can only vote on approved showcases')
-    }
-
-    // Check for existing vote
-    const [existingVote] = await db
-      .select()
-      .from(showcaseVotes)
-      .where(
-        and(
-          eq(showcaseVotes.showcaseId, data.showcaseId),
-          eq(showcaseVotes.userId, user.userId),
-        ),
-      )
-      .limit(1)
-
-    if (existingVote) {
-      if (existingVote.value === data.value) {
-        // Same vote, toggle off (remove)
-        await db
-          .delete(showcaseVotes)
-          .where(eq(showcaseVotes.id, existingVote.id))
-      } else {
-        // Different vote, update
-        await db
-          .update(showcaseVotes)
-          .set({ value: data.value, updatedAt: new Date() })
-          .where(eq(showcaseVotes.id, existingVote.id))
-      }
-    } else {
-      // No existing vote, insert new one
-      await db.insert(showcaseVotes).values({
-        showcaseId: data.showcaseId,
-        userId: user.userId,
-        value: data.value,
-      })
-    }
-
-    // Recalculate and update voteScore
-    const [scoreResult] = await db
-      .select({
-        score: sql<number>`COALESCE(SUM(${showcaseVotes.value}), 0)::int`,
-      })
-      .from(showcaseVotes)
-      .where(eq(showcaseVotes.showcaseId, data.showcaseId))
-
-    await db
-      .update(showcases)
-      .set({ voteScore: scoreResult?.score ?? 0 })
-      .where(eq(showcases.id, data.showcaseId))
-
-    return { success: true, voteScore: scoreResult?.score ?? 0 }
-  })
-
-/**
- * Get current user's votes for a batch of showcases
- */
-export const getMyShowcaseVotes = createServerFn({ method: 'POST' })
-  .validator(
-    v.object({
-      showcaseIds: v.pipe(
-        v.array(v.pipe(v.string(), v.uuid())),
-        v.maxLength(100),
-      ),
-    }),
-  )
-  .handler(async ({ data }) => {
-    const user = await getAuthenticatedUser()
-
-    if (!user) {
-      return { votes: [] }
-    }
-
-    if (data.showcaseIds.length === 0) {
-      return { votes: [] }
-    }
-
-    const votes = await db
-      .select({
-        showcaseId: showcaseVotes.showcaseId,
-        value: showcaseVotes.value,
-      })
-      .from(showcaseVotes)
-      .where(
-        and(
-          eq(showcaseVotes.userId, user.userId),
-          inArray(showcaseVotes.showcaseId, data.showcaseIds),
-        ),
-      )
-
-    return { votes }
-  })
-
-/**
  * Get related showcases (same libraries, excluding current showcase)
  */
 export const getRelatedShowcases = createServerFn({ method: 'POST' })
@@ -900,34 +543,16 @@ export const getRelatedShowcases = createServerFn({ method: 'POST' })
     }
 
     const showcaseList = await db
-      .select({
-        showcase: publicShowcaseColumns,
-        user: {
-          id: users.id,
-          name: users.name,
-          image: users.image,
-        },
-      })
+      .select({ showcase: publicShowcaseColumns })
       .from(showcases)
-      .leftJoin(users, eq(showcases.userId, users.id))
       .where(
         and(
-          eq(showcases.status, 'approved'),
-          eq(showcases.placement, 'showcase'),
-          sql`${showcases.id} != ${data.showcaseId}`,
-          or(
-            ...data.libraries.map((libId) =>
-              arrayContains(showcases.libraries, [libId]),
-            ),
-          ),
+          publishedShowcaseCondition,
+          ne(showcases.id, data.showcaseId),
+          arrayOverlaps(showcases.libraries, data.libraries),
         ),
       )
-      .orderBy(
-        desc(showcases.isFeatured),
-        desc(showcases.voteScore),
-        sql`${showcases.trancoRank} ASC NULLS LAST`,
-        desc(showcases.createdAt),
-      )
+      .orderBy(...showcaseOrder)
       .limit(data.limit)
 
     return { showcases: showcaseList }

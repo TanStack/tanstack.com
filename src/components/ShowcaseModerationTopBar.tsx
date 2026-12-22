@@ -1,203 +1,74 @@
-import { PLACEMENT_LABELS } from '~/utils/showcase.shared'
-import * as React from 'react'
+import * as v from 'valibot'
 import { libraries, type LibraryId } from '~/libraries'
 import {
-  SHOWCASE_STATUSES,
-  SHOWCASE_PLACEMENTS,
-  type ShowcasePlacement,
-  type ShowcaseStatus,
-} from '~/db/types'
-import {
-  TopBarFilter,
-  FilterChip,
-  AddFilterButton,
-  FilterDropdownSection,
+  FacetFilterButton,
   FilterCheckbox,
-  getFilterChipLabel,
+  FilterSearch,
 } from '~/components/FilterComponents'
+import {
+  showcaseDecisionSchema,
+  type ShowcaseDecision,
+} from '~/utils/showcase.shared'
 
-interface ShowcaseModerationTopBarProps {
-  filters: {
-    placement?: ShowcasePlacement
-    status?: ShowcaseStatus[]
-    libraryId?: LibraryId[]
-    isFeatured?: boolean
-  }
-  onFilterChange: (filters: {
-    placement?: ShowcasePlacement
-    status?: ShowcaseStatus[]
-    libraryId?: LibraryId[]
-    isFeatured?: boolean
-  }) => void
-}
-
-const STATUS_LABELS: Record<ShowcaseStatus, string> = {
-  pending: 'Pending Review',
-  approved: 'Approved',
-  denied: 'Denied',
+interface Filters {
+  decision?: ShowcaseDecision
+  q?: string
+  libraryId?: LibraryId[]
 }
 
 export function ShowcaseModerationTopBar({
   filters,
   onFilterChange,
-}: ShowcaseModerationTopBarProps) {
-  const toggleStatus = (status: ShowcaseStatus) => {
-    const current = filters.status || []
-    const updated = current.includes(status)
-      ? current.filter((s) => s !== status)
-      : [...current, status]
-    onFilterChange({ status: updated.length > 0 ? updated : undefined })
-  }
-
-  const toggleLibrary = (libraryId: LibraryId) => {
-    const current = filters.libraryId || []
-    const updated = current.includes(libraryId)
-      ? current.filter((l) => l !== libraryId)
-      : [...current, libraryId]
-    onFilterChange({ libraryId: updated.length > 0 ? updated : undefined })
-  }
-
-  const handleFeaturedChange = (value: boolean | undefined) => {
-    onFilterChange({ isFeatured: value })
-  }
-
-  const handleClearFilters = () => {
-    onFilterChange({
-      status: undefined,
-      placement: undefined,
-      libraryId: undefined,
-      isFeatured: undefined,
-    })
-  }
-
-  const hasActiveFilters = Boolean(
-    (filters.status && filters.status.length > 0) ||
-    filters.placement ||
-    filters.libraryId ||
-    filters.isFeatured !== undefined,
-  )
-
-  const getLibraryName = (id: LibraryId) =>
-    libraries.find((l) => l.id === id)?.name || id
-
+}: {
+  filters: Filters
+  onFilterChange: (filters: Filters) => void
+}) {
+  const selected = filters.libraryId ?? []
   return (
-    <TopBarFilter
-      onClearAll={handleClearFilters}
-      hasActiveFilters={hasActiveFilters}
-    >
-      {filters.placement && (
-        <FilterChip
-          label={PLACEMENT_LABELS[filters.placement]}
-          onRemove={() => onFilterChange({ placement: undefined })}
-        />
-      )}
-      {/* Active Filter Chips */}
-      {filters.status && filters.status.length > 0 && (
-        <FilterChip
-          label={getFilterChipLabel(
-            'Status',
-            filters.status.map((s) => STATUS_LABELS[s]),
-          )}
-          onRemove={() => onFilterChange({ status: undefined })}
-        />
-      )}
-      {filters.libraryId && filters.libraryId.length > 0 && (
-        <FilterChip
-          label={getFilterChipLabel(
-            'Library',
-            filters.libraryId.map((id) => getLibraryName(id)),
-          )}
-          onRemove={() => onFilterChange({ libraryId: undefined })}
-        />
-      )}
-      {filters.isFeatured === true && (
-        <FilterChip
-          label="Featured Only"
-          onRemove={() => onFilterChange({ isFeatured: undefined })}
-        />
-      )}
-      {filters.isFeatured === false && (
-        <FilterChip
-          label="Not Featured Only"
-          onRemove={() => onFilterChange({ isFeatured: undefined })}
-        />
-      )}
-
-      {/* Add Filter Dropdown */}
-      <AddFilterButton>
-        <FilterDropdownSection title="Placement" defaultExpanded>
-          {SHOWCASE_PLACEMENTS.map((placement) => (
-            <FilterCheckbox
-              key={placement}
-              label={PLACEMENT_LABELS[placement]}
-              checked={filters.placement === placement}
-              onChange={() =>
-                onFilterChange({
-                  placement:
-                    filters.placement === placement ? undefined : placement,
-                })
-              }
-            />
-          ))}
-        </FilterDropdownSection>
-        {/* Status Filter */}
-        <FilterDropdownSection title="Status" defaultExpanded>
-          {SHOWCASE_STATUSES.map((status) => (
-            <FilterCheckbox
-              key={status}
-              label={STATUS_LABELS[status]}
-              checked={filters.status?.includes(status) || false}
-              onChange={() => toggleStatus(status)}
-            />
-          ))}
-        </FilterDropdownSection>
-
-        {/* Library Filter */}
-        <FilterDropdownSection
-          title="Library"
-          defaultExpanded
-          onSelectAll={() =>
-            onFilterChange({ libraryId: libraries.map((l) => l.id) })
-          }
-          onSelectNone={() => onFilterChange({ libraryId: undefined })}
-          isAllSelected={filters.libraryId?.length === libraries.length}
-          isSomeSelected={
-            (filters.libraryId?.length ?? 0) > 0 &&
-            (filters.libraryId?.length ?? 0) < libraries.length
-          }
-        >
-          {libraries.map((lib) => (
-            <FilterCheckbox
-              key={lib.id}
-              label={lib.name}
-              checked={filters.libraryId?.includes(lib.id) || false}
-              onChange={() => toggleLibrary(lib.id)}
-            />
-          ))}
-        </FilterDropdownSection>
-
-        {/* Featured Filter */}
-        <FilterDropdownSection title="Featured Status" defaultExpanded>
+    <div className="flex flex-wrap items-center gap-2">
+      <FilterSearch
+        value={filters.q ?? ''}
+        onChange={(q) => onFilterChange({ q: q || undefined })}
+        placeholder="Search by name or URL"
+        className="w-full sm:w-64 py-2"
+      />
+      <select
+        aria-label="Application status"
+        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900 text-sm"
+        value={filters.decision ?? ''}
+        onChange={(event) =>
+          onFilterChange({
+            decision: event.target.value
+              ? v.parse(showcaseDecisionSchema, event.target.value)
+              : undefined,
+          })
+        }
+      >
+        <option value="">All applications</option>
+        <option value="private">Private applications</option>
+        <option value="published">Published</option>
+        <option value="declined">Not selected</option>
+      </select>
+      <FacetFilterButton
+        label="Library"
+        hasSelection={selected.length > 0}
+        selectionCount={selected.length}
+        onClear={() => onFilterChange({ libraryId: undefined })}
+      >
+        {libraries.map((lib) => (
           <FilterCheckbox
-            label="Featured Only"
-            checked={filters.isFeatured === true}
-            onChange={() =>
-              handleFeaturedChange(
-                filters.isFeatured === true ? undefined : true,
-              )
-            }
+            key={lib.id}
+            label={lib.name}
+            checked={selected.includes(lib.id)}
+            onChange={() => {
+              const ids = selected.includes(lib.id)
+                ? selected.filter((id) => id !== lib.id)
+                : [...selected, lib.id]
+              onFilterChange({ libraryId: ids.length ? ids : undefined })
+            }}
           />
-          <FilterCheckbox
-            label="Not Featured Only"
-            checked={filters.isFeatured === false}
-            onChange={() =>
-              handleFeaturedChange(
-                filters.isFeatured === false ? undefined : false,
-              )
-            }
-          />
-        </FilterDropdownSection>
-      </AddFilterButton>
-    </TopBarFilter>
+        ))}
+      </FacetFilterButton>
+    </div>
   )
 }

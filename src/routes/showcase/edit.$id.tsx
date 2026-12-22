@@ -7,8 +7,7 @@ import { getShowcase } from '~/utils/showcase.functions'
 export const Route = createFileRoute('/showcase/edit/$id')({
   beforeLoad: async ({ params }) => {
     try {
-      const user = await requireAuth()
-      return { user }
+      await requireAuth()
     } catch {
       throw redirect({
         to: '/login',
@@ -16,22 +15,23 @@ export const Route = createFileRoute('/showcase/edit/$id')({
       })
     }
   },
-  loader: async ({ params, context }) => {
+  loader: async ({ params }) => {
     const result = await getShowcase({ data: { showcaseId: params.id } })
 
     // Verify ownership for editing
-    if (result.showcase.userId !== context.user.userId) {
+    if (!result.isOwner) {
       throw redirect({ to: '/account/submissions' })
     }
 
     return { showcase: result.showcase }
   },
+  headers: () => ({ 'cache-control': 'private, no-store' }),
   component: EditShowcasePage,
   head: () => ({
     meta: seo({
       noindex: true,
-      title: 'Edit Your Project | Showcase | TanStack',
-      description: 'Edit your showcase submission.',
+      title: 'Edit showcase application | TanStack',
+      description: 'Update your showcase application.',
     }),
   }),
 })

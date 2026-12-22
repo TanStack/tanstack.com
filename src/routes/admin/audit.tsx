@@ -263,7 +263,7 @@ function AuditPage() {
                 }
               case 'showcase':
                 return {
-                  to: '/admin/showcases_/$id',
+                  to: '/admin/showcases/$id',
                   params: { id: entry.targetId },
                 }
               case 'feedback':

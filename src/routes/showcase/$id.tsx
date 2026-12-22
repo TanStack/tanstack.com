@@ -1,12 +1,9 @@
-import { isCuratedShowcase } from '~/utils/showcase.shared'
+import { isPublicShowcase } from '~/utils/showcase.shared'
 import { createFileRoute } from '@tanstack/react-router'
 import * as v from 'valibot'
 import { seo } from '~/utils/seo'
 import { ShowcaseDetail } from '~/components/ShowcaseDetail'
-import {
-  getShowcaseQueryOptions,
-  getRelatedShowcasesQueryOptions,
-} from '~/queries/showcases'
+import { getShowcase, getRelatedShowcases } from '~/utils/showcase.functions'
 
 export const Route = createFileRoute('/showcase/$id')({
   params: {
@@ -15,22 +12,15 @@ export const Route = createFileRoute('/showcase/$id')({
     }),
     stringify: ({ id }) => ({ id }),
   },
-  loader: async ({ params, context: { queryClient } }) => {
-    const showcaseData = await queryClient.ensureQueryData(
-      getShowcaseQueryOptions(params.id),
-    )
-
-    if (showcaseData?.showcase.libraries.length) {
-      await queryClient.ensureQueryData(
-        getRelatedShowcasesQueryOptions({
-          showcaseId: params.id,
-          libraries: showcaseData.showcase.libraries,
-          limit: 4,
-        }),
-      )
+  loader: async ({ params }) => {
+    const { showcase } = await getShowcase({ data: { showcaseId: params.id } })
+    if (!isPublicShowcase(showcase) || !showcase.libraries.length) {
+      return { showcase, related: [] }
     }
-
-    return { showcase: showcaseData?.showcase }
+    const { showcases: related } = await getRelatedShowcases({
+      data: { showcaseId: params.id, libraries: showcase.libraries, limit: 4 },
+    })
+    return { showcase, related }
   },
   headers: () => ({ 'cache-control': 'private, no-store' }),
   component: ShowcaseDetailPage,
@@ -46,10 +36,15 @@ export const Route = createFileRoute('/showcase/$id')({
       }
     }
 
+    if (!isPublicShowcase(showcase)) {
+      return {
+        meta: seo({ title: 'Private application | TanStack', noindex: true }),
+      }
+    }
+
     return {
       meta: seo({
-        title: `${showcase.name} | ${showcase.placement === 'community' ? 'Community' : 'Showcase'} | TanStack`,
-        noindex: !isCuratedShowcase(showcase),
+        title: `${showcase.name} | Showcase | TanStack`,
         description: showcase.tagline,
         image: showcase.screenshotUrl,
       }),
@@ -58,6 +53,6 @@ export const Route = createFileRoute('/showcase/$id')({
 })
 
 function ShowcaseDetailPage() {
-  const { id } = Route.useParams()
-  return <ShowcaseDetail showcaseId={id} />
+  const { showcase, related } = Route.useLoaderData()
+  return <ShowcaseDetail showcase={showcase} related={related} />
 }

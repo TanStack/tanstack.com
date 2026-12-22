@@ -1,34 +1,39 @@
 import { db, isDatabaseConfigured } from '~/db/client'
 import {
   showcases,
-  users,
   auditLogs,
   type ShowcaseStatus,
   type ShowcaseUseCase,
 } from '~/db/schema'
-import {
-  and,
-  eq,
-  or,
-  sql,
-  desc,
-  arrayContains,
-  isNotNull,
-  arrayOverlaps,
-} from 'drizzle-orm'
+import { and, eq, or, sql, desc, isNotNull, arrayOverlaps } from 'drizzle-orm'
 import { requireCapability } from './auth.server'
 import { getEffectiveCapabilities } from './capabilities.server'
 import { libraryIds } from '~/libraries/ids'
-import { isPublicShowcase } from './showcase.shared'
+import {
+  expandLibraryDependencies,
+  parseShowcaseUrl,
+  showcaseDecisions,
+} from './showcase.shared'
 import { notFound } from '@tanstack/react-router'
-import type { ShowcasePlacement } from '~/db/types'
-import { SHOWCASE_USE_CASES } from '~/db/types'
-import { getTrancoRank } from './tranco.server'
+import { hasCapability, SHOWCASE_USE_CASES } from '~/db/types'
 import { notifyModerators, formatShowcaseSubmittedEmail } from './email.server'
+
+const { published } = showcaseDecisions
+export const publishedShowcaseCondition = and(
+  eq(showcases.status, published.status),
+  eq(showcases.placement, published.placement),
+  eq(showcases.isFeatured, published.isFeatured),
+)
+
+// Sort before pagination so Query-only projects follow the entire main group.
+export const showcaseOrder = [
+  sql`(${showcases.libraries} = ARRAY['query']::text[] AND NOT ${showcases.isMajorBrand})`,
+  desc(showcases.updatedAt),
+  showcases.id,
+]
 
 export const publicShowcaseColumns = {
   id: showcases.id,
-  userId: showcases.userId,
   name: showcases.name,
   tagline: showcases.tagline,
   description: showcases.description,
@@ -41,18 +46,15 @@ export const publicShowcaseColumns = {
   isFeatured: showcases.isFeatured,
   status: showcases.status,
   placement: showcases.placement,
-  trancoRank: showcases.trancoRank,
-  trancoRankUpdatedAt: showcases.trancoRankUpdatedAt,
-  voteScore: showcases.voteScore,
   createdAt: showcases.createdAt,
   updatedAt: showcases.updatedAt,
 }
 
 // Valid library IDs for validation
-export const validLibraryIds = [...libraryIds] as string[]
+const validLibraryIds: readonly string[] = libraryIds
 
 // Valid use cases for validation
-export const validUseCases = [...SHOWCASE_USE_CASES] as string[]
+const validUseCases: readonly string[] = SHOWCASE_USE_CASES
 
 /**
  * Require the user to have the moderate-showcases capability
@@ -61,17 +63,6 @@ export async function requireModerateShowcases() {
   return await requireCapability({
     data: { capability: 'moderate-showcases' },
   })
-}
-
-/**
- * Check if the user can moderate showcases (has moderate-showcases or admin capability)
- */
-export async function canModerateShowcases(userId: string): Promise<boolean> {
-  const capabilities = await getEffectiveCapabilities(userId)
-  return (
-    capabilities.includes('moderate-showcases') ||
-    capabilities.includes('admin')
-  )
 }
 
 /**
@@ -101,55 +92,17 @@ export async function validateShowcaseOwnership(
 export async function checkPendingSubmissionLimit(
   userId: string,
 ): Promise<boolean> {
-  // Limit: 5 pending submissions max
   const pendingSubmissions = await db
     .select({ count: sql<number>`COUNT(*)::int` })
     .from(showcases)
     .where(and(eq(showcases.userId, userId), eq(showcases.status, 'pending')))
 
   const count = pendingSubmissions[0]?.count ?? 0
-  return count >= 5
-}
+  if (count < 5) return false
 
-/**
- * Library dependencies: Start automatically includes Router
- */
-export function expandLibraryDependencies(libraries: string[]): string[] {
-  const expanded = new Set(libraries)
-
-  // If 'start' is selected, automatically include 'router'
-  if (expanded.has('start')) {
-    expanded.add('router')
-  }
-
-  return Array.from(expanded)
-}
-
-/**
- * Get libraries that are auto-included (for UI display)
- */
-export function getAutoIncludedLibraries(
-  selectedLibraries: string[],
-): Record<string, string> {
-  const autoIncluded: Record<string, string> = {}
-
-  if (selectedLibraries.includes('start')) {
-    autoIncluded['router'] = 'Included via Start'
-  }
-
-  return autoIncluded
-}
-
-/**
- * Valid URL check (basic format validation)
- */
-export function isValidUrl(urlString: string): boolean {
-  try {
-    const url = new URL(urlString)
-    return url.protocol === 'http:' || url.protocol === 'https:'
-  } catch {
-    return false
-  }
+  // Reviewers also submit projects on behalf of the team.
+  const capabilities = await getEffectiveCapabilities(userId)
+  return !hasCapability(capabilities, 'moderate-showcases')
 }
 
 /**
@@ -185,16 +138,16 @@ export function validateShowcaseUrls(data: {
   logoUrl?: string | null
   sourceUrl?: string | null
 }): void {
-  if (!isValidUrl(data.url)) {
+  if (!parseShowcaseUrl(data.url)) {
     throw new Error('Invalid URL format')
   }
-  if (!isValidUrl(data.screenshotUrl)) {
+  if (!parseShowcaseUrl(data.screenshotUrl)) {
     throw new Error('Invalid screenshot URL format')
   }
-  if (data.logoUrl && !isValidUrl(data.logoUrl)) {
+  if (data.logoUrl && !parseShowcaseUrl(data.logoUrl)) {
     throw new Error('Invalid logo URL format')
   }
-  if (data.sourceUrl && !isValidUrl(data.sourceUrl)) {
+  if (data.sourceUrl && !parseShowcaseUrl(data.sourceUrl)) {
     throw new Error('Invalid source code URL format')
   }
 }
@@ -206,13 +159,13 @@ export function validateShowcaseUrls(data: {
 export interface SubmitShowcaseData {
   name: string
   tagline: string
-  description?: string
+  description: string
   url: string
   logoUrl?: string
   screenshotUrl: string
   sourceUrl?: string
   libraries: string[]
-  useCases: string[]
+  useCases: ShowcaseUseCase[]
 }
 
 export interface SubmitShowcaseOptions {
@@ -256,9 +209,6 @@ export async function submitShowcaseCore(
   // Expand library dependencies (e.g., Start includes Router)
   const expandedLibraries = expandLibraryDependencies(data.libraries)
 
-  // Fetch Tranco rank for popularity sorting
-  const trancoRank = await getTrancoRank(data.url)
-
   // Create showcase
   const [newShowcase] = await db
     .insert(showcases)
@@ -272,10 +222,8 @@ export async function submitShowcaseCore(
       screenshotUrl: data.screenshotUrl,
       sourceUrl: data.sourceUrl,
       libraries: expandedLibraries,
-      useCases: data.useCases as ShowcaseUseCase[],
-      status: 'pending',
-      trancoRank,
-      trancoRankUpdatedAt: trancoRank ? new Date() : null,
+      useCases: data.useCases,
+      ...showcaseDecisions.private,
     })
     .returning()
 
@@ -293,22 +241,9 @@ export async function submitShowcaseCore(
     },
   })
 
-  // Notify moderators of new submission
-  const [userRecord] = await db
-    .select({ name: users.name })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1)
-
   notifyModerators({
     capability: 'moderate-showcases',
-    ...formatShowcaseSubmittedEmail({
-      name: data.name,
-      url: data.url,
-      tagline: data.tagline,
-      libraries: expandedLibraries,
-      userName: userRecord?.name || undefined,
-    }),
+    ...formatShowcaseSubmittedEmail({ id: newShowcase.id }),
   })
 
   return {
@@ -321,13 +256,13 @@ export interface UpdateShowcaseData {
   showcaseId: string
   name: string
   tagline: string
-  description?: string
+  description: string
   url: string
   logoUrl?: string
   screenshotUrl: string
   sourceUrl?: string | null
   libraries: string[]
-  useCases: string[]
+  useCases: ShowcaseUseCase[]
 }
 
 export interface UpdateShowcaseOptions {
@@ -366,18 +301,12 @@ export async function updateShowcaseCore(
   // Expand library dependencies
   const expandedLibraries = expandLibraryDependencies(data.libraries)
 
-  // Get existing showcase for audit log and URL comparison
+  // Get existing showcase for audit log
   const [existing] = await db
     .select()
     .from(showcases)
     .where(eq(showcases.id, data.showcaseId))
     .limit(1)
-
-  // Re-fetch Tranco rank if URL changed
-  const urlChanged = existing?.url !== data.url
-  const trancoRank = urlChanged
-    ? await getTrancoRank(data.url)
-    : existing?.trancoRank
 
   // Update showcase - edits reset to pending
   await db
@@ -387,19 +316,14 @@ export async function updateShowcaseCore(
       tagline: data.tagline,
       description: data.description,
       url: data.url,
-      logoUrl: data.logoUrl,
+      logoUrl: data.logoUrl ?? null,
       screenshotUrl: data.screenshotUrl,
       sourceUrl: data.sourceUrl ?? null,
       libraries: expandedLibraries,
-      useCases: data.useCases as ShowcaseUseCase[],
-      status: 'pending',
-      placement: 'private',
-      isFeatured: false,
+      useCases: data.useCases,
+      isMajorBrand: false,
+      ...showcaseDecisions.private,
       updatedAt: new Date(),
-      ...(urlChanged && {
-        trancoRank,
-        trancoRankUpdatedAt: trancoRank ? new Date() : null,
-      }),
     })
     .where(eq(showcases.id, data.showcaseId))
 
@@ -415,6 +339,8 @@ export async function updateShowcaseCore(
         name: data.name,
         url: data.url,
         libraries: expandedLibraries,
+        isMajorBrand: false,
+        ...showcaseDecisions.private,
       },
       source,
     },
@@ -518,10 +444,8 @@ export async function getMyShowcasesCore(options: GetMyShowcasesOptions) {
 }
 
 export interface SearchShowcasesFilters {
-  placement?: Exclude<ShowcasePlacement, 'private'>
   libraryIds?: string[]
-  useCases?: string[]
-  featured?: boolean
+  useCases?: ShowcaseUseCase[]
   hasSourceCode?: boolean
   q?: string
 }
@@ -535,7 +459,7 @@ export interface SearchShowcasesOptions {
 }
 
 /**
- * Core: Search/filter approved showcases (public)
+ * Search published projects. Callers cannot choose a different audience.
  */
 export async function searchShowcasesCore(
   options: SearchShowcasesOptions = {},
@@ -555,29 +479,14 @@ export async function searchShowcasesCore(
   }
 
   // Build where conditions
-  const conditions = [
-    eq(showcases.status, 'approved'),
-    eq(showcases.placement, filters.placement ?? 'showcase'),
-  ]
+  const conditions = [publishedShowcaseCondition]
 
   if (filters.libraryIds && filters.libraryIds.length > 0) {
-    conditions.push(
-      or(
-        ...filters.libraryIds.map((libId) =>
-          arrayContains(showcases.libraries, [libId]),
-        ),
-      )!,
-    )
+    conditions.push(arrayOverlaps(showcases.libraries, filters.libraryIds))
   }
 
   if (filters.useCases && filters.useCases.length > 0) {
-    conditions.push(
-      arrayOverlaps(showcases.useCases, filters.useCases as ShowcaseUseCase[]),
-    )
-  }
-
-  if (filters.featured !== undefined) {
-    conditions.push(eq(showcases.isFeatured, filters.featured))
+    conditions.push(arrayOverlaps(showcases.useCases, filters.useCases))
   }
 
   if (filters.hasSourceCode === true) {
@@ -606,26 +515,12 @@ export async function searchShowcasesCore(
 
   const total = countResult?.count ?? 0
 
-  // Get paginated results with user info
   const offset = (page - 1) * pageSize
   const showcaseList = await db
-    .select({
-      showcase: publicShowcaseColumns,
-      user: {
-        id: users.id,
-        name: users.name,
-        image: users.image,
-      },
-    })
+    .select({ showcase: publicShowcaseColumns })
     .from(showcases)
-    .leftJoin(users, eq(showcases.userId, users.id))
     .where(whereClause)
-    .orderBy(
-      desc(showcases.isFeatured),
-      desc(showcases.voteScore),
-      sql`${showcases.trancoRank} ASC NULLS LAST`,
-      desc(showcases.createdAt),
-    )
+    .orderBy(...showcaseOrder)
     .limit(pageSize)
     .offset(offset)
 
@@ -641,12 +536,12 @@ export async function searchShowcasesCore(
 }
 
 export interface GetShowcaseOptions {
-  userId?: string // Optional - for checking ownership of non-approved showcases
+  userId?: string
 }
 
 /**
  * Core: Get a single showcase by ID
- * Public if approved, or owner can see their own
+ * Owners can also preview their own private applications.
  */
 export async function getShowcaseCore(
   showcaseId: string,
@@ -657,27 +552,22 @@ export async function getShowcaseCore(
     throw notFound()
 
   const [result] = await db
-    .select({
-      showcase: publicShowcaseColumns,
-      user: {
-        id: users.id,
-        name: users.name,
-        image: users.image,
-      },
-    })
+    .select({ showcase: publicShowcaseColumns, ownerId: showcases.userId })
     .from(showcases)
-    .leftJoin(users, eq(showcases.userId, users.id))
-    .where(eq(showcases.id, showcaseId))
+    .where(
+      and(
+        eq(showcases.id, showcaseId),
+        or(
+          publishedShowcaseCondition,
+          userId ? eq(showcases.userId, userId) : undefined,
+        ),
+      ),
+    )
     .limit(1)
 
   if (!result) {
     throw notFound()
   }
 
-  // Check access: public if approved, or owner can see their own
-  if (!isPublicShowcase(result.showcase) && result.showcase.userId !== userId) {
-    throw notFound()
-  }
-
-  return { showcase: result.showcase, user: result.user }
+  return { showcase: result.showcase, isOwner: result.ownerId === userId }
 }

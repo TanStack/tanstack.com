@@ -180,7 +180,7 @@ export function MobileNavbarAuthControls({
           className={itemClassName}
         >
           <SparkleIcon className="size-8 shrink-0" />
-          My Showcases
+          Showcase applications
         </Link>
         {user && (
           <Link

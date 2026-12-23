@@ -28,7 +28,6 @@
         "src/utils/oauthMcp.functions.ts",
       ],
       "ignoreDependencies": [
-        "@tanstack/react-start-client",
         "@types/hast",
         "@types/linkify-it",
         "encoding-sniffer",

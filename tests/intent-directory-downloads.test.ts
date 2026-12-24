@@ -281,3 +281,44 @@ test('all counts come from storage while npm search is down', async () => {
   await down.settle()
   assert.equal(lookups.length, 1, 'an outage does not look up every package')
 })
+
+test('skill history and changelog use one query and keep versions without skills', async () => {
+  const { api } = await newIsolate()
+  const data = { packageName: 'pkg', skillName: 'setup' }
+
+  const history = await api.getIntentSingleSkillHistory({ data })
+  assert.equal(database.skillQueries, 1)
+  assert.deepEqual(
+    Array.from(
+      history,
+      (entry: { version: string; status: string; lineCountDelta: number }) =>
+        `${entry.version} ${entry.status} ${entry.lineCountDelta}`,
+    ),
+    [
+      '1.3.0 added 12',
+      '1.2.0 removed -12',
+      '1.1.0 modified 2',
+      '1.0.0 added 10',
+    ],
+  )
+
+  const changelog = await api.getIntentPackageChangelog({ data })
+  assert.equal(database.skillQueries, 2)
+  assert.deepEqual(
+    Array.from(
+      changelog,
+      (entry: {
+        version: string
+        total: number
+        diff: Record<string, Array<unknown>>
+      }) =>
+        `${entry.version} ${entry.total} +${entry.diff.added.length} -${entry.diff.removed.length} ~${entry.diff.modified.length}`,
+    ),
+    [
+      '1.3.0 1 +1 -0 ~0',
+      '1.2.0 0 +0 -1 ~0',
+      '1.1.0 1 +0 -1 ~1',
+      '1.0.0 2 +2 -0 ~0',
+    ],
+  )
+})

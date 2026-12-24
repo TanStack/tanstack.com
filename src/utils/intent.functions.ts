@@ -7,6 +7,7 @@ import {
   getPackageVersions,
   getSkillsForVersion,
   getSkillFingerprintsForVersion,
+  getSkillSummariesForVersions,
   getIntentRegistryStats,
   getLatestIntentVersionSkillSummaries,
   searchPackagesByName,
@@ -892,15 +893,14 @@ export const getIntentPackageChangelog = createServerFn({ method: 'GET' })
     const versions = allVersions.slice().reverse().slice(-limit)
     if (versions.length === 0) return []
 
-    // Fetch all skills for each version (uses content-addressed caching)
-    const allSkills = await Promise.all(
-      versions.map((ver) =>
-        fetchCached({
-          key: `intent:skills:${ver.id}`,
-          ttl: 30 * 60 * 1000,
-          fn: () => getSkillsForVersion(ver.id),
-        }),
-      ),
+    const versionIds = versions.map((ver) => ver.id)
+    const skills = await fetchCached({
+      key: `intent:skill-summaries:${versionIds.join()}`,
+      ttl: 30 * 60 * 1000,
+      fn: () => getSkillSummariesForVersions(versionIds),
+    })
+    const allSkills = versionIds.map((id) =>
+      skills.filter((skill) => skill.packageVersionId === id),
     )
 
     const toSummary = (
@@ -1057,30 +1057,14 @@ export const getIntentSingleSkillHistory = createServerFn({ method: 'GET' })
     const versions = allVersions.slice().reverse()
     if (versions.length === 0) return []
 
-    // Fetch fingerprints for each version (lightweight)
-    const allFingerprints = await Promise.all(
-      versions.map((ver) =>
-        fetchCached({
-          key: `intent:fingerprints:${ver.id}`,
-          ttl: 30 * 60 * 1000,
-          fn: () => getSkillFingerprintsForVersion(ver.id),
-        }),
-      ),
-    )
-
-    // For versions where the skill exists, fetch full skill data
-    const skillDataByVersion = await Promise.all(
-      versions.map(async (ver, i) => {
-        const fp = allFingerprints[i].find((s) => s.name === data.skillName)
-        if (!fp) return null
-        // Fetch full skills and find the one we want
-        const skills = await fetchCached({
-          key: `intent:skills:${ver.id}`,
-          ttl: 30 * 60 * 1000,
-          fn: () => getSkillsForVersion(ver.id),
-        })
-        return skills.find((s) => s.name === data.skillName) ?? null
-      }),
+    const versionIds = versions.map((ver) => ver.id)
+    const skills = await fetchCached({
+      key: `intent:skill-summaries:${versionIds.join()}:${data.skillName}`,
+      ttl: 30 * 60 * 1000,
+      fn: () => getSkillSummariesForVersions(versionIds, data.skillName),
+    })
+    const skillDataByVersion = versionIds.map(
+      (id) => skills.find((skill) => skill.packageVersionId === id) ?? null,
     )
 
     const toSummary = (

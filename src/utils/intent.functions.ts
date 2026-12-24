@@ -24,10 +24,13 @@ import {
   fetchPackument,
   selectVersionsToSync,
   extractSkillsFromTarball,
-  fetchBulkDownloads,
   npmPackageMatchesSearch,
   searchIntentPackagesByText,
 } from './intent.server'
+import {
+  getStoredDownloadCounts,
+  scheduleDownloadCountRefresh,
+} from './intent-downloads.server'
 import { fetchCached } from './cache.server'
 import type {
   IntentPackage,
@@ -174,20 +177,30 @@ export const getIntentDirectory = createServerFn({ method: 'GET' })
       pageSize = 24,
     } = data
 
-    const npmSearchPromise = fetchCached<NpmSearchResult>({
-      key: `intent:npm-search:${search ?? ''}`,
+    const allNpmPackagesPromise = fetchCached<NpmSearchResult>({
+      key: 'intent:npm-search:',
       ttl: 5 * 60 * 1000,
-      fn: () =>
-        search ? searchIntentPackagesByText(search) : searchIntentPackages(),
+      fn: () => searchIntentPackages(),
     }).catch(() => emptyNpmSearchResult)
+    const npmSearchPromise = search
+      ? fetchCached<NpmSearchResult>({
+          key: `intent:npm-search:${search}`,
+          ttl: 5 * 60 * 1000,
+          fn: () => searchIntentPackagesByText(search),
+        }).catch(() => emptyNpmSearchResult)
+      : allNpmPackagesPromise
 
     const [
       npmData,
+      allNpmPackages,
+      storedDownloadCounts,
       verifiedPackages,
       dbSearchMatches,
       latestVersionSkillSummaries,
     ] = await Promise.all([
       npmSearchPromise,
+      allNpmPackagesPromise,
+      getStoredDownloadCounts(),
       getAllVerifiedPackages(),
       search ? searchPackagesByName(search) : Promise.resolve([]),
       fetchCached({
@@ -197,12 +210,17 @@ export const getIntentDirectory = createServerFn({ method: 'GET' })
       }),
     ])
 
-    // Fetch real download counts from the npm downloads API (cached 5 min)
-    const downloadCounts = await fetchCached({
-      key: 'intent:download-counts',
-      ttl: 5 * 60 * 1000,
-      fn: () => fetchBulkDownloads(verifiedPackages.map((p) => p.name)),
-    })
+    const searchDownloadCounts = new Map<string, number>()
+    for (const { package: npmPkg, downloads } of allNpmPackages.objects) {
+      if (downloads) searchDownloadCounts.set(npmPkg.name, downloads.monthly)
+    }
+    // Without search counts every package would need its own npm request
+    if (searchDownloadCounts.size > 0) {
+      scheduleDownloadCountRefresh(
+        verifiedPackages.map((p) => p.name),
+        searchDownloadCounts,
+      )
+    }
 
     // Build the set of packages to show: union of NPM results + DB name matches
     const matchingNpmObjects = search
@@ -246,7 +264,10 @@ export const getIntentDirectory = createServerFn({ method: 'GET' })
           `https://www.npmjs.com/package/${pkg.name}`,
         latestVersion: summary?.latestVersion ?? 'unknown',
         publishedAt: summary?.publishedAt?.toISOString() ?? null,
-        monthlyDownloads: downloadCounts.get(pkg.name) ?? 0,
+        monthlyDownloads:
+          searchDownloadCounts.get(pkg.name) ??
+          storedDownloadCounts.get(pkg.name) ??
+          0,
         weeklyDownloads: 0,
         npmScore: npmObj?.score.final ?? 0,
         skillNames,

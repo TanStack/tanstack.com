@@ -1,0 +1,283 @@
+import assert from 'node:assert/strict'
+import { beforeEach, test } from 'node:test'
+import { createRequire } from 'node:module'
+import { runInNewContext } from 'node:vm'
+import { build } from 'esbuild'
+
+const require = createRequire(import.meta.url)
+
+// Runs the real server functions, npm client and R2 storage against a fake
+// npm, a fake bucket and in-memory database rows.
+const fixtures: Record<string, string> = {
+  '@tanstack/react-start': `
+    export function createServerFn() {
+      const fn = { validator: () => fn, handler: (handler) => handler }
+      return fn
+    }`,
+  '~/db/client': `
+    export const isDatabaseConfigured = async () => true
+    export const retainDatabaseContext = (work) => work`,
+  './intent-db.server': `
+    const date = new Date(0)
+    const none = async () => []
+    export const getAllVerifiedPackages = async () =>
+      database.packages.map((name) => ({ name, firstSeenAt: date, lastSyncedAt: date }))
+    export const searchPackagesByName = async (query) =>
+      (await getAllVerifiedPackages()).filter((pkg) => pkg.name.includes(query))
+    export const getLatestIntentVersionSkillSummaries = none
+    export const getPackageVersions = async () => database.versions
+    export const getSkillSummariesForVersions = async (ids, name) => {
+      database.skillQueries++
+      return database.skills.filter(
+        (skill) => ids.includes(skill.packageVersionId) && (!name || skill.name === name),
+      )
+    }
+    export const getSkillsForVersion = () => { throw new Error('loads markdown') }
+    export const getSkillFingerprintsForVersion = getSkillsForVersion
+    export const getPackageByName = none
+    export const getIntentRegistryStats = none
+    export const searchSkills = none
+    export const touchPackageSyncTime = none
+    export const upsertIntentPackage = none
+    export const getKnownVersions = none
+    export const enqueuePackageVersion = none
+    export const markVersionSynced = none
+    export const markVersionFailed = none
+    export const replaceSkillsForVersion = none`,
+}
+
+const bundle = build({
+  stdin: {
+    resolveDir: process.cwd(),
+    contents: `
+      export * from './src/utils/intent.functions'
+      export { runWithHostRuntimeEnv, runWithHostRuntimeContext } from './src/server/runtime/host.server'`,
+  },
+  bundle: true,
+  write: false,
+  platform: 'node',
+  format: 'iife',
+  globalName: 'intent',
+  plugins: [
+    {
+      name: 'fixtures',
+      setup(builder) {
+        builder.onResolve({ filter: /.*/ }, ({ path }) =>
+          path in fixtures ? { path, namespace: 'fixture' } : undefined,
+        )
+        builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({
+          contents: fixtures[path],
+        }))
+      },
+    },
+  ],
+})
+
+const listed = { '@a/popular': 900, 'b-listed': 50, '@c/listed': 10 }
+const unlisted = '@tanstack/react-router'
+
+const database = {
+  packages: ['b-listed', unlisted, '@c/listed', '@a/popular'],
+  versions: [
+    { id: 4, version: '1.3.0', publishedAt: null },
+    { id: 3, version: '1.2.0', publishedAt: null },
+    { id: 2, version: '1.1.0', publishedAt: null },
+    { id: 1, version: '1.0.0', publishedAt: null },
+  ],
+  skills: [
+    skill(1, 1, 'setup', 'a', 10),
+    skill(2, 1, 'query', 'b', 5),
+    skill(3, 2, 'setup', 'c', 12),
+    skill(4, 4, 'setup', 'c', 12),
+  ],
+  skillQueries: 0,
+}
+
+function skill(
+  id: number,
+  packageVersionId: number,
+  name: string,
+  contentHash: string,
+  lineCount: number,
+) {
+  return { id, packageVersionId, name, contentHash, lineCount }
+}
+
+let stored: { text: string; uploaded: Date } | undefined
+let lookups: Array<string> = []
+let searchStatus = 200
+let now = Date.now()
+let lookup: () => Promise<Response>
+
+const storedCounts = () => JSON.parse(stored?.text ?? '{}')
+
+const bucket = {
+  get: async () =>
+    stored && { uploaded: stored.uploaded, text: async () => stored?.text },
+  put: async (_key: string, text: string) => {
+    stored = { text, uploaded: new Date(now) }
+    return {}
+  },
+  list: async () => ({ objects: [], truncated: false }),
+  delete: async () => {},
+}
+
+async function fakeFetch(input: string | URL | Request) {
+  const url = new URL(input instanceof Request ? input.url : input)
+  if (url.hostname === 'registry.npmjs.org') {
+    const objects = Object.entries(listed)
+      // Text search returns no download counts here: only the full list may
+      // be used for counts.
+      .map(([name, monthly]) => ({
+        package: { name, description: '', links: {} },
+        score: { final: 1 },
+        ...(url.search.includes('text=keywords') && {
+          downloads: { monthly, weekly: 1 },
+        }),
+      }))
+    return Response.json(
+      { objects, total: objects.length, time: '' },
+      { status: searchStatus },
+    )
+  }
+  lookups.push(decodeURIComponent(url.pathname.split('/last-month/')[1]))
+  return lookup()
+}
+
+beforeEach(() => {
+  stored = undefined
+  lookups = []
+  searchStatus = 200
+  database.skillQueries = 0
+  lookup = async () => Response.json({ downloads: 500, package: unlisted })
+})
+
+// Each call is a new isolate: module state and memory caches start empty.
+async function newIsolate() {
+  const result = await bundle
+  const tasks: Array<Promise<unknown>> = []
+  const api = runInNewContext(`${result.outputFiles[0].text}\nintent`, {
+    require,
+    process,
+    database,
+    fetch: fakeFetch,
+    Date: class extends Date {
+      static now() {
+        return now
+      }
+    },
+    console: { ...console, warn() {} },
+    AbortController,
+    AbortSignal,
+    Headers,
+    Request,
+    Response,
+    URL,
+    setTimeout,
+    clearTimeout,
+    performance,
+    Buffer,
+  })
+  return {
+    api,
+    settle: () => Promise.all(tasks),
+    async directory(data: { search?: string } = {}) {
+      const page = await api.runWithHostRuntimeEnv(
+        { NPM_DOWNLOAD_CACHE: bucket },
+        () =>
+          api.runWithHostRuntimeContext(
+            { waitUntil: (task: Promise<unknown>) => tasks.push(task) },
+            () => api.getIntentDirectory({ data }),
+          ),
+      )
+      const counts: Array<[string, number]> = page.packages.map(
+        (pkg: { name: string; monthlyDownloads: number }) => [
+          pkg.name,
+          pkg.monthlyDownloads,
+        ],
+      )
+      return Array.from(counts, ([name, count]) => `${name}=${count}`)
+    },
+  }
+}
+
+const complete = [
+  '@a/popular=900',
+  `${unlisted}=500`,
+  'b-listed=50',
+  '@c/listed=10',
+]
+
+test('the page does not wait for npm lookups, and other isolates get their result', async () => {
+  let answer: (response: Response) => void = () => {}
+  lookup = () => new Promise((resolve) => (answer = resolve))
+
+  const first = await newIsolate()
+  assert.deepEqual(await first.directory(), [
+    '@a/popular=900',
+    'b-listed=50',
+    '@c/listed=10',
+    `${unlisted}=0`,
+  ])
+  while (lookups.length === 0) await new Promise((r) => setTimeout(r, 1))
+  assert.deepEqual(lookups, [unlisted], 'only packages search does not list')
+  answer(Response.json({ downloads: 500, package: unlisted }))
+  await first.settle()
+
+  now += 61_000
+  assert.deepEqual(await first.directory(), complete)
+
+  const second = await newIsolate()
+  assert.deepEqual(await second.directory(), complete)
+  await second.settle()
+  assert.equal(lookups.length, 1, 'fresh stored counts are not looked up again')
+})
+
+test('a text search uses the counts of the full package list', async () => {
+  const isolate = await newIsolate()
+  assert.deepEqual(await isolate.directory({ search: 'listed' }), [
+    'b-listed=50',
+    '@c/listed=10',
+  ])
+  await isolate.settle()
+})
+
+test('a rate-limited lookup keeps the last good count and is never stored as 0', async () => {
+  lookup = async () => new Response('{}', { status: 429 })
+  const unknown = await newIsolate()
+  await unknown.directory()
+  await unknown.settle()
+  assert.equal(lookups.length, 1)
+  assert.deepEqual(storedCounts(), listed)
+
+  const lastGood = JSON.stringify({ [unlisted]: 500 })
+  stored = { text: lastGood, uploaded: new Date(0) }
+  const known = await newIsolate()
+  assert.deepEqual(await known.directory(), complete)
+  await known.settle()
+  assert.equal(lookups.length, 2)
+  assert.equal(storedCounts()[unlisted], 500)
+
+  stored = undefined
+  lookup = async () => {
+    // Another isolate succeeds while this lookup is rate limited
+    stored = { text: lastGood, uploaded: new Date(now) }
+    return new Response('{}', { status: 429 })
+  }
+  const concurrent = await newIsolate()
+  await concurrent.directory()
+  await concurrent.settle()
+  assert.deepEqual(storedCounts(), { ...listed, [unlisted]: 500 })
+})
+
+test('all counts come from storage while npm search is down', async () => {
+  const healthy = await newIsolate()
+  await healthy.directory()
+  await healthy.settle()
+
+  searchStatus = 503
+  const down = await newIsolate()
+  assert.deepEqual(await down.directory(), complete)
+  await down.settle()
+  assert.equal(lookups.length, 1, 'an outage does not look up every package')
+})

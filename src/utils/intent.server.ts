@@ -243,6 +243,9 @@ export async function searchIntentPackagesByText(
 // ---------------------------------------------------------------------------
 
 const NPM_DOWNLOADS_API = 'https://api.npmjs.org'
+// Background tasks are cancelled 30 seconds after the response. Starting no
+// batch after this point leaves room for the last one to time out.
+const NPM_DOWNLOADS_BUDGET_MS = 15_000
 
 export interface NpmDownloadCounts {
   [packageName: string]: { downloads: number; start: string; end: string }
@@ -250,14 +253,16 @@ export interface NpmDownloadCounts {
 
 // Fetch last-month download counts for a list of package names.
 // Scoped packages (@org/pkg) must be fetched individually; unscoped can be
-// bulk-fetched in a single comma-separated request.
+// bulk-fetched in a single comma-separated request. Packages whose lookup
+// fails, or does not fit in the time budget, are absent from the result.
 export async function fetchBulkDownloads(
   names: Array<string>,
 ): Promise<Map<string, number>> {
   const result = new Map<string, number>()
   if (names.length === 0) return result
 
-  const scoped = names.filter((n) => n.startsWith('@'))
+  const deadline = Date.now() + NPM_DOWNLOADS_BUDGET_MS
+  const individual = names.filter((n) => n.startsWith('@'))
   const unscoped = names.filter((n) => !n.startsWith('@'))
 
   // Bulk fetch unscoped (npm supports comma-separated bulk endpoint)
@@ -266,6 +271,11 @@ export async function fetchBulkDownloads(
   const unscopedFetches: Array<Promise<void>> = []
   for (let i = 0; i < unscoped.length; i += CHUNK) {
     const batch = unscoped.slice(i, i + CHUNK)
+    // npm answers a request for one name in the individual format
+    if (batch.length === 1) {
+      individual.push(...batch)
+      continue
+    }
     unscopedFetches.push(
       fetchWithTimeout(
         `${NPM_DOWNLOADS_API}/downloads/point/last-month/${batch.join(',')}`,
@@ -284,13 +294,14 @@ export async function fetchBulkDownloads(
     )
   }
 
-  // Scoped packages: individual fetches in parallel
-  const SCOPED_CONCURRENCY = 8
+  // Individual fetches in parallel
+  const INDIVIDUAL_CONCURRENCY = 8
   await Promise.all(unscopedFetches)
 
-  for (let i = 0; i < scoped.length; i += SCOPED_CONCURRENCY) {
+  for (let i = 0; i < individual.length; i += INDIVIDUAL_CONCURRENCY) {
+    if (Date.now() > deadline) break
     await Promise.all(
-      scoped.slice(i, i + SCOPED_CONCURRENCY).map((name) =>
+      individual.slice(i, i + INDIVIDUAL_CONCURRENCY).map((name) =>
         fetchWithTimeout(
           `${NPM_DOWNLOADS_API}/downloads/point/last-month/${name}`,
           { timeoutMs: NPM_FETCH_TIMEOUT_MS },

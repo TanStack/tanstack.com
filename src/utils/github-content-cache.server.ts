@@ -526,13 +526,6 @@ function readGithubContentRecord(stored: StoredBlob) {
   }
 }
 
-function isNegativeGithubDirectoryBlob(stored: StoredBlob) {
-  return (
-    readMetadataContentKind(stored.metadata) === 'dir' &&
-    readMetadataBoolean(stored.metadata, 'isPresent') === false
-  )
-}
-
 function readDocsArtifactRecord(stored: StoredBlob) {
   const repo = readMetadataString(stored.metadata, 'repo')
   const gitRef = readMetadataString(stored.metadata, 'gitRef')
@@ -580,7 +573,7 @@ async function readBlob(
     ? getStoredBlob({ key, metadata: cached.metadata, text: cached.text })
     : undefined
 
-  if (cachedBlob && !revalidate && !isNegativeGithubDirectoryBlob(cachedBlob)) {
+  if (cachedBlob && !revalidate) {
     return cachedBlob
   }
 
@@ -712,20 +705,6 @@ function readStoredJsonValue<T>(
   }
 
   return isValue(row.jsonContent) ? row.jsonContent : undefined
-}
-
-function canUseStoredGithubContentValue<T>(
-  contentKind: ContentKind,
-  value: CachedValue<T>,
-): value is T | null {
-  if (value === undefined) {
-    return false
-  }
-
-  // Directory metadata is derived from the GitHub API. A transient API failure
-  // used to poison examples with fresh null entries, hiding the file explorer.
-  // Revalidate those negative JSON entries on the next read-through.
-  return !(contentKind === 'dir' && value === null)
 }
 
 function metadataMatches(
@@ -1370,10 +1349,7 @@ async function getCachedGitHubContent<T>(opts: {
   const storedValue = opts.readStoredValue(cachedRow)
   const forciblyStale = !!cachedRow && isForciblyStale(cachedRow.staleAt)
 
-  if (
-    canUseStoredGithubContentValue(opts.contentKind, storedValue) &&
-    !forciblyStale
-  ) {
+  if (storedValue !== undefined && !forciblyStale) {
     if (cachedRow && isFresh(cachedRow.staleAt)) {
       return storedValue
     }
@@ -1391,7 +1367,7 @@ async function getCachedGitHubContent<T>(opts: {
         !!latestRow && isForciblyStale(latestRow.staleAt)
 
       if (
-        canUseStoredGithubContentValue(opts.contentKind, latestValue) &&
+        latestValue !== undefined &&
         latestRow &&
         !latestForciblyStale &&
         isFresh(latestRow.staleAt)

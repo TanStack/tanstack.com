@@ -188,6 +188,7 @@ export const Route = createFileRoute("/api/github/webhook")({
 
         if (
           scheduleHostRuntimeTask(async () => {
+            const Sentry = await import("@sentry/node");
             try {
               await invalidate();
             } catch (error) {
@@ -196,12 +197,13 @@ export const Route = createFileRoute("/api/github/webhook")({
                 gitRef,
                 repo,
               });
-              const Sentry = await import("@sentry/node");
               Sentry.captureException(error, {
                 extra: { gitRef, repo },
                 tags: { context: "github-webhook", runtime: "server" },
               });
-              // This task ends with no request that sends the event.
+            } finally {
+              // This task ends with no request that sends the events. A failed
+              // purge reports its own error and does not throw.
               await Sentry.flush(2_000);
             }
           })

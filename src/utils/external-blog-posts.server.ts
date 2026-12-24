@@ -459,7 +459,9 @@ function refreshExternalBlogPosts(
 
 async function fetchExternalBlogPostsForSource(source: ExternalBlogSource) {
   const key = `external-blog-posts:${source.id}`
-  const stored = storedPostsBySource.get(key) ?? (await readStoredPosts(key))
+  const loaded = storedPostsBySource.get(key) ?? (await readStoredPosts(key))
+  // A refresh can finish during a slow read, and its posts are newer.
+  const stored = storedPostsBySource.get(key) ?? loaded
 
   if (stored) {
     storedPostsBySource.set(key, stored)

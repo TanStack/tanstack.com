@@ -349,13 +349,35 @@ export interface SkillSearchResult {
   lineCount: number
 }
 
-// Search skills across all verified+synced packages by name, description, or content
+// Search skills in the latest synced version of each verified package by name,
+// description, or content. "Latest" matches getLatestIntentVersionSkillSummaries.
 export async function searchSkills(
   query: string,
   limit = 50,
 ): Promise<Array<SkillSearchResult>> {
   if (process.env.NODE_ENV === 'development' && !(await isDatabaseConfigured()))
     return []
+
+  const latestVersionIds = db
+    .selectDistinctOn([intentPackageVersions.packageName], {
+      id: intentPackageVersions.id,
+    })
+    .from(intentPackageVersions)
+    .innerJoin(
+      intentPackages,
+      eq(intentPackageVersions.packageName, intentPackages.name),
+    )
+    .where(
+      and(
+        eq(intentPackages.verified, true),
+        eq(intentPackageVersions.syncStatus, 'synced'),
+      ),
+    )
+    .orderBy(
+      intentPackageVersions.packageName,
+      sql`${intentPackageVersions.publishedAt} desc nulls last`,
+      desc(intentPackageVersions.id),
+    )
 
   const pattern = `%${query}%`
   const rows = await db
@@ -377,17 +399,14 @@ export async function searchSkills(
       eq(intentSkills.packageVersionId, intentPackageVersions.id),
     )
     .innerJoin(
-      intentPackages,
-      eq(intentPackageVersions.packageName, intentPackages.name),
-    )
-    .innerJoin(
       intentSkillContent,
       eq(intentSkills.contentHash, intentSkillContent.contentHash),
     )
     .where(
       and(
-        eq(intentPackages.verified, true),
-        eq(intentPackageVersions.syncStatus, 'synced'),
+        // array() is evaluated first. With a join or IN, Postgres may scan the
+        // text of every old version before it drops them.
+        sql`${intentSkills.packageVersionId} = any(array(${latestVersionIds}))`,
         or(
           ilike(intentSkills.name, pattern),
           ilike(intentSkills.description, pattern),

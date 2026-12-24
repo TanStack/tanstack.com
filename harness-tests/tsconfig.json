@@ -8,7 +8,6 @@
   "exclude": [],
   "compilerOptions": {
     "types": ["node", "vite/client"],
-    "noEmit": true,
-    "tsBuildInfoFile": "../node_modules/.cache/tanchat-harness-tests.tsbuildinfo"
+    "noEmit": true
   }
 }

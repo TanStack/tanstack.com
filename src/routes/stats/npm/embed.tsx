@@ -220,8 +220,12 @@ function NpmStatsEmbed() {
     latestBucketBounds.minOffset,
     Math.min(bucketOffsetParam, latestBucketBounds.maxOffset),
   )
-  const queryPackageGroups = packageGroups.filter(
-    (packageGroup) => viewMode === 'history' || !packageGroup.baseline,
+  const queryPackageGroups = React.useMemo(
+    () =>
+      packageGroups.filter(
+        (packageGroup) => viewMode === 'history' || !packageGroup.baseline,
+      ),
+    [packageGroups, viewMode],
   )
 
   const npmQuery = useQuery(

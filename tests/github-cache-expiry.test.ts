@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { runWithHostRuntimeEnv } from '../src/server/runtime/host.server'
 import {
+  getCachedDocsArtifact,
   getCachedGitHubTextFile,
   markGitHubContentStale,
   resetGitHubContentCacheForTest,
@@ -12,7 +13,7 @@ const repo = 'tanstack/router'
 const gitRef = 'main'
 const MINUTE = 60_000
 
-test('the shared copy lasts an hour, and an edge copy checks it again after five minutes', async () => {
+test('a refreshed shared copy lasts an hour, and an edge copy checks it again after five minutes', async () => {
   resetGitHubContentCacheForTest()
   const previousCaches = Object.getOwnPropertyDescriptor(globalThis, 'caches')
   const previousRuntime = Object.getOwnPropertyDescriptor(
@@ -46,16 +47,28 @@ test('the shared copy lasts an hour, and an edge copy checks it again after five
   const mock = createMockR2Bucket()
   const opts = { repo, gitRef, path: 'docs/guide.md' }
   const key = 'github:file/tanstack/router/main/docs/guide.md'
+  const sharedMinutesLeft = () => {
+    const staleAt = mock.objects.get(key)?.customMetadata?.staleAt ?? ''
+    return Math.round((Date.parse(staleAt) - Date.now()) / MINUTE)
+  }
+  const expireSharedCopy = () => {
+    const object = mock.objects.get(key)
+    if (object?.customMetadata)
+      object.customMetadata.staleAt = new Date(Date.now() - 1).toISOString()
+    entries.clear()
+  }
   try {
     await runWithHostRuntimeEnv(
       { GITHUB_CONTENT_CACHE: mock.bucket },
       async () => {
+        // GitHub can serve a file from before a push for five minutes, so a
+        // first copy is checked again soon.
         await getCachedGitHubTextFile({ ...opts, origin: async () => 'old' })
-        const staleAt = mock.objects.get(key)?.customMetadata?.staleAt ?? ''
-        assert.equal(
-          Math.round((Date.parse(staleAt) - Date.now()) / MINUTE),
-          60,
-        )
+        assert.equal(sharedMinutesLeft(), 5)
+
+        expireSharedCopy()
+        await getCachedGitHubTextFile({ ...opts, origin: async () => 'old' })
+        assert.equal(sharedMinutesLeft(), 60)
         assert.equal(edgeMinutesLeft(), 5)
 
         // A copy filled from R2 gets the same five minutes.
@@ -71,6 +84,13 @@ test('the shared copy lasts an hour, and an edge copy checks it again after five
         // An invalidated copy stays invalidated at the edge.
         await markGitHubContentStale({ repo, gitRef })
         assert.ok(edgeMinutesLeft() < 0)
+
+        // So is the first copy after an invalidation.
+        await getCachedGitHubTextFile({ ...opts, origin: async () => 'old' })
+        assert.equal(sharedMinutesLeft(), 5)
+        expireSharedCopy()
+        await getCachedGitHubTextFile({ ...opts, origin: async () => 'new' })
+        assert.equal(sharedMinutesLeft(), 60)
       },
     )
   } finally {
@@ -82,6 +102,35 @@ test('the shared copy lasts an hour, and an edge copy checks it again after five
     else Reflect.deleteProperty(globalThis, 'WebSocketPair')
     resetGitHubContentCacheForTest()
   }
+})
+
+test('a docs artifact lasts five minutes, because its build can read an edge copy from before a push', async () => {
+  resetGitHubContentCacheForTest()
+  const mock = createMockR2Bucket()
+  const read = () =>
+    getCachedDocsArtifact({
+      repo,
+      gitRef,
+      docsRoot: 'docs',
+      artifactType: 'manifest',
+      artifactKey: 'all',
+      isValue: (value): value is string => typeof value === 'string',
+      build: async () => 'built',
+    })
+  const artifact = () => Array.from(mock.objects.values())[0]
+  await runWithHostRuntimeEnv(
+    { GITHUB_CONTENT_CACHE: mock.bucket },
+    async () => {
+      for (let build = 0; build < 2; build += 1) {
+        await read()
+        const staleAt = artifact()?.customMetadata?.staleAt ?? ''
+        assert.equal(Math.round((Date.parse(staleAt) - Date.now()) / MINUTE), 5)
+        const metadata = artifact()?.customMetadata
+        if (metadata) metadata.staleAt = new Date(Date.now() - 1).toISOString()
+      }
+    },
+  )
+  resetGitHubContentCacheForTest()
 })
 
 test('push invalidation marks the most recently written files first, several at a time, and stops at its deadline', async () => {

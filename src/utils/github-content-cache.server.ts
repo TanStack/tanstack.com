@@ -13,9 +13,12 @@ import { isValidRepoPath, MAX_REPO_PATH_LENGTH } from './repo-path'
 // The shared copy in blob storage. A push webhook invalidates it sooner. Each
 // refresh fetches GitHub and rewrites the object, which costs far more than a read.
 const POSITIVE_STALE_MS = 60 * 60 * 1000
-// The copy of one edge location, which no webhook reaches. It checks the shared
-// copy again after this time, so a push shows everywhere within five minutes.
-const EDGE_STALE_MS = 5 * 60 * 1000
+// For a copy that can hold content from before a push:
+// - The copy of one edge location, which no webhook reaches.
+// - A shared copy with no earlier valid copy (new, or invalidated by a push).
+//   raw.githubusercontent.com serves an old file for up to five minutes.
+// - A docs artifact, which is built from edge copies.
+const RECHECK_STALE_MS = 5 * 60 * 1000
 const NEGATIVE_STALE_MS = 15 * 60 * 1000
 
 const DEFAULT_PRUNE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
@@ -256,12 +259,9 @@ async function withPendingRefresh<T>(key: string, fn: () => Promise<T>) {
   }
 }
 
-function createFreshnessWindow(isPresent: boolean) {
-  const now = Date.now()
-  const staleFor = isPresent ? POSITIVE_STALE_MS : NEGATIVE_STALE_MS
-
+function createFreshnessWindow(staleFor: number) {
   return {
-    staleAt: new Date(now + staleFor),
+    staleAt: new Date(Date.now() + staleFor),
   }
 }
 
@@ -643,7 +643,7 @@ async function writeBlobCache(
 ) {
   // Only a present value gets the shorter edge window, and an earlier expiry
   // (an invalidation, or the end of the shared copy) stays.
-  const edgeStaleAt = new Date(Date.now() + EDGE_STALE_MS)
+  const edgeStaleAt = new Date(Date.now() + RECHECK_STALE_MS)
   const staleAt = readMetadataDate(entry.metadata, 'staleAt')
   const isShortened =
     entry.metadata.isPresent !== 'false' &&
@@ -1288,9 +1288,7 @@ async function markBlobObjectsStale(opts: {
 
   const markNext = async () => {
     for (const key of remaining) {
-      if (opts.deadline !== undefined && Date.now() >= opts.deadline) return
-
-      while (true) {
+      while (opts.deadline === undefined || Date.now() < opts.deadline) {
         const stored = await readBlob(opts.storage, undefined, key)
         if (
           !stored ||
@@ -1339,12 +1337,16 @@ async function upsertGithubContent(opts: {
   contentKind: ContentKind
   gitRef: string
   path: string
+  recheckSoon: boolean
   repo: string
   value: unknown
 }) {
   const now = new Date()
   const isPresent = opts.value !== null
-  const freshness = createFreshnessWindow(isPresent)
+  const presentStaleMs = opts.recheckSoon ? RECHECK_STALE_MS : POSITIVE_STALE_MS
+  const freshness = createFreshnessWindow(
+    isPresent ? presentStaleMs : NEGATIVE_STALE_MS,
+  )
   const backend = await getCacheBackend()
 
   await backend.putGitHubContent({
@@ -1387,9 +1389,13 @@ async function getCachedGitHubContent<T>(opts: {
       },
       revalidate,
     )
-  const persist = (value: T | null, etag: string | undefined) =>
+  const persist = (
+    value: T | null,
+    previous: GithubContentRecord | undefined,
+  ) =>
     upsertGithubContent({
-      etag,
+      etag: previous?.etag,
+      recheckSoon: !previous?.isPresent || isForciblyStale(previous.staleAt),
       repo: opts.repo,
       gitRef: opts.gitRef,
       contentKind: opts.contentKind,
@@ -1433,7 +1439,7 @@ async function getCachedGitHubContent<T>(opts: {
       try {
         const value = await timeRequestWork('content_origin', opts.origin)
         await timeRequestWork('content_persist', () =>
-          persist(value, latestRow?.etag),
+          persist(value, latestRow),
         )
         return value
       } catch (error) {
@@ -1474,7 +1480,7 @@ async function upsertDocsArtifact(opts: {
   repo: string
 }) {
   const now = new Date()
-  const freshness = createFreshnessWindow(true)
+  const freshness = createFreshnessWindow(RECHECK_STALE_MS)
   const backend = await getCacheBackend()
 
   await backend.putDocsArtifact({

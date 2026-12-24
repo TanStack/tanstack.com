@@ -196,6 +196,11 @@ export const Route = createFileRoute("/api/github/webhook")({
                 gitRef,
                 repo,
               });
+              const Sentry = await import("@sentry/node");
+              Sentry.captureException(error, {
+                extra: { gitRef, repo },
+                tags: { context: "github-webhook", runtime: "server" },
+              });
             }
           })
         ) {

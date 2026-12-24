@@ -10,7 +10,12 @@ import {
 import { scheduleHostRuntimeTask } from '~/server/runtime/host.server'
 import { isValidRepoPath, MAX_REPO_PATH_LENGTH } from './repo-path'
 
-const POSITIVE_STALE_MS = 5 * 60 * 1000
+// The shared copy in blob storage. A push webhook invalidates it sooner. Each
+// refresh fetches GitHub and rewrites the object, which costs far more than a read.
+const POSITIVE_STALE_MS = 60 * 60 * 1000
+// The copy of one edge location, which no webhook reaches. It checks the shared
+// copy again after this time, so a push shows everywhere within five minutes.
+const EDGE_STALE_MS = 5 * 60 * 1000
 const NEGATIVE_STALE_MS = 15 * 60 * 1000
 
 const DEFAULT_PRUNE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
@@ -20,6 +25,8 @@ const GITHUB_CONTENT_BLOB_STORAGE = 'githubContentCache'
 const STORED_CONTENT_TYPE = 'application/json; charset=utf-8'
 const EPOCH_ISO = new Date(0).toISOString()
 const MAX_MEMORY_CACHE_ENTRIES = 300
+// A Worker runs at most six storage operations at once.
+const INVALIDATION_CONCURRENCY = 6
 
 // Internal sentinel path used for recursive repository tree metadata. Allowed
 // alongside normal repo paths.
@@ -114,6 +121,13 @@ type MemoryCacheEntry = {
   updatedAt: Date
 }
 
+type InvalidationOptions = {
+  /** When to stop, in ms since the epoch. The files left keep their expiry. */
+  deadline?: number
+  gitRef?: string
+  repo?: string
+}
+
 type CacheBackend = {
   getDocsArtifact: (
     key: DocsArtifactKey,
@@ -124,14 +138,8 @@ type CacheBackend = {
     revalidate?: boolean,
   ) => Promise<GithubContentRecord | undefined>
   listRepoStats: () => Promise<Array<DocsCacheRepoStats>>
-  markDocsArtifactsStale: (opts: {
-    gitRef?: string
-    repo?: string
-  }) => Promise<number>
-  markGitHubContentStale: (opts: {
-    gitRef?: string
-    repo?: string
-  }) => Promise<number>
+  markDocsArtifactsStale: (opts: InvalidationOptions) => Promise<number>
+  markGitHubContentStale: (opts: InvalidationOptions) => Promise<number>
   pruneStaleCacheRows: (opts: {
     maxAgeMs?: number
     negativeMaxAgeMs?: number
@@ -633,8 +641,20 @@ async function writeBlobCache(
     text: string
   },
 ) {
+  // Only a present value gets the shorter edge window, and an earlier expiry
+  // (an invalidation, or the end of the shared copy) stays.
+  const edgeStaleAt = new Date(Date.now() + EDGE_STALE_MS)
+  const staleAt = readMetadataDate(entry.metadata, 'staleAt')
+  const isShortened =
+    entry.metadata.isPresent !== 'false' &&
+    staleAt !== undefined &&
+    staleAt > edgeStaleAt
+  const metadata = isShortened
+    ? { ...entry.metadata, staleAt: edgeStaleAt.toISOString() }
+    : entry.metadata
+
   try {
-    await cache?.put(key, entry)
+    await cache?.put(key, { metadata, text: entry.text })
   } catch {
     // The runtime front cache is opportunistic.
   }
@@ -1119,6 +1139,7 @@ function createBlobBackend(
         async () => {
           return markBlobObjectsStale({
             cache,
+            deadline: opts.deadline,
             matches: (metadata) => metadataMatches(metadata, opts),
             prefixes: getDocsArtifactPrefixes(opts),
             storage,
@@ -1132,6 +1153,7 @@ function createBlobBackend(
         async () => {
           return markBlobObjectsStale({
             cache,
+            deadline: opts.deadline,
             matches: (metadata) => metadataMatches(metadata, opts),
             prefixes: getGitHubContentPrefixes(opts),
             storage,
@@ -1244,25 +1266,32 @@ function createBlobBackend(
 
 async function markBlobObjectsStale(opts: {
   cache: BlobStorageCache | undefined
+  deadline?: number
   matches: (metadata: Record<string, string> | undefined) => boolean
   prefixes: Array<string>
   storage: BlobStorage
 }) {
-  const seenKeys = new Set<string>()
+  const uploadedByKey = new Map<string, number>()
   let count = 0
 
   for (const prefix of opts.prefixes) {
-    const objects = await listBlobObjects(opts.storage, prefix)
+    for (const object of await listBlobObjects(opts.storage, prefix)) {
+      uploadedByKey.set(object.key, object.uploaded?.getTime() ?? 0)
+    }
+  }
 
-    for (const object of objects) {
-      if (seenKeys.has(object.key)) {
-        continue
-      }
+  // The most recently written files first: only these can still be fresh.
+  const keys = Array.from(uploadedByKey)
+    .sort((a, b) => b[1] - a[1])
+    .map(([key]) => key)
+  const remaining = keys.values()
 
-      seenKeys.add(object.key)
+  const markNext = async () => {
+    for (const key of remaining) {
+      if (opts.deadline !== undefined && Date.now() >= opts.deadline) return
 
       while (true) {
-        const stored = await readBlob(opts.storage, undefined, object.key)
+        const stored = await readBlob(opts.storage, undefined, key)
         if (
           !stored ||
           stored.value === undefined ||
@@ -1272,18 +1301,20 @@ async function markBlobObjectsStale(opts: {
 
         const metadata = { ...stored.metadata, staleAt: EPOCH_ISO }
         const text = createStoredText(stored.value)
-        const invalidated = await opts.storage.put(object.key, text, {
+        const invalidated = await opts.storage.put(key, text, {
           contentType: STORED_CONTENT_TYPE,
           metadata,
           ...(stored.etag ? { etagMatches: stored.etag } : {}),
         })
         if (!invalidated) continue
-        await writeBlobCache(opts.cache, object.key, { metadata, text })
+        await writeBlobCache(opts.cache, key, { metadata, text })
         count += 1
         break
       }
     }
   }
+
+  await Promise.all(Array.from({ length: INVALIDATION_CONCURRENCY }, markNext))
 
   return count
 }
@@ -1607,12 +1638,7 @@ export async function pruneStaleCacheRows(
   })
 }
 
-export async function markGitHubContentStale(
-  opts: {
-    gitRef?: string
-    repo?: string
-  } = {},
-) {
+export async function markGitHubContentStale(opts: InvalidationOptions = {}) {
   return measureBlobStorageOperations('markGitHubContentStale', async () => {
     if (opts.repo) {
       assertValidRepo(opts.repo)
@@ -1627,12 +1653,7 @@ export async function markGitHubContentStale(
   })
 }
 
-export async function markDocsArtifactsStale(
-  opts: {
-    gitRef?: string
-    repo?: string
-  } = {},
-) {
+export async function markDocsArtifactsStale(opts: InvalidationOptions = {}) {
   return measureBlobStorageOperations('markDocsArtifactsStale', async () => {
     if (opts.repo) {
       assertValidRepo(opts.repo)

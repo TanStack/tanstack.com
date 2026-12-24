@@ -201,6 +201,8 @@ export const Route = createFileRoute("/api/github/webhook")({
                 extra: { gitRef, repo },
                 tags: { context: "github-webhook", runtime: "server" },
               });
+              // This task ends with no request that sends the event.
+              await Sentry.flush(2_000);
             }
           })
         ) {

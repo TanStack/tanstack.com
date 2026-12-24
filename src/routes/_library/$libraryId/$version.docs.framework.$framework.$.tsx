@@ -81,6 +81,7 @@ export const Route = createFileRoute(
     }
   },
   component: Docs,
+  pendingComponent: () => <DocContainer>{null}</DocContainer>,
   headers: ({ loaderData, params }) => {
     const { libraryId, version } = params
 
@@ -152,14 +153,20 @@ export const Route = createFileRoute(
 })
 
 function Docs() {
-  const { content, filePath, title, freshness, canonicalPathOverride } =
-    Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const versionMatch = useMatch({ from: '/_library/$libraryId/$version' })
   const config = versionMatch.loaderData?.config
   const { version, libraryId, framework } = Route.useParams()
   const library = getLibrary(libraryId)
   const branch = getBranch(library, version)
   const location = useLocation()
+
+  if (!loaderData) {
+    return <DocContainer>{null}</DocContainer>
+  }
+
+  const { content, filePath, title, freshness, canonicalPathOverride } =
+    loaderData
 
   return (
     <DocContainer>

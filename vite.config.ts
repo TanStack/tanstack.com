@@ -27,14 +27,18 @@ import { chatIsolation } from './scripts/chat-isolation-vite'
 import { workerIsolation } from './scripts/worker-isolation-vite'
 
 const isDev = process.env.NODE_ENV !== 'production'
-// The iconography page imports every icon by path. Prebundling those paths
-// splits the shared icon barrel into about 1,500 files that every page loads.
-const iconPaths = fs
+// The iconography registry imports every icon by its dist/csr path. Prebundling
+// those paths splits the shared icon barrel into about 1,500 files that every
+// page loads. Vite needs exact names here; a prefix only works during its scan.
+const registryIconPaths = fs
   .readdirSync(
     path.join(__dirname, 'node_modules/@phosphor-icons/react/dist/csr'),
   )
   .filter((file) => file.endsWith('.es.js'))
-  .map((file) => `@phosphor-icons/react/${file.slice(0, -'.es.js'.length)}`)
+  .map(
+    (file) =>
+      `@phosphor-icons/react/dist/csr/${file.slice(0, -'.es.js'.length)}`,
+  )
 const shouldUseRedact = process.env.DISABLE_REDACT !== 'true'
 const localRedactPackageRoot = process.env.LOCAL_REDACT_PACKAGE_ROOT
 const SITE_URL = process.env.STAGING_SITE_URL || 'https://tanstack.com'
@@ -286,7 +290,7 @@ export default defineConfig(async ({ command, mode }) => {
       ssr: {
         optimizeDeps: {
           // Resolve SSR dependencies through Redact instead of a separate prebundle.
-          exclude: ['@tanstack/create', ...iconPaths],
+          exclude: ['@tanstack/create', ...registryIconPaths],
           noDiscovery: shouldUseRedact,
           include: [],
         },
@@ -310,7 +314,7 @@ export default defineConfig(async ({ command, mode }) => {
     optimizeDeps: {
       exclude: [
         'postgres',
-        ...iconPaths,
+        ...registryIconPaths,
         // CTA packages use execa which has a broken unicorn-magic dependency
         '@tanstack/create',
         // Don't pre-bundle CLI so we always get fresh changes during dev

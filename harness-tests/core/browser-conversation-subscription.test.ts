@@ -18,6 +18,9 @@ let online: boolean
 let status: number
 let requests: number
 let histories: number
+let headers: Record<string, string>
+let slowBacklog: boolean
+let readHistory: (signal: AbortSignal) => Promise<History>
 let client: ChatClient | undefined
 const connections = new Set<{
   sent: number
@@ -99,16 +102,17 @@ const history = (content: string): History => ({
   traces: [],
   approvals: [],
 })
-function open() {
+function open(onChunk?: () => void) {
   const chat = new ChatClient({
+    onChunk,
     threadId: 'thread',
     connection: {
       subscribe: conversationSubscription({
         url: '/api/chat/conversations/thread/stream',
         initialOffset: offsetOf(0),
-        readHistory: async () => {
+        readHistory: (signal) => {
           histories++
-          return history('from history')
+          return readHistory(signal)
         },
       }),
       send: async () => {},
@@ -134,6 +138,9 @@ beforeEach(() => {
   status = 200
   requests = 0
   histories = 0
+  headers = {}
+  slowBacklog = false
+  readHistory = async () => history('from history')
   vi.stubGlobal('document', page)
   vi.stubGlobal('window', browser)
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
@@ -141,16 +148,34 @@ beforeEach(() => {
     await new Promise((resolve) => setTimeout(resolve, 5))
     init?.signal?.throwIfAborted()
     if (!online) throw new TypeError('Failed to fetch')
-    if (status !== 200) return new Response(null, { status })
+    if (status !== 200) return new Response(null, { status, headers })
     const query = new URL(input).searchParams
     const sent = Number(query.get('offset'))
-    if (!query.get('live'))
-      return Response.json(log.slice(sent), {
-        headers: {
-          'Stream-Next-Offset': offsetOf(log.length),
-          'Stream-Up-To-Date': 'true',
+    if (!query.get('live')) {
+      const bytes = encoder.encode(JSON.stringify(log.slice(sent)))
+      let at = 0
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            // A slow line needs more than a minute for a backlog, but never stops.
+            if (slowBacklog) await new Promise((r) => setTimeout(r, 1000))
+            const size = slowBacklog
+              ? Math.ceil(bytes.length / 100)
+              : bytes.length
+            controller.enqueue(bytes.slice(at, at + size))
+            at += size
+            if (at >= bytes.length) controller.close()
+          },
+        }),
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'Stream-Next-Offset': offsetOf(log.length),
+            'Stream-Up-To-Date': 'true',
+          },
         },
-      })
+      )
+    }
     let release = () => {}
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -239,10 +264,8 @@ it('finds the connection again without an online event', async () => {
   disconnect()
   append(...start, text('first'), ...finish)
   await wait(180_000)
-  // Attempts while offline are spaced out, and the last delay is capped.
-  expect(requests).toBeLessThan(35)
   online = true
-  await wait(10_100)
+  await wait(30_100)
   expect(transcript(chat)[0].parts).toEqual([
     { type: 'text', content: 'first' },
   ])
@@ -337,4 +360,186 @@ it('stops at once when the conversation closes', async () => {
   await wait(1_000)
   expect(requests).toBe(stopped)
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it.each([
+  ['while a chunk is processed', (act: () => void) => act()],
+  ['just after a chunk', (act: () => void) => setTimeout(act, 0)],
+  ['between two chunks', (act: () => void) => queueMicrotask(act)],
+])(
+  'neither repeats nor loses text when the chat subscribes again %s',
+  async (_, schedule) => {
+    const words = Array.from({ length: 12 }, (_, index) => `${index} `)
+    for (let at = 1; at < 16; at++) {
+      log = [...start, ...words.map(text), ...finish]
+      let chunks = 0
+      const chat = open(() => {
+        if (++chunks === at)
+          schedule(() => {
+            chat.unsubscribe()
+            chat.subscribe()
+          })
+      })
+      await wait(500)
+      expect(transcript(chat)[0].parts).toEqual([
+        { type: 'text', content: words.join('') },
+      ])
+      expect(chunks).toBe(log.length)
+      chat.unsubscribe()
+      await wait(0)
+    }
+  },
+)
+
+it('reads a backlog that takes longer than the silence limit', async () => {
+  slowBacklog = true
+  log = [...start, text('one '), text('two'), ...finish]
+  const chat = open()
+  await wait(60_000)
+  expect(transcript(chat)).toEqual([])
+  await wait(45_000)
+  expect(transcript(chat)[0].parts).toEqual([
+    { type: 'text', content: 'one two' },
+  ])
+  expect(requests).toBe(2)
+})
+
+it('reads a live change that takes longer than the silence limit', async () => {
+  const chat = open()
+  await wait(100)
+  const [connection] = connections
+  connections.clear()
+  const change = [...start, text('large'), ...finish]
+  const bytes = encoder.encode(
+    `event: data\ndata:${JSON.stringify(change)}\n\nevent: control\ndata:{"streamNextOffset":"${offsetOf(change.length)}","upToDate":true}\n\n`,
+  )
+  const before = requests
+  for (let at = 0; at < bytes.length; at += 10) {
+    connection.controller.enqueue(bytes.slice(at, at + 10))
+    await wait(1000)
+  }
+  expect(bytes.length).toBeGreaterThan(300)
+  expect(requests).toBe(before)
+  expect(transcript(chat)[0].parts).toEqual([
+    { type: 'text', content: 'large' },
+  ])
+})
+
+it('spreads out requests while the server is down and sends none from a hidden tab', async () => {
+  open()
+  await wait(100)
+  status = 500
+  disconnect()
+  online = true
+  await wait(60_000)
+  expect(requests).toBeLessThan(12)
+  requests = 0
+  const times = new Set<number>()
+  for (let second = 0; second < 600; second++) {
+    const before = requests
+    await wait(1000)
+    if (requests > before) times.add(second % 30)
+  }
+  // At most 4 per minute, and not in step with other tabs.
+  expect(requests).toBeGreaterThanOrEqual(19)
+  expect(requests).toBeLessThanOrEqual(41)
+  expect(times.size).toBeGreaterThan(5)
+  setHidden(true)
+  await wait(100)
+  requests = 0
+  await wait(600_000)
+  browser.dispatchEvent(new Event('online'))
+  await wait(60_000)
+  expect(requests).toBe(0)
+  status = 200
+  append(...start, text('back'), ...finish)
+  setHidden(false)
+  await wait(100)
+  expect(client && transcript(client)[0].parts).toEqual([
+    { type: 'text', content: 'back' },
+  ])
+})
+
+it.each([
+  ['seconds', () => '60'],
+  ['a date', () => new Date(Date.now() + 60_000).toUTCString()],
+])('waits as long as Retry-After asks in %s', async (_, value) => {
+  const chat = open()
+  await wait(100)
+  disconnect()
+  append(...start, text('late'), ...finish)
+  status = 503
+  headers = { 'Retry-After': value() }
+  reconnect()
+  await wait(100)
+  status = 200
+  const asked = requests
+  // An event from the browser must not shorten the delay.
+  browser.dispatchEvent(new Event('online'))
+  await wait(58_000)
+  expect(requests).toBe(asked)
+  await wait(3_000)
+  expect(transcript(chat)[0].parts).toEqual([{ type: 'text', content: 'late' }])
+})
+
+it('gives up on a history request that hangs and tries again', async () => {
+  const signals: AbortSignal[] = []
+  readHistory = (signal) => {
+    signals.push(signal)
+    return new Promise((_, reject) =>
+      signal.addEventListener('abort', () => reject(signal.reason)),
+    )
+  }
+  const chat = open()
+  await wait(100)
+  disconnect()
+  status = 410
+  reconnect()
+  await wait(100)
+  expect(signals.map((signal) => signal.aborted)).toEqual([false])
+  await wait(25_000)
+  expect(signals.map((signal) => signal.aborted)).toEqual([true, false])
+  chat.unsubscribe()
+  expect(signals[1].aborted).toBe(true)
+  await wait(0)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('restores the tool states with the history', async () => {
+  readHistory = async () => ({
+    ...history(''),
+    messages: [
+      {
+        id: 'reply',
+        role: 'assistant',
+        parts: [
+          {
+            type: 'tool-call',
+            id: 'call',
+            name: 'search',
+            arguments: '{}',
+            state: 'approval-requested',
+          },
+        ],
+      },
+    ],
+  })
+  const states: unknown[] = []
+  const subscribe = conversationSubscription({
+    url: '/api/chat/conversations/thread/stream',
+    initialOffset: offsetOf(0),
+    readHistory: (signal) => readHistory(signal),
+  })
+  status = 410
+  const stop = new AbortController()
+  const reading = (async () => {
+    for await (const chunk of subscribe(stop.signal))
+      if (chunk.type === EventType.STATE_SNAPSHOT) states.push(chunk.snapshot)
+  })()
+  await wait(100)
+  status = 200
+  await wait(2_000)
+  stop.abort()
+  await reading
+  expect(states).toMatchObject([{ toolStates: { call: 'approval-requested' } }])
 })

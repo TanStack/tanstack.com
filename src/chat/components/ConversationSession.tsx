@@ -466,7 +466,8 @@ export function ConversationSession({
     const subscribe = conversationSubscription({
       url: apiUrl(`${path}/stream`),
       initialOffset: initialHistory.streamOffset,
-      readHistory: () => api<History>(`${path}/history`),
+      readHistory: (signal) =>
+        api<History>(`${path}/history`, undefined, 'GET', { signal }),
     })
     return {
       subscribe: async function* (signal) {

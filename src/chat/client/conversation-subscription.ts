@@ -4,9 +4,9 @@ import { EventType, type StreamChunk } from '@tanstack/ai'
 import { ApiError } from '../components/WorkspaceApi'
 import type { History } from '../components/App'
 
-// The server sends a batch at least every 2 seconds, empty if nothing changed.
+// The server sends something at least every 2 seconds.
 const silenceMs = 20_000
-const maxDelayMs = 10_000
+const maxDelayMs = 30_000
 
 function isPermanent(error: unknown) {
   return (
@@ -16,6 +16,14 @@ function isPermanent(error: unknown) {
     error.status !== 408 &&
     error.status !== 429
   )
+}
+
+// How long the server wants no request, given in seconds or as a date.
+function retryAfterMs(error: unknown) {
+  const value = error instanceof FetchError && error.headers['retry-after']
+  if (!value) return 0
+  const ms = Number(value) * 1000 || Date.parse(value) - Date.now() || 0
+  return Math.max(0, Math.min(ms, 3_600_000))
 }
 
 // The same events as the server sends when it replaces the transcript.
@@ -34,13 +42,25 @@ function historyEvents({ messages, ...metadata }: History): StreamChunk[] {
           .join(''),
       })),
     },
-    { type: EventType.STATE_SNAPSHOT, snapshot: metadata },
+    {
+      type: EventType.STATE_SNAPSHOT,
+      snapshot: {
+        ...metadata,
+        toolStates: Object.fromEntries(
+          messages.flatMap((message) =>
+            message.parts.flatMap((part) =>
+              part.type === 'tool-call' ? [[part.id, part.state]] : [],
+            ),
+          ),
+        ),
+      },
+    },
   ]
 }
 
 /** Follow a conversation stream until the signal aborts or access ends. The
  * stream client reconnects only after a clean end, and it stops for good when a
- * connection fails, so resume here from the last batch that was delivered. */
+ * connection fails, so resume here after the last chunk that was delivered. */
 export function conversationSubscription({
   url,
   initialOffset,
@@ -48,36 +68,50 @@ export function conversationSubscription({
 }: {
   url: string
   initialOffset: string
-  readHistory: () => Promise<History>
+  readHistory: (signal: AbortSignal) => Promise<History>
 }) {
-  let offset = initialOffset
+  // Shared by all subscriptions, so that a later one continues exactly where an
+  // earlier one stopped, also in the middle of a batch.
+  let current: Pick<JsonBatch<StreamChunk>, 'items' | 'offset'> = {
+    items: [],
+    offset: initialOffset,
+  }
+  let delivered = 0
+  let previous = Promise.resolve()
   return async function* (signal?: AbortSignal): AsyncGenerator<StreamChunk> {
+    const earlier = previous
+    let release = () => {}
+    previous = new Promise((resolve) => (release = resolve))
+    let attempt = new AbortController()
     let failures = 0
     let restart = false
     let replaced = false
     let wake = () => {}
     const changed = () => new Promise<void>((resolve) => (wake = resolve))
+    // A hidden tab makes no requests. It reconnects when it is visible again.
     const reconnect = () => {
+      if (document.hidden) return
       restart = true
       wake()
     }
-    const onVisible = () => {
-      if (!document.hidden) reconnect()
+    const onAbort = () => {
+      attempt.abort()
+      wake()
     }
-    const onAbort = () => wake()
     window.addEventListener('online', reconnect)
-    document.addEventListener('visibilitychange', onVisible)
+    document.addEventListener('visibilitychange', reconnect)
     signal?.addEventListener('abort', onAbort)
     try {
+      await earlier
       while (!signal?.aborted) {
         restart = false
         const started = Date.now()
-        const attempt = new AbortController()
+        const connection = (attempt = new AbortController())
         const batches: JsonBatch<StreamChunk>[] = []
         let ended = false
         let failure: unknown
         const end = (error?: unknown) => {
-          if (attempt.signal.aborted) return
+          if (connection.signal.aborted) return
           ended = true
           failure = error
           wake()
@@ -87,79 +121,109 @@ export function conversationSubscription({
           if (!document.hidden) end()
         }
         let silence = setTimeout(onSilence, silenceMs)
+        const active = () => {
+          clearTimeout(silence)
+          if (!connection.signal.aborted)
+            silence = setTimeout(onSilence, silenceMs)
+        }
         stream<StreamChunk>({
           url: new URL(url, window.location.href),
-          offset,
+          offset: current.offset,
           live: 'sse',
           json: true,
-          signal: attempt.signal,
+          signal: connection.signal,
           backoffOptions: { ...BackoffDefaults, maxRetries: 0 },
+          // Count bytes, because a long backlog can take minutes to read.
+          fetch: async (input, init) => {
+            const response = await fetch(input, init)
+            active()
+            const body = response.body?.pipeThrough(
+              new TransformStream<
+                Uint8Array<ArrayBuffer>,
+                Uint8Array<ArrayBuffer>
+              >({
+                transform(bytes, controller) {
+                  active()
+                  controller.enqueue(bytes)
+                },
+              }),
+            )
+            return body ? new Response(body, response) : response
+          },
         })
           .then((response) => {
-            // Reading a long backlog can take longer than the silence limit.
-            clearTimeout(silence)
             response.closed.then(() => end(), end)
             const unsubscribe = response.subscribeJson((batch) => {
-              if (attempt.signal.aborted) return
-              clearTimeout(silence)
-              silence = setTimeout(onSilence, silenceMs)
+              if (connection.signal.aborted) return
               batches.push(batch)
               wake()
             })
-            attempt.signal.addEventListener('abort', unsubscribe)
+            connection.signal.addEventListener('abort', unsubscribe)
           })
           .catch(end)
         try {
           while (!signal?.aborted) {
+            if (delivered < current.items.length) {
+              yield current.items[delivered]
+              delivered++
+              continue
+            }
             const batch = batches.shift()
             if (batch) {
               replaced = false
               // Data without a new offset was cut off and is sent again.
-              if (batch.offset === offset) continue
-              yield* batch.items
-              offset = batch.offset
+              if (batch.offset === current.offset) continue
+              current = batch
+              delivered = 0
             } else if (ended || restart) break
             else await changed()
           }
+          clearTimeout(silence)
+          if (
+            !replaced &&
+            failure instanceof FetchError &&
+            (failure.status === 404 || failure.status === 410)
+          ) {
+            // The stream no longer has this offset. Continue from the history.
+            silence = setTimeout(() => connection.abort(), silenceMs)
+            failure = undefined
+            const history = await readHistory(connection.signal).catch(
+              (error: unknown) => {
+                failure = error
+              },
+            )
+            if (history) {
+              current = {
+                items: historyEvents(history),
+                offset: history.streamOffset,
+              }
+              delivered = 0
+              replaced = true
+            }
+          }
         } finally {
           clearTimeout(silence)
-          attempt.abort()
-        }
-        if (
-          !replaced &&
-          failure instanceof FetchError &&
-          (failure.status === 404 || failure.status === 410)
-        ) {
-          // The stream no longer has this offset. Start again from the history.
-          failure = undefined
-          const history = await readHistory().catch((error: unknown) => {
-            failure = error
-          })
-          if (signal?.aborted) return
-          if (history) {
-            yield* historyEvents(history)
-            offset = history.streamOffset
-            replaced = true
-          }
+          connection.abort()
         }
         if (isPermanent(failure)) throw failure
-        if (restart || Date.now() - started > maxDelayMs) failures = 0
-        else failures++
-        const retryAfter =
-          failure instanceof FetchError
-            ? Number(failure.headers['retry-after']) * 1000 || 0
-            : 0
+        failures = restart || Date.now() - started > 10_000 ? 0 : failures + 1
+        const requested = retryAfterMs(failure)
         const delay = Math.min(maxDelayMs, 500 * 2 ** failures)
+        let allowed = !requested
         const timer = setTimeout(
-          reconnect,
-          Math.max(retryAfter, delay * (0.5 + Math.random() / 2)),
+          () => {
+            allowed = true
+            reconnect()
+          },
+          Math.max(requested, delay * (0.5 + Math.random() / 2)),
         )
-        while (!restart && !signal?.aborted) await changed()
+        while (!signal?.aborted && !(restart && allowed)) await changed()
         clearTimeout(timer)
       }
     } finally {
+      release()
       window.removeEventListener('online', reconnect)
-      document.removeEventListener('visibilitychange', onVisible)
+      document.removeEventListener('visibilitychange', reconnect)
       signal?.removeEventListener('abort', onAbort)
     }
   }

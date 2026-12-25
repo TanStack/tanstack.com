@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { runWithHostRuntimeEnv } from '../src/server/runtime/host.server'
+import {
+  runWithHostRuntimeContext,
+  runWithHostRuntimeEnv,
+} from '../src/server/runtime/host.server'
 import {
   fetchApiContents,
   GitHubContentError,
@@ -161,6 +164,121 @@ test('a missing directory is served from cache until it expires', async () => {
     metadata.staleAt = new Date(Date.now() - 1000).toISOString()
     edge.clear()
     assert.equal((await read())?.length, 1)
+  })
+})
+
+async function view(read: () => ReturnType<typeof fetchApiContents>) {
+  const background: Array<Promise<unknown>> = []
+  const contents = await runWithHostRuntimeContext(
+    { waitUntil: (task: Promise<unknown>) => background.push(task) },
+    read,
+  )
+  return { background, contents }
+}
+
+// Moves the stored miss back in time, in R2 and in every edge copy.
+function ageMiss(
+  objects: ReturnType<typeof createMockR2Bucket>['objects'],
+  edge: Map<string, Response>,
+  minutes: number,
+) {
+  const object = objects.get(directoryKey)
+  assert.ok(object?.customMetadata)
+  const { staleAt, updatedAt } = object.customMetadata
+  const shift = (date: string) =>
+    new Date(Date.parse(date) - minutes * 60_000).toISOString()
+  object.customMetadata.staleAt = shift(staleAt)
+  object.customMetadata.updatedAt = shift(updatedAt)
+  for (const [url, response] of edge) {
+    const metadata = response.headers.get('x-blob-storage-metadata')
+    if (!metadata?.includes('"isPresent":"false"')) continue
+    const headers = new Headers(response.headers)
+    headers.set(
+      'x-blob-storage-metadata',
+      JSON.stringify(object.customMetadata),
+    )
+    edge.set(url, new Response(response.body, { headers }))
+  }
+}
+
+test('a new directory replaces a cached miss after one view', async () => {
+  await withGitHub(async ({ counts, edge, objects, read, replies }) => {
+    await read()
+    // A second edge location holds its own copy of the miss.
+    ageMiss(objects, edge, 2)
+    const otherEdge = new Map(
+      Array.from(edge, ([url, response]) => [url, response.clone()]),
+    )
+    replies.authorized = directory
+
+    const first = await view(read)
+    assert.equal(first.contents, null)
+    assert.equal(first.background.length, 1)
+    await Promise.all(first.background)
+    assert.equal(objects.get(directoryKey)?.customMetadata?.isPresent, 'true')
+
+    counts.reads = 0
+    assert.equal((await view(read)).contents?.length, 1)
+    assert.equal(counts.reads, 0, 'the edge copy was replaced too')
+
+    // The other location takes the shared copy without calling GitHub.
+    resetGitHubContentCacheForTest()
+    edge.clear()
+    for (const [url, response] of otherEdge) edge.set(url, response)
+    counts.github = 0
+    const other = await view(read)
+    assert.equal(other.contents, null)
+    await Promise.all(other.background)
+    assert.equal((await view(read)).contents?.length, 1)
+    assert.equal(counts.github, 0)
+  })
+})
+
+test('rechecks of a missing directory are throttled', async () => {
+  await withGitHub(async ({ counts, edge, objects, read, replies }) => {
+    await read()
+    assert.equal((await view(read)).background.length, 0)
+
+    // Still missing: the renewed entry holds off other isolates too.
+    ageMiss(objects, edge, 2)
+    counts.github = 0
+    await Promise.all((await view(read)).background)
+    assert.equal(counts.github, 2)
+    resetGitHubContentCacheForTest()
+    assert.equal((await view(read)).background.length, 0)
+
+    // Failing: the entry stays as it was, and views do not retry each time.
+    ageMiss(objects, edge, 2)
+    const stored = structuredClone(objects.get(directoryKey))
+    replies.authorized = status(500)
+    counts.github = 0
+    counts.writes = 0
+    const views = await Promise.all(
+      Array.from({ length: 10 }, () => view(read)),
+    )
+    const background = views.flatMap((result) => result.background)
+    assert.equal(background.length, 1)
+    await Promise.all(background)
+    assert.ok(views.every((result) => result.contents === null))
+    assert.equal(counts.github, 1)
+    assert.equal(counts.writes, 0)
+    assert.deepEqual(objects.get(directoryKey), stored)
+  })
+})
+
+test('a recheck that never finishes blocks no other request', async () => {
+  await withGitHub(async ({ edge, objects, read, replies }) => {
+    await read()
+    ageMiss(objects, edge, 2)
+    replies.authorized = () => new Promise(() => {})
+    const abandoned = await view(read)
+    assert.equal(abandoned.contents, null)
+    assert.equal(abandoned.background.length, 1)
+    assert.equal((await view(read)).contents, null)
+
+    replies.authorized = directory
+    await markGitHubContentStale({ repo, gitRef })
+    assert.equal((await view(read)).contents?.length, 1)
   })
 })
 

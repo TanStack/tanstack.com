@@ -12,6 +12,7 @@ import { isValidRepoPath, MAX_REPO_PATH_LENGTH } from './repo-path'
 
 const POSITIVE_STALE_MS = 5 * 60 * 1000
 const NEGATIVE_STALE_MS = 15 * 60 * 1000
+const MISSING_DIRECTORY_RECHECK_MS = 60 * 1000
 
 const DEFAULT_PRUNE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 const DEFAULT_NEGATIVE_PRUNE_MAX_AGE_MS = 24 * 60 * 60 * 1000
@@ -150,6 +151,8 @@ export class InvalidCacheKeyError extends Error {
 }
 
 const pendingRefreshes = new Map<string, Promise<void>>()
+// Timestamps only. A promise kept here could outlive its request and never settle.
+const missingDirectoryRechecks = new Map<string, number>()
 const memoryGitHubContent = new Map<string, GithubContentRecord>()
 const memoryDocsArtifacts = new Map<string, DocsArtifactRecord>()
 
@@ -259,6 +262,30 @@ function createFreshnessWindow(isPresent: boolean) {
 
 function isFresh(staleAt: Date) {
   return staleAt.getTime() > Date.now()
+}
+
+function isOldMissingDirectory(record: GithubContentRecord) {
+  return (
+    record.contentKind === 'dir' &&
+    !record.isPresent &&
+    Date.now() - record.updatedAt.getTime() >= MISSING_DIRECTORY_RECHECK_MS
+  )
+}
+
+// A successful recheck renews the stored entry, which throttles every location.
+// This also throttles the ones that fail and leave the entry as it was.
+function claimMissingDirectoryRecheck(key: string) {
+  const now = Date.now()
+  const last = missingDirectoryRechecks.get(key)
+  if (last !== undefined && now - last < MISSING_DIRECTORY_RECHECK_MS) {
+    return false
+  }
+
+  if (missingDirectoryRechecks.size >= MAX_MEMORY_CACHE_ENTRIES) {
+    missingDirectoryRechecks.clear()
+  }
+  missingDirectoryRechecks.set(key, now)
+  return true
 }
 
 // markGitHubContentStale / markDocsArtifactsStale set staleAt to the epoch
@@ -1345,12 +1372,39 @@ async function getCachedGitHubContent<T>(opts: {
       value,
     })
 
+  const recheckMissingDirectory = async () => {
+    const latestRow = await readRow(true)
+    if (
+      latestRow &&
+      isFresh(latestRow.staleAt) &&
+      !isOldMissingDirectory(latestRow)
+    ) {
+      return
+    }
+
+    await persist(await opts.origin(), latestRow?.etag)
+  }
+
   const cachedRow = await readRow()
   const storedValue = opts.readStoredValue(cachedRow)
   const forciblyStale = !!cachedRow && isForciblyStale(cachedRow.staleAt)
 
   if (storedValue !== undefined && !forciblyStale) {
     if (cachedRow && isFresh(cachedRow.staleAt)) {
+      if (
+        isOldMissingDirectory(cachedRow) &&
+        claimMissingDirectoryRecheck(opts.cacheKey)
+      ) {
+        // The directory may exist by now, so the next view should find it.
+        scheduleHostRuntimeTask(() =>
+          recheckMissingDirectory().catch((error) => {
+            console.warn(
+              `[GitHub Cache] Missing directory recheck failed ${opts.cacheKey}`,
+              error,
+            )
+          }),
+        )
+      }
       return storedValue
     }
   }
@@ -1625,6 +1679,7 @@ export async function markDocsArtifactsStale(
 
 export function resetGitHubContentCacheForTest() {
   pendingRefreshes.clear()
+  missingDirectoryRechecks.clear()
   memoryGitHubContent.clear()
   memoryDocsArtifacts.clear()
 }

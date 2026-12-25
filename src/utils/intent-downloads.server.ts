@@ -6,7 +6,7 @@ import { fetchBulkDownloads } from './intent.server'
 // Last known monthly downloads for every package, shared by all isolates.
 // Covers packages npm search does not list, and all packages while it is down.
 const STORAGE_KEY = 'intent-download-counts/v1.json'
-const STORED_COUNTS_MAX_AGE_MS = 60 * 60 * 1000
+const LOOKUP_MAX_AGE_MS = 60 * 60 * 1000
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000
 const REREAD_INTERVAL_MS = 60 * 1000
 
@@ -19,12 +19,13 @@ let knownCounts = new Map<string, number>()
 async function readStoredCounts() {
   const storage = await getBlobStorage('npmDownloadCache')
   const object = await storage?.get(STORAGE_KEY)
-  if (!object) return { counts: new Map<string, number>(), storedAt: 0 }
+  if (!object) return { counts: new Map<string, number>(), lookedUpAt: 0 }
 
   const counts = v.parse(storedCountsSchema, JSON.parse(await object.text()))
   return {
     counts: new Map(Object.entries(counts)),
-    storedAt: object.uploaded?.getTime() ?? 0,
+    // When all packages were last looked up. Other writes do not change it.
+    lookedUpAt: Number(object.metadata?.lookedUpAt ?? 0),
   }
 }
 
@@ -66,14 +67,17 @@ async function refreshStoredCounts(
   const storage = await getBlobStorage('npmDownloadCache')
   if (!storage) return
 
-  const { counts, storedAt } = await readStoredCounts()
-  const isStale = Date.now() - storedAt > STORED_COUNTS_MAX_AGE_MS
+  const { counts, lookedUpAt } = await readStoredCounts()
+  const isStale = Date.now() - lookedUpAt > LOOKUP_MAX_AGE_MS
   const lookedUp = await fetchBulkDownloads(
     packageNames.filter(
       (name) => !searchCounts.has(name) && (isStale || !counts.has(name)),
     ),
   )
-  if (!isStale && lookedUp.size === 0) return
+  const hasNewCounts =
+    lookedUp.size > 0 ||
+    [...searchCounts.keys()].some((name) => !counts.has(name))
+  if (!isStale && !hasNewCounts) return
 
   // Failed lookups are absent from lookedUp, so the last good count stays.
   // Read again: another isolate may have stored counts during the lookups.
@@ -83,6 +87,13 @@ async function refreshStoredCounts(
     JSON.stringify(
       Object.fromEntries([...latest.counts, ...searchCounts, ...lookedUp]),
     ),
-    { contentType: 'application/json; charset=utf-8' },
+    {
+      contentType: 'application/json; charset=utf-8',
+      metadata: {
+        lookedUpAt: String(
+          isStale && lookedUp.size > 0 ? Date.now() : latest.lookedUpAt,
+        ),
+      },
+    },
   )
 }

@@ -103,7 +103,10 @@ function skill(
   return { id, packageVersionId, name, contentHash, lineCount }
 }
 
-let stored: { text: string; uploaded: Date } | undefined
+type Metadata = Record<string, string>
+let stored:
+  | { text: string; uploaded: Date; customMetadata?: Metadata }
+  | undefined
 let lookups: Array<string> = []
 let searchStatus = 200
 let now = Date.now()
@@ -112,10 +115,17 @@ let lookup: (signal?: AbortSignal | null) => Promise<Response>
 const storedCounts = () => JSON.parse(stored?.text ?? '{}')
 
 const bucket = {
-  get: async () =>
-    stored && { uploaded: stored.uploaded, text: async () => stored?.text },
-  put: async (_key: string, text: string) => {
-    stored = { text, uploaded: new Date(now) }
+  get: async () => stored && { ...stored, text: async () => stored?.text },
+  put: async (
+    _key: string,
+    text: string,
+    options: { customMetadata?: Metadata },
+  ) => {
+    stored = {
+      text,
+      uploaded: new Date(now),
+      customMetadata: options.customMetadata,
+    }
     return {}
   },
   list: async () => ({ objects: [], truncated: false }),
@@ -285,10 +295,59 @@ test('a response body that stalls does not lose the other counts', async () => {
   await isolate.directory()
   const settled = await Promise.race([
     isolate.settle().then(() => true),
-    new Promise((resolve) => setTimeout(resolve, 2_000, false)),
+    new Promise((resolve) => setTimeout(resolve, 2_000, false).unref()),
   ])
   assert.equal(settled, true, 'the refresh is stuck on the body')
   assert.deepEqual(storedCounts(), listed)
+})
+
+test('storing a new package does not postpone the refresh of the others', async (t) => {
+  const { packages } = database
+  t.after(() => (database.packages = packages))
+  // The shape the first deploy wrote: no lookup time, so it is looked up once
+  stored = { text: JSON.stringify({ [unlisted]: 1 }), uploaded: new Date(now) }
+  const isolate = await newIsolate()
+  const refresh = async () => {
+    await isolate.directory()
+    await isolate.settle()
+    return lookups.splice(0)
+  }
+  assert.deepEqual(await refresh(), [unlisted])
+  assert.equal(storedCounts()[unlisted], 500)
+
+  now += 50 * 60_000
+  database.packages = [...packages, '@new/package']
+  assert.deepEqual(await refresh(), ['@new/package'])
+
+  now += 11 * 60_000
+  assert.deepEqual((await refresh()).sort(), ['@new/package', unlisted])
+})
+
+test('a stale refresh where every lookup fails is retried, not postponed', async () => {
+  stored = { text: JSON.stringify({ [unlisted]: 1 }), uploaded: new Date(0) }
+  lookup = async () => new Response('{}', { status: 429 })
+  const isolate = await newIsolate()
+  await isolate.directory()
+  await isolate.settle()
+
+  now += 6 * 60_000
+  lookup = async () => Response.json({ downloads: 500, package: unlisted })
+  await isolate.directory()
+  await isolate.settle()
+  assert.equal(storedCounts()[unlisted], 500)
+})
+
+test('a package new in npm search is stored without waiting an hour', async () => {
+  stored = {
+    text: JSON.stringify({ [unlisted]: 500 }),
+    uploaded: new Date(now),
+    customMetadata: { lookedUpAt: String(now) },
+  }
+  const isolate = await newIsolate()
+  await isolate.directory()
+  await isolate.settle()
+  assert.deepEqual(lookups, [])
+  assert.deepEqual(storedCounts(), { ...listed, [unlisted]: 500 })
 })
 
 test('packages that keep timing out do not block the ones after them', async (t) => {

@@ -83,16 +83,17 @@ export async function handleWorkspaceSync(
       generation,
       `?${params}`,
     )
-    const currentMember = async () => {
+    const hasAccess = async () => {
       const fresh = await auth.getCurrentUser(request)
       const membership = await syncMembership(workspace.data, user.userId)
-      return fresh?.userId === user.userId &&
+      return (
+        fresh?.userId === user.userId &&
         membership &&
-        before?.generation === membership.generation
-        ? fresh
-        : undefined
+        before?.generation === membership.generation &&
+        (await hasChatAccess(fresh))
+      )
     }
-    if (!(await currentMember())) {
+    if (!(await hasAccess())) {
       await response.body?.cancel()
       return jsonError('Workspace access changed.', 403)
     }
@@ -106,12 +107,9 @@ export async function handleWorkspaceSync(
       response.body.pipeThrough(
         new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
           async transform(chunk, controller) {
-            if (!keepAlive.test(decoder.decode(chunk))) {
-              const fresh = await currentMember()
-              if (!fresh || !(await hasChatAccess(fresh)))
-                return controller.terminate()
-            }
-            controller.enqueue(chunk)
+            if (keepAlive.test(decoder.decode(chunk)) || (await hasAccess()))
+              controller.enqueue(chunk)
+            else controller.terminate()
           },
         }),
       ),

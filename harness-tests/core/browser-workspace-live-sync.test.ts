@@ -37,6 +37,10 @@ function sse(ends: boolean) {
     { headers: { 'Content-Type': 'text/event-stream' } },
   )
 }
+const slowPoll = () =>
+  new Promise<Response>((resolve) =>
+    setTimeout(() => resolve(caughtUp()), 2000),
+  )
 let release: (() => void) | undefined
 function start(live: (mode: string) => Response | Promise<Response>) {
   vi.useFakeTimers()
@@ -84,14 +88,18 @@ it('reconnects when a connection goes silent', async () => {
   expect(modes).toEqual([null, 'sse', null, 'sse'])
 })
 
-it('changes to long polling when SSE connections keep ending at once', async () => {
+it('changes to long polling when SSE connections stay silent', async () => {
+  // A proxy that holds back the whole response.
   const { modes } = start((mode) =>
-    mode === 'sse'
-      ? sse(true)
-      : new Promise<Response>((resolve) =>
-          setTimeout(() => resolve(caughtUp()), 2000),
-        ),
+    mode === 'sse' ? new Response(new ReadableStream()) : slowPoll(),
   )
+  await vi.advanceTimersByTimeAsync(55_000)
+  expect(modes.filter((mode) => mode === 'sse')).toHaveLength(3)
+  expect(modes).toContain('long-poll')
+})
+
+it('changes to long polling when SSE connections keep ending at once', async () => {
+  const { modes } = start((mode) => (mode === 'sse' ? sse(true) : slowPoll()))
   await vi.advanceTimersByTimeAsync(20_000)
   const early = modes.length
   expect(early).toBeLessThan(25)

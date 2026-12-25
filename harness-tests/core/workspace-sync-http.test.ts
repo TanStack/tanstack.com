@@ -96,6 +96,18 @@ it.each(['long-poll', 'sse'])(
     expect(result.headers.get('Cache-Control')).toBe('no-store')
   },
 )
+it('withholds a long-poll answer when chat access ends during the wait', async () => {
+  mocks.read.mockImplementation(async () => {
+    mocks.user.mockResolvedValue({ userId: 'owner', capabilities: [] })
+    return new Response('[{"name":"private"}]')
+  })
+  const result = await handleWorkspaceSync(
+    new Request(`${url}&live=long-poll`),
+    'stream',
+  )
+  expect(result.status).toBe(403)
+  expect(await result.text()).not.toContain('private')
+})
 it('rejects a live mode that the stream server does not know', async () => {
   const result = await handleWorkspaceSync(
     new Request(`${url}&live=true`),

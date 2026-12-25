@@ -494,7 +494,8 @@ export function createWorkspaceCollections({
           return
         }
       }
-      retry = Date.now() - started > 10_000 ? 0 : retry + 1
+      // Longer than a connection that is silent from the start can last.
+      retry = Date.now() - started > 30_000 ? 0 : retry + 1
       await new Promise<void>((resolve) => {
         const finish = () => {
           clearTimeout(timer)

@@ -557,6 +557,9 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
   private usageContext!: UsageContext
   private transcriptFingerprint = ''
   private copyWorking = false
+  private copyPending = false
+  // Zero makes the next alarm check, including the first one of an instance.
+  private nextCopyCheck = 0
   private queuedSettings = new Map<string, string>()
   private executions = 0
   private drainingQueue = false
@@ -2034,11 +2037,19 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
           registration.registerUntil,
         )
       }
+      this.nextCopyCheck = 0
       await this.scheduleWake(Date.now() + 1)
     })
   }
   private async resumeCopies() {
     if (this.copyWorking || !this.state.identity) return
+    if (Date.now() < this.nextCopyCheck) {
+      // This alarm may have replaced the one for a pending copy.
+      if (this.copyPending) await this.scheduleWake(this.nextCopyCheck)
+      return
+    }
+    // Set before the query so that wakeCopies can still reset it meanwhile.
+    this.nextCopyCheck = Date.now() + 30_000
     this.copyWorking = true
     try {
       const result = await resumeConversationCopies(
@@ -2055,14 +2066,17 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
           'SELECT min(until_time) AS until_time FROM copy_wakes',
         )
         .toArray()[0]?.until_time
-      if (result.pending || registration)
-        await this.scheduleWake(
-          Math.min(
-            result.nextWakeAt ?? Date.now() + 1000,
-            registration ?? Infinity,
-          ),
+      this.copyPending = result.pending || !!registration
+      if (this.copyPending) {
+        const wake = Math.min(
+          result.nextWakeAt ?? Date.now() + 1000,
+          registration ?? Infinity,
         )
+        this.nextCopyCheck = Math.min(this.nextCopyCheck, wake)
+        await this.scheduleWake(wake)
+      }
     } catch {
+      this.copyPending = true
       await this.scheduleWake(Date.now() + 30000)
     } finally {
       this.copyWorking = false

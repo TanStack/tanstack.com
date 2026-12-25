@@ -49,7 +49,8 @@ async function browser(
   } = {},
 ) {
   const events: Blob[] = []
-  const handlers = new Map<string, () => void>()
+  type Handler = (event?: { persisted: boolean }) => void
+  const handlers = new Map<string, Handler>()
   let heartbeat = () => {}
   let offerChat = false
   let mountedChats = 0
@@ -72,7 +73,7 @@ async function browser(
     set cookie(value: string) {
       cookie = value.split(';')[0]
     },
-    addEventListener(name: string, handler: () => void) {
+    addEventListener(name: string, handler: Handler) {
       handlers.set(name, handler)
     },
     removeEventListener(name: string) {
@@ -113,7 +114,7 @@ async function browser(
           }),
     },
     window: {
-      addEventListener(name: string, handler: () => void) {
+      addEventListener(name: string, handler: Handler) {
         handlers.set(name, handler)
       },
       removeEventListener(name: string) {
@@ -198,6 +199,7 @@ test('presence accepts only public paths and named actions', () => {
 
 test('presence follows every public library and stops reporting on private pages', async () => {
   const visitor = await browser()
+  visitor.api.trackLiveAction('page_view')
   const pages = publicLibraries.map((library) => library.to)
   for (const page of pages) {
     visitor.location.pathname = page
@@ -215,6 +217,32 @@ test('presence follows every public library and stops reporting on private pages
   assert.equal(messages.at(-1)?.kind, 'leave')
   assert.equal(messages.at(-1)?.page, pages.at(-1))
   visitor.stop()
+})
+
+test('a normal page load sends one update, for its page view', async () => {
+  const visitor = await browser()
+  assert.deepEqual(await visitor.messages(), [])
+  visitor.api.trackLiveAction('page_view')
+  visitor.handlers.get('pageshow')?.({ persisted: false })
+  const messages = await visitor.messages()
+  assert.deepEqual(
+    messages.map((event) => [event.kind, event.action]),
+    [['update', 'page_view']],
+  )
+  visitor.stop()
+})
+
+test('presence started after the page view announces itself', async () => {
+  const visitor = await browser()
+  visitor.api.trackLiveAction('page_view')
+  visitor.stop()
+  const stop = visitor.api.startLivePresence()
+  const messages = await visitor.messages()
+  assert.deepEqual(
+    messages.map((event) => event.kind),
+    ['update', 'leave', 'update'],
+  )
+  stop()
 })
 
 test('DNT and GPC prevent session cookies and beacons', async () => {
@@ -240,12 +268,12 @@ test('navigation and selected actions carry no event properties', async () => {
   const messages = await visitor.messages()
   assert.deepEqual(
     messages.map((event) => event.sequence),
-    [1, 2, 3, 4, 5],
+    [1, 2, 3, 4],
   )
-  assert.equal(messages[2].action, 'partner_clicked')
-  assert.equal(messages[2].page, '/router')
-  assert.equal(messages[3].visible, false)
-  assert.equal(messages[4].kind, 'leave')
+  assert.equal(messages[1].action, 'partner_clicked')
+  assert.equal(messages[1].page, '/router')
+  assert.equal(messages[2].visible, false)
+  assert.equal(messages[3].kind, 'leave')
   assert.ok(
     messages.every((event) => event.sessionId === messages[0].sessionId),
   )
@@ -258,7 +286,7 @@ test('the browser reports exactly the actions the server accepts', async () => {
   const visitor = await browser()
   for (const action of ['clipboard_text', 'constructor', 'toString', ''])
     visitor.api.trackLiveAction(action)
-  assert.equal((await visitor.messages()).length, 1)
+  assert.equal((await visitor.messages()).length, 0)
   visitor.stop()
 })
 
@@ -269,6 +297,7 @@ test('the browser bundle does not include zod', async () => {
 
 test('private navigation leaves the last public page and stops updates', async () => {
   const visitor = await browser()
+  visitor.api.trackLiveAction('page_view')
   visitor.location.pathname = '/account'
   visitor.api.trackLiveAction('page_view')
   visitor.heartbeat()
@@ -281,6 +310,7 @@ test('private navigation leaves the last public page and stops updates', async (
 
 test('leaving falls back to fetch when sendBeacon is unavailable', async () => {
   const visitor = await browser({ noBeacon: true })
+  visitor.api.trackLiveAction('page_view')
   assert.doesNotThrow(() => visitor.handlers.get('pagehide')?.())
   visitor.handlers.get('pagehide')?.()
   const messages = await visitor.messages()
@@ -294,7 +324,9 @@ test('leaving falls back to fetch when sendBeacon is unavailable', async () => {
 
 test('tabs share a session but have independent presence', async () => {
   const first = await browser()
+  first.api.trackLiveAction('page_view')
   const second = await browser({ cookie: first.document.cookie })
+  second.api.trackLiveAction('page_view')
   const [a] = await first.messages()
   const [b] = await second.messages()
   assert.equal(a.sessionId, b.sessionId)
@@ -308,9 +340,10 @@ test('tabs share a session but have independent presence', async () => {
 
 test('an expired session rotates its tab too, and restored pages rejoin', async () => {
   const visitor = await browser()
+  visitor.api.trackLiveAction('page_view')
   const [first] = await visitor.messages()
   visitor.handlers.get('pagehide')?.()
-  visitor.handlers.get('pageshow')?.()
+  visitor.handlers.get('pageshow')?.({ persisted: true })
   assert.equal((await visitor.messages()).at(-1)?.kind, 'update')
   visitor.document.cookie = `tanstack_live=${first.sessionId}.1`
   visitor.heartbeat()

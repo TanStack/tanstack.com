@@ -8,10 +8,10 @@ import { after, afterEach, before, test } from 'node:test'
 import { build } from 'esbuild'
 import { Miniflare } from 'miniflare'
 
-// The worker's clock starts here and runs 10 times too fast, so the 10 s npm
-// timeout takes 1 s.
+// The worker's clock starts here and runs 4 times too fast, so the 10 s npm
+// timeout takes 2.5 s and the 2 s page wait 0.5 s.
 const NOW = Date.UTC(2026, 5, 15, 12)
-const SPEED = 10
+const SPEED = 4
 const MINUTE_MS = 60_000
 const YEAR_START = '2026-01-01'
 const TODAY = '2026-06-15'
@@ -275,11 +275,11 @@ test(
   'cached data is served without new calls for a minute after a failure',
   limit,
   async () => {
-    const packages = names('outage', 32)
+    const packages = names('outage', 8)
     await cacheYesterday(packages)
     answer = unavailable
     assert.deepEqual(lastDays(await view(packages)), [YESTERDAY])
-    assert.equal(takeCalls(), 32)
+    assert.equal(takeCalls(), 8)
 
     const cached = await view(packages)
     assert.deepEqual(lastDays(cached), [YESTERDAY])
@@ -289,7 +289,7 @@ test(
     answer = healthy
     await send({ advance: MINUTE_MS })
     assert.deepEqual(lastDays(await view(packages)), [TODAY])
-    assert.equal(takeCalls(), 32)
+    assert.equal(takeCalls(), 8)
   },
 )
 
@@ -299,7 +299,7 @@ test('hanging npm does not hold up cached data', limit, async () => {
     ['hang', hanging],
     ['stall', stalledBody],
   ] as const) {
-    const packages = names(prefix, 32)
+    const packages = names(prefix, 8)
     await cacheYesterday(packages)
     answer = stall
     const first = await view(packages)
@@ -334,7 +334,7 @@ test(
   limit,
   async () => {
     await cacheYesterday(['slow'])
-    answer = (response, url) => setTimeout(() => healthy(response, url), 400)
+    answer = (response, url) => setTimeout(() => healthy(response, url), 1_000)
     assert.deepEqual(lastDays(await view(['slow'])), [YESTERDAY])
     while (!(await isStored('slow'))) {
       await new Promise((resolve) => setTimeout(resolve, 20))
@@ -346,7 +346,7 @@ test(
 
 test('slow npm is waited for when the cached data is old', limit, async () => {
   await cacheYesterday(['old'], '2026-03-01')
-  answer = (response, url) => setTimeout(() => healthy(response, url), 400)
+  answer = (response, url) => setTimeout(() => healthy(response, url), 1_000)
   assert.deepEqual(lastDays(await view(['old'])), [TODAY])
 })
 

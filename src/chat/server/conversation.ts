@@ -517,6 +517,8 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
   private workflowLaunches!: WorkflowLaunches
   private processingWorkflowLaunches = false
   private workflowRuns!: WorkflowRuns
+  /** Steps this instance already admitted. A rebuilt owner admits them again. */
+  private admittedWorkflowSteps = new Set<string>()
   private workflowAdmissions!: WorkflowAdmissions
   private workflowResults!: WorkflowResults
   private delegations!: Delegations
@@ -3853,6 +3855,7 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
         if (step.status !== 'dispatched' || !step.admission) continue
         const entry = step.admission
         this.workflowRuns.activeAdmission(entry, Date.now())
+        if (this.admittedWorkflowSteps.has(entry.id)) continue
         await publishWorkflowChild(this.env, entry)
         this.workflowRuns.activeAdmission(entry, Date.now())
         const child = this.env.CONVERSATIONS.getByName(
@@ -3863,6 +3866,7 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
           conversationId: entry.childConversationId,
         })
         await child.admitWorkflowRun(entry)
+        this.admittedWorkflowSteps.add(entry.id)
       }
       return this.workflowRuns.get(runId)!
     })
@@ -3941,7 +3945,11 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
         botId: owner.botId,
         userId: owner.userId,
       })
-      if (!published) return this.workflowRuns.get(runId)
+      if (!published) {
+        // The next dispatch must publish a missing child again.
+        this.admittedWorkflowSteps.delete(admission.id)
+        return this.workflowRuns.get(runId)
+      }
       const raw = await this.env.CONVERSATIONS.getByName(
         admission.childConversationId,
       ).workflowRunResult(admission)

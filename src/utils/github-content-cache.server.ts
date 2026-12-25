@@ -1,4 +1,13 @@
 import { measureBlobStorageOperations } from '~/server/runtime/blob-storage-metrics.server'
+import {
+  clearRefreshPauses,
+  getPageView,
+  getPageWaitLimit,
+  isRefreshPaused,
+  pauseRefresh,
+  runOutsidePage,
+  type PageWait,
+} from './github-page-reads.server'
 import { timeRequestWork } from './request-timing.server'
 import {
   getBlobStorage,
@@ -1379,7 +1388,7 @@ async function getCachedGitHubContent<T>(opts: {
     }
   }
 
-  const refresh = () =>
+  const refresh = (wait?: PageWait<T>) =>
     withPendingRefresh(opts.cacheKey, async () => {
       // Another location may already have refreshed the shared R2 object.
       const latestRow = await readRow(true).catch((error: unknown) => {
@@ -1399,14 +1408,35 @@ async function getCachedGitHubContent<T>(opts: {
         return latestValue
       }
 
+      if (
+        wait &&
+        latestForciblyStale &&
+        latestValue !== undefined &&
+        latestValue !== null
+      ) {
+        if (isRefreshPaused(opts.cacheKey, latestRow.etag)) {
+          wait.view.isOutdated = true
+          return latestValue
+        }
+        if (wait.isOver) pauseRefresh(opts.cacheKey, latestRow.etag)
+        wait.copy = { etag: latestRow.etag, value: latestValue }
+      }
+
       try {
-        const value = await timeRequestWork('content_origin', opts.origin)
+        // Not a page read: what this stores must not come from an outdated copy.
+        const value = await timeRequestWork('content_origin', () =>
+          runOutsidePage(opts.origin),
+        )
         await timeRequestWork('content_persist', () =>
           persist(value, latestRow?.etag),
         )
         return value
       } catch (error) {
         if (latestValue !== undefined && latestValue !== null) {
+          if (wait?.copy && !wait.isOver) {
+            pauseRefresh(opts.cacheKey, wait.copy.etag)
+            wait.view.isOutdated = true
+          }
           console.warn(`[GitHub Cache] Serving stale value ${opts.cacheKey}`)
           return latestValue
         }
@@ -1428,6 +1458,43 @@ async function getCachedGitHubContent<T>(opts: {
     ) {
       return storedValue
     }
+  }
+
+  const view = getPageView()
+  if (
+    view &&
+    forciblyStale &&
+    storedValue !== undefined &&
+    storedValue !== null
+  ) {
+    const wait: PageWait<T> = { isOver: false, view }
+    const refreshed = refresh(wait)
+    const isRefreshed = await Promise.race([
+      refreshed.then(() => true),
+      getPageWaitLimit(view).then(() => false),
+    ])
+
+    if (
+      !isRefreshed &&
+      scheduleHostRuntimeTask(() =>
+        refreshed.catch((error) => {
+          console.warn(
+            `[GitHub Cache] Background content refresh failed ${opts.cacheKey}`,
+            error,
+          )
+        }),
+      )
+    ) {
+      wait.isOver = true
+      view.isOutdated = true
+      // The runtime can stop a background task, whose promise then never
+      // settles. The next attempt must not wait for this one.
+      pendingRefreshes.delete(opts.cacheKey)
+      if (wait.copy) pauseRefresh(opts.cacheKey, wait.copy.etag)
+      return wait.copy ? wait.copy.value : storedValue
+    }
+
+    return refreshed
   }
 
   return refresh()
@@ -1651,4 +1718,5 @@ export function resetGitHubContentCacheForTest() {
   pendingRefreshes.clear()
   memoryGitHubContent.clear()
   memoryDocsArtifacts.clear()
+  clearRefreshPauses()
 }

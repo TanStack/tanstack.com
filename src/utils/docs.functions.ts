@@ -142,6 +142,10 @@ const loadGitHubContentCacheServerModule = createServerOnlyFn(
   () => import('./github-content-cache.server'),
 )
 
+const loadGitHubPageReadsServerModule = createServerOnlyFn(
+  () => import('./github-page-reads.server'),
+)
+
 const loadGitHubExampleServerModule = createServerOnlyFn(
   () => import('./github-example.server'),
 )
@@ -159,14 +163,17 @@ async function readRepoFileOrFallback(
   branch: string,
   filePath: string,
 ) {
-  const { fetchRepoFile, isRecoverableGitHubContentError } =
-    await loadDocumentsServerModule()
+  const [{ fetchRepoFile, isRecoverableGitHubContentError }, { readForPage }] =
+    await Promise.all([
+      loadDocumentsServerModule(),
+      loadGitHubPageReadsServerModule(),
+    ])
 
   try {
-    return {
-      file: await fetchRepoFile(repo, branch, filePath),
-      isFallback: false,
-    }
+    const { value, isOutdated } = await readForPage(() =>
+      fetchRepoFile(repo, branch, filePath),
+    )
+    return { file: value, isFallback: false, isOutdated }
   } catch (error) {
     if (!isRecoverableGitHubContentError(error)) {
       throw error
@@ -175,6 +182,7 @@ async function readRepoFileOrFallback(
     return {
       file: buildUnavailableFile(filePath),
       isFallback: true,
+      isOutdated: false,
     }
   }
 }
@@ -481,7 +489,7 @@ export const fetchDocs = createServerFn({ method: 'GET' })
     const keywords = extractFrontMatterKeywords(frontMatter.data.keywords)
 
     setDocsCacheHeaders(
-      result.isFallback
+      result.isFallback || result.isOutdated
         ? 'no-store'
         : 'public, max-age=3600, stale-while-revalidate=86400',
     )
@@ -529,7 +537,7 @@ export const fetchFile = createServerFn({ method: 'GET' })
     }
 
     setDocsCacheHeaders(
-      result.isFallback
+      result.isFallback || result.isOutdated
         ? 'no-store'
         : 'public, max-age=300, stale-while-revalidate=300',
     )
@@ -544,12 +552,22 @@ export const fetchRepoDirectoryContents = createServerFn({
   .validator(repoDirectoryInput)
   .handler(async ({ data }: { data: RepoDirectoryRequest }) => {
     const { repo, branch, startingPath } = data
-    const { fetchApiContents, isRecoverableGitHubContentError } =
-      await loadDocumentsServerModule()
+    const [
+      { fetchApiContents, isRecoverableGitHubContentError },
+      { readForPage },
+    ] = await Promise.all([
+      loadDocumentsServerModule(),
+      loadGitHubPageReadsServerModule(),
+    ])
     let githubContents: Array<GitHubFileNode> | null
+    let isOutdated: boolean
 
     try {
-      githubContents = await fetchApiContents(repo, branch, startingPath)
+      const result = await readForPage(() =>
+        fetchApiContents(repo, branch, startingPath),
+      )
+      githubContents = result.value
+      isOutdated = result.isOutdated
     } catch (error) {
       if (!isRecoverableGitHubContentError(error)) {
         throw error
@@ -558,7 +576,11 @@ export const fetchRepoDirectoryContents = createServerFn({
       return null
     }
 
-    setDocsCacheHeaders('public, max-age=300, stale-while-revalidate=300')
+    setDocsCacheHeaders(
+      isOutdated
+        ? 'no-store'
+        : 'public, max-age=300, stale-while-revalidate=300',
+    )
 
     return githubContents
   })

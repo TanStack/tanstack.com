@@ -21,6 +21,13 @@ function isSyncNamespace(value: unknown): value is SyncNamespace {
     typeof value.getByName === 'function'
   )
 }
+// Only SSE control events: an offset and a cursor, never workspace data.
+const keepAlive = /^(?:event: control\ndata:[^\n]*\n\n)+$/
+function withoutCache(response: Response, body = response.body) {
+  const result = new Response(body, response)
+  result.headers.set('Cache-Control', 'no-store')
+  return result
+}
 export async function handleWorkspaceSync(
   request: Request,
   operation: string,
@@ -65,7 +72,8 @@ export async function handleWorkspaceSync(
       .max(200)
       .parse(url.searchParams.get('offset'))
     const params = new URLSearchParams({ offset })
-    if (url.searchParams.has('live')) params.set('live', 'true')
+    const live = url.searchParams.get('live')
+    if (live) params.set('live', z.enum(['long-poll', 'sse']).parse(live))
     const cursor = url.searchParams.get('cursor')
     if (cursor) params.set('cursor', z.string().max(500).parse(cursor))
     const before = await syncMembership(workspace.data, user.userId)
@@ -75,18 +83,42 @@ export async function handleWorkspaceSync(
       generation,
       `?${params}`,
     )
-    const fresh = await auth.getCurrentUser(request)
-    const membership = await syncMembership(workspace.data, user.userId)
-    if (
-      !fresh ||
-      fresh.userId !== user.userId ||
-      !membership ||
-      before?.generation !== membership.generation
-    ) {
+    const currentMember = async () => {
+      const fresh = await auth.getCurrentUser(request)
+      const membership = await syncMembership(workspace.data, user.userId)
+      return fresh?.userId === user.userId &&
+        membership &&
+        before?.generation === membership.generation
+        ? fresh
+        : undefined
+    }
+    if (!(await currentMember())) {
       await response.body?.cancel()
       return jsonError('Workspace access changed.', 403)
     }
-    return response
+    if (live !== 'sse' || !response.ok || !response.body)
+      return withoutCache(response)
+    // An SSE response outlives the check above, so check again before each
+    // change. The client reconnects after a close and gets the access error.
+    const decoder = new TextDecoder()
+    return withoutCache(
+      response,
+      response.body.pipeThrough(
+        new TransformStream<
+          Uint8Array<ArrayBuffer>,
+          Uint8Array<ArrayBuffer>
+        >({
+          async transform(chunk, controller) {
+            if (!keepAlive.test(decoder.decode(chunk))) {
+              const fresh = await currentMember()
+              if (!fresh || !(await hasChatAccess(fresh)))
+                return controller.terminate()
+            }
+            controller.enqueue(chunk)
+          },
+        }),
+      ),
+    )
   } catch (error) {
     if (error instanceof WorkspacePolicyError)
       return jsonError(error.message, error.status)

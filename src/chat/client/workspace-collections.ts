@@ -420,8 +420,11 @@ export function createWorkspaceCollections({
     controller: AbortController,
     first: { resolve: () => void; reject: (error: unknown) => void },
   ) {
+    // Connections in a row that ended early.
     let retry = 0
     while (!controller.signal.aborted && !disposed) {
+      const started = Date.now()
+      const attempt = new AbortController()
       try {
         const snapshot = (await request(
           'workspace-sync/snapshot',
@@ -432,7 +435,6 @@ export function createWorkspaceCollections({
         controller.signal.throwIfAborted()
         await applySnapshot(snapshot)
         first.resolve()
-        retry = 0
         const url = new URL(
           streamUrl,
           globalThis.location?.origin ?? 'http://localhost',
@@ -444,18 +446,32 @@ export function createWorkspaceCollections({
         })
         const response = await stream.stream<WorkspaceCommit>({
           offset: snapshot.offset,
-          live: 'long-poll',
+          // Some proxies do not let SSE through.
+          live: retry < 3 ? 'sse' : 'long-poll',
           json: true,
-          signal: controller.signal,
+          signal: AbortSignal.any([controller.signal, attempt.signal]),
         })
+        // The server sends a batch at least every 2 seconds, empty if nothing
+        // changed. Silence means a dead connection, or a stream client that
+        // stopped because the tab was hidden and shown again too quickly.
+        let quiet = 0
+        let silent!: () => void
+        const silence = new Promise<void>((resolve) => (silent = resolve))
+        const watchdog = setInterval(() => {
+          quiet = globalThis.document?.hidden ? 0 : quiet + 1
+          if (quiet > 2) silent()
+        }, 5000)
         const unsubscribe = response.subscribeJson(async (batch) => {
+          quiet = 0
           controller.signal.throwIfAborted()
           for (const event of batch.items) await applyCommit(event)
         })
         try {
-          await response.closed
+          await Promise.race([response.closed, silence])
         } finally {
+          clearInterval(watchdog)
           unsubscribe()
+          attempt.abort()
         }
       } catch (error) {
         if (controller.signal.aborted || disposed) {
@@ -477,8 +493,8 @@ export function createWorkspaceCollections({
           await publish(new Map())
           return
         }
-        retry++
       }
+      retry = Date.now() - started > 10_000 ? 0 : retry + 1
       await new Promise<void>((resolve) => {
         const finish = () => {
           clearTimeout(timer)

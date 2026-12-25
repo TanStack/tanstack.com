@@ -131,17 +131,23 @@ export class WorkspaceSyncPublisher {
       row.user_id,
     )
   }
+  /** End live reads of a stream that gets no more data, so that its readers
+   * take a new snapshot now and not when their connection is recycled. */
+  private async close(generation: string) {
+    await workspaceStreamRequest(this.env, generation, {
+      method: 'POST',
+      headers: { 'Stream-Closed': 'true' },
+    }).catch(() => {})
+  }
   private async update(workspaceId: string, userId: string) {
     const current = await readSyncProjection(workspaceId, userId)
-    if (!current) {
-      this.ctx.storage.sql.exec('DELETE FROM viewers WHERE user_id=?', userId)
-      return undefined
-    }
     let row = this.viewer(userId)
-    if (row && row.membership !== current.generation) {
+    if (row && row.membership !== current?.generation) {
       this.ctx.storage.sql.exec('DELETE FROM viewers WHERE user_id=?', userId)
+      await this.close(row.generation)
       row = undefined!
     }
+    if (!current) return undefined
     // The immutable pending append always finishes before deriving another delta.
     if (row?.pending) {
       await this.flush(row)
@@ -160,6 +166,7 @@ export class WorkspaceSyncPublisher {
         crypto.randomUUID(),
         Date.now(),
       )
+      if (row) await this.close(row.generation)
       row = this.viewer(userId)
     }
     if (row.source_revision < current.revision) {

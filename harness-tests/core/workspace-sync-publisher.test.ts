@@ -192,3 +192,23 @@ it('withholds snapshots when membership changes during append', async () => {
   })
   expect(await publisher.snapshot('w', 'one')).toBeUndefined()
 })
+it('closes a retired stream so that its live readers do not wait for nothing', async () => {
+  const closed = () =>
+    mocks.fetch.mock.calls
+      .map(([request]) => request)
+      .filter((request) => request.headers.get('Stream-Closed') === 'true')
+      .map((request) => new URL(request.url).pathname)
+  const first = await publisher.snapshot('w', 'one')
+  expect(closed()).toEqual([])
+  durable.exec('UPDATE viewers SET version=255')
+  revision++
+  await publisher.publish('w')
+  expect(closed()).toEqual([`/workspaces/${first!.generation}`])
+  const second = await publisher.snapshot('w', 'one')
+  membership = undefined
+  await publisher.publish('w')
+  expect(closed()).toEqual([
+    `/workspaces/${first!.generation}`,
+    `/workspaces/${second!.generation}`,
+  ])
+})

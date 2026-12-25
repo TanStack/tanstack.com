@@ -1712,101 +1712,87 @@ export function BotControls({
     const { path, body } = conversationActionRequest(bot, action)
     if (await mutation.run(path, body, 'PATCH')) setMenuOpen(false)
   }
+  // Every registration copies and scans the whole hotkey registry, so only the
+  // conversation that can use the shortcuts registers them.
   useHotkeys(
-    [
-      {
-        hotkey: 'Mod+Alt+A',
-        callback: (event) => {
-          event.stopPropagation()
-          if (personalAssistant) return
-          void quickChange({
-            type: 'archive',
-            archived: bot.archived_at === null,
-          })
-        },
-        options: {
-          enabled:
-            (menuOpen || shortcutsEnabled) &&
-            !editorOpen &&
-            bot.deleted_at === null &&
-            !mutation.busy,
-        },
-      },
-      {
-        hotkey: 'Mod+Alt+P',
-        callback: (event) => {
-          event.stopPropagation()
-          void quickChange({ type: 'pin', pinned: !bot.pinned })
-        },
-        options: {
-          enabled:
-            (menuOpen || shortcutsEnabled) &&
-            !editorOpen &&
-            bot.deleted_at === null &&
-            !mutation.busy,
-        },
-      },
-      {
-        hotkey: 'Mod+Alt+D',
-        callback: (event) => {
-          event.stopPropagation()
-          launch(() => onDuplicate?.(bot))
-        },
-        options: {
-          enabled:
-            (menuOpen || shortcutsEnabled) &&
-            !editorOpen &&
-            bot.deleted_at === null &&
-            !mutation.busy &&
-            !!onDuplicate,
-        },
-      },
-      {
-        hotkey: 'Mod+Alt+N',
-        callback: (event) => {
-          event.stopPropagation()
-          launch(() => onCreate?.(bot.id))
-        },
-        options: {
-          enabled:
-            (menuOpen || shortcutsEnabled) &&
-            !editorOpen &&
-            bot.deleted_at === null &&
-            !mutation.busy &&
-            !!onCreate &&
-            bot.archived_at === null,
-        },
-      },
-      {
-        hotkey: 'Mod+Alt+S',
-        callback: (event) => {
-          event.stopPropagation()
-          launch(() => setEditorOpen(true))
-        },
-        options: {
-          enabled:
-            (menuOpen || shortcutsEnabled) &&
-            !editorOpen &&
-            bot.deleted_at === null &&
-            !mutation.busy,
-        },
-      },
-      {
-        hotkey: 'Mod+Alt+R',
-        callback: (event) => {
-          event.stopPropagation()
-          launch(() => (onRename ? onRename() : setEditorOpen(true)))
-        },
-        options: {
-          eventType: 'keydown',
-          enabled:
-            (menuOpen || shortcutsEnabled) &&
-            !editorOpen &&
-            bot.deleted_at === null &&
-            !mutation.busy,
-        },
-      },
-    ],
+    menuOpen || shortcutsEnabled
+      ? [
+          {
+            hotkey: 'Mod+Alt+A',
+            callback: (event) => {
+              event.stopPropagation()
+              if (personalAssistant) return
+              void quickChange({
+                type: 'archive',
+                archived: bot.archived_at === null,
+              })
+            },
+            options: {
+              enabled: !editorOpen && bot.deleted_at === null && !mutation.busy,
+            },
+          },
+          {
+            hotkey: 'Mod+Alt+P',
+            callback: (event) => {
+              event.stopPropagation()
+              void quickChange({ type: 'pin', pinned: !bot.pinned })
+            },
+            options: {
+              enabled: !editorOpen && bot.deleted_at === null && !mutation.busy,
+            },
+          },
+          {
+            hotkey: 'Mod+Alt+D',
+            callback: (event) => {
+              event.stopPropagation()
+              launch(() => onDuplicate?.(bot))
+            },
+            options: {
+              enabled:
+                !editorOpen &&
+                bot.deleted_at === null &&
+                !mutation.busy &&
+                !!onDuplicate,
+            },
+          },
+          {
+            hotkey: 'Mod+Alt+N',
+            callback: (event) => {
+              event.stopPropagation()
+              launch(() => onCreate?.(bot.id))
+            },
+            options: {
+              enabled:
+                !editorOpen &&
+                bot.deleted_at === null &&
+                !mutation.busy &&
+                !!onCreate &&
+                bot.archived_at === null,
+            },
+          },
+          {
+            hotkey: 'Mod+Alt+S',
+            callback: (event) => {
+              event.stopPropagation()
+              launch(() => setEditorOpen(true))
+            },
+            options: {
+              enabled: !editorOpen && bot.deleted_at === null && !mutation.busy,
+            },
+          },
+          {
+            hotkey: 'Mod+Alt+R',
+            callback: (event) => {
+              event.stopPropagation()
+              launch(() => (onRename ? onRename() : setEditorOpen(true)))
+            },
+            options: {
+              eventType: 'keydown',
+              enabled: !editorOpen && bot.deleted_at === null && !mutation.busy,
+            },
+          },
+        ]
+      : [],
     { preventDefault: true, eventType: 'keydown' },
   )
   return (

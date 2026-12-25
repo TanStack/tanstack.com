@@ -158,7 +158,8 @@ export class KodySkillCatalog {
     private call: typeof kodyCall = kodyCall,
   ) {}
 
-  private async ready() {
+  /** Sync the skills when they are missing or stale, without reading them. */
+  async ready() {
     const current = await kodySkillAccount(this.env, this.scope)
     if (!current) return false
     const deadline = Date.now() + leaseDuration + 5_000

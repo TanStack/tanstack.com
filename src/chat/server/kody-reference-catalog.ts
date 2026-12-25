@@ -484,6 +484,34 @@ export async function currentKodyReferences(
   return listKodyReferences(env, scope, options)
 }
 
+/** Refresh only the reference catalogs that are missing or stale, without reading their contents. */
+export async function refreshStaleKodyReferences(
+  env: KodyEnvironment,
+  scope: Scope,
+  options: Options,
+  signal: AbortSignal,
+  fetchInventory: typeof kodyCall = kodyCall,
+) {
+  const current = await account(env, scope, options)
+  if (!current.enabled) return
+  // A row this account cannot use is left out, so it counts as missing.
+  const { rows } = await db.execute<{ catalog: string; fetched_at: number }>(
+    sql`SELECT 'actions' AS catalog,fetched_at::double precision AS fetched_at FROM chat_kody_reference_catalog WHERE user_id=${scope.userId}::uuid AND account_fingerprint=${current.fingerprint} AND fetched_at>0 AND octet_length(metadata)<=${legacyMaxBytes} UNION ALL SELECT 'objects',fetched_at::double precision FROM chat_kody_account_reference_catalog WHERE user_id=${scope.userId}::uuid AND account_fingerprint=${current.fingerprint} AND fetched_at>0 AND octet_length(metadata)<=${legacyMaxBytes}`,
+  )
+  const actions = rows.find((row) => row.catalog === 'actions')
+  const objects = rows.find((row) => row.catalog === 'objects')
+  const now = Date.now()
+  const [refreshed] = await Promise.allSettled([
+    !actions || now - actions.fetched_at >= freshFor
+      ? refreshKodyReferences(env, scope, options, signal, fetchInventory)
+      : undefined,
+    !objects || now - objects.fetched_at >= freshFor
+      ? refreshKodyAccountReferences(env, scope, options, signal)
+      : undefined,
+  ])
+  if (!actions && refreshed.status === 'rejected') throw refreshed.reason
+}
+
 async function resolveKodyReferenceMatching(
   env: KodyEnvironment,
   scope: Scope,

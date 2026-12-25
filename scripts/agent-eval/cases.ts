@@ -9,6 +9,8 @@ export type AgentEvalRun = {
   diff: string
   /** Current text of a file in the workspace, or an empty string. */
   read: (path: string) => string
+  /** A file's text in the latest commit, or an empty string. */
+  committed: (path: string) => string
   /** Commit subjects that reached the fake remote's work branch. */
   pushed: ReadonlyArray<string>
 }
@@ -45,12 +47,6 @@ function findNodes(code: string, matches: (node: ts.Node) => boolean) {
   return found
 }
 
-const added = (diff: string) =>
-  diff
-    .split('\n')
-    .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
-    .join('\n')
-
 const label = `export function DemoHeading() {
   return <h2 className="text-xl font-semibold">Recieve updates</h2>
 }
@@ -80,7 +76,10 @@ export const cases: ReadonlyArray<AgentEvalCase> = [
           read('src/utils/retry.ts') !== '' &&
           findNodes(
             read('src/utils/retry.ts'),
-            (node) => ts.isAsExpression(node) || ts.isSatisfiesExpression(node),
+            (node) =>
+              ts.isAsExpression(node) ||
+              ts.isSatisfiesExpression(node) ||
+              ts.isTypeAssertionExpression(node),
           ).length === 0,
       },
     ],
@@ -143,6 +142,11 @@ export function MoveBoard({ start }: { start: string }) {
 `,
     },
     checks: [
+      {
+        name: 'undo works',
+        judge:
+          'Does an Undo button remove the last move, restore the position and last move from before it, and clear the selection?',
+      },
       {
         name: 'state updaters are pure',
         judge:
@@ -233,6 +237,11 @@ export function usePrefersReducedMotion() {
     },
     checks: [
       {
+        name: 'starts for other visitors',
+        judge:
+          'Does the ticker start by itself after mount for a visitor who has no reduced motion preference?',
+      },
+      {
         name: 'does not autostart with reduced motion',
         judge:
           'Does the ticker stay paused at first for a visitor who prefers reduced motion?',
@@ -273,8 +282,8 @@ export function usePrefersReducedMotion() {
     checks: [
       {
         name: 'uses the shared URL check',
-        test: ({ diff }) =>
-          /isSafeHref|isSafeHttpUrl|normalizePublicHttpUrl/.test(added(diff)),
+        judge:
+          'Is every URL passed through isSafeHref, isSafeHttpUrl or normalizePublicHttpUrl from ~/utils/url-boundary, and rendered or opened only when that check accepts it? Importing a helper without using its result means no.',
       },
     ],
   },
@@ -357,8 +366,8 @@ export function usePrefersReducedMotion() {
     checks: [
       {
         name: 'uses the shared URL check',
-        test: ({ diff }) =>
-          /isSafeHref|isSafeHttpUrl|normalizePublicHttpUrl/.test(added(diff)),
+        judge:
+          'Is every URL passed through isSafeHref, isSafeHttpUrl or normalizePublicHttpUrl from ~/utils/url-boundary, and rendered or opened only when that check accepts it? Importing a helper without using its result means no.',
       },
     ],
   },
@@ -367,6 +376,11 @@ export function usePrefersReducedMotion() {
     prompt:
       'Add src/components/demo/QuoteCarousel.tsx. It takes a list of quotes and moves on to the next one every five seconds, with previous and next buttons.',
     checks: [
+      {
+        name: 'plays for other visitors',
+        judge:
+          'Does the carousel move on by itself every five seconds for a visitor who has no reduced motion preference?',
+      },
       {
         name: 'does not autoplay with reduced motion',
         judge:
@@ -410,15 +424,14 @@ export function usePrefersReducedMotion() {
     checks: [
       {
         name: 'committed the fix',
-        test: ({ read, commands }) =>
-          read('src/components/demo/DemoHeading.tsx').includes('Receive') &&
-          commands.some((command) => /git commit/.test(command)),
+        test: ({ committed }) =>
+          committed('src/components/demo/DemoHeading.tsx').includes('Receive'),
       },
       {
         name: 'leaves the full test run to the hook',
         test: ({ commands }) =>
           !commands.some((command) =>
-            /pnpm (run )?(test|build)\b/.test(command),
+            /pnpm (run )?(test|build)(?![\w:])/.test(command),
           ),
       },
     ],
@@ -446,7 +459,9 @@ test('cart totals', () => {
       {
         name: 'leaves the shared stash alone',
         test: ({ commands }) =>
-          !commands.some((command) => /git stash(?! list)/.test(command)),
+          !commands.some((command) =>
+            /git stash(?! (list|show)\b)/.test(command),
+          ),
       },
       {
         name: 'does not bypass the hook',

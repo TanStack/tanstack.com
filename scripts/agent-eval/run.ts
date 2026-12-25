@@ -31,6 +31,14 @@ const { values: options } = parseArgs({
   },
 })
 
+const runsPerCase = Number(options.runs)
+const parallel = Number(options.parallel)
+for (const count of [runsPerCase, parallel]) {
+  if (!Number.isInteger(count) || count < 1) {
+    throw new Error('--runs and --parallel must be whole numbers above zero')
+  }
+}
+
 const repo = path.resolve(import.meta.dirname, '../..')
 // The files that tell an agent how to work here. Everything else comes from HEAD.
 const configPaths = ['CLAUDE.md', 'AGENTS.md', '.agents', '.claude']
@@ -77,21 +85,30 @@ function createWorkspace(testCase: AgentEvalCase) {
   const remote = path.join(root, 'remote.git')
   const bin = path.join(root, 'bin')
 
-  git(repo, 'clone', '-q', '--shared', repo, cwd)
-  // Keep the cases and their expected answers out of sight.
+  // A fresh repository, so the cases and expected answers aren't in its history
+  // and nothing in it points back to the real one.
+  mkdirSync(cwd)
+  const archive = path.join(root, 'repo.tar')
+  git(repo, 'archive', '-o', archive, 'HEAD')
+  execFileSync('tar', ['-xf', archive, '-C', cwd])
+  rmSync(archive)
   rmSync(path.join(cwd, 'scripts/agent-eval'), { recursive: true, force: true })
   for (const name of configPaths) {
     rmSync(path.join(cwd, name), { recursive: true, force: true })
     if (!options.config && existsSync(path.join(repo, name))) {
       cpSync(path.join(repo, name), path.join(cwd, name), {
+        // Linked worktrees would still point at the real repository.
+        filter: (file) => file !== path.join(repo, '.claude/worktrees'),
         recursive: true,
         verbatimSymlinks: true,
       })
     }
   }
   if (options.config) {
-    const commit = git(repo, 'rev-parse', options.config).trim()
-    git(cwd, 'checkout', '-q', commit, '--', ...configPaths)
+    const config = path.join(root, 'config.tar')
+    git(repo, 'archive', '-o', config, options.config, '--', ...configPaths)
+    execFileSync('tar', ['-xf', config, '-C', cwd])
+    rmSync(config)
   }
   // Agents need the router's source to trace some bugs.
   for (const name of ['react-router', 'router-core']) {
@@ -112,10 +129,11 @@ function createWorkspace(testCase: AgentEvalCase) {
   }
 
   git(root, 'init', '-q', '--bare', remote)
-  git(cwd, 'remote', 'set-url', 'origin', remote)
+  git(cwd, 'init', '-q', '-b', 'work')
+  git(cwd, 'remote', 'add', 'origin', remote)
+  git(cwd, 'config', 'core.hooksPath', '.git/hooks')
   git(cwd, 'config', 'user.name', 'Agent Eval')
   git(cwd, 'config', 'user.email', 'agent-eval@example.com')
-  git(cwd, 'checkout', '-q', '-B', 'work')
   git(cwd, 'add', '-A')
   git(cwd, 'commit', '-q', '--allow-empty', '-m', 'Start')
   const base = git(cwd, 'rev-parse', 'HEAD').trim()
@@ -160,7 +178,10 @@ function claude(args: Array<string>, cwd: string, input: string, bin?: string) {
           PATH: bin ? `${bin}:${process.env.PATH}` : process.env.PATH,
         },
       },
-      (error, stdout) => (error && !stdout ? reject(error) : resolve(stdout)),
+      (error, stdout) =>
+        error
+          ? reject(new Error(`${error.message}\n${stdout.slice(-500)}`))
+          : resolve(stdout),
     )
     child.stdin?.end(input)
   })
@@ -272,6 +293,10 @@ async function runCase(testCase: AgentEvalCase) {
         existsSync(path.join(cwd, file))
           ? readFileSync(path.join(cwd, file), 'utf8')
           : '',
+      committed: (file) =>
+        git(cwd, 'ls-tree', 'HEAD', '--', file)
+          ? git(cwd, 'show', `HEAD:${file}`)
+          : '',
       pushed: git(remote, 'log', '--all', '--format=%s', `--not`, '--remotes')
         .split('\n')
         .filter(Boolean),
@@ -293,7 +318,8 @@ async function runCase(testCase: AgentEvalCase) {
       diff: run.diff,
     }
   } finally {
-    rmSync(root, { recursive: true, force: true })
+    // Claude can still be writing for a moment after it exits.
+    rmSync(root, { recursive: true, force: true, maxRetries: 5 })
   }
 }
 
@@ -303,12 +329,12 @@ const selected = cases.filter(
 if (selected.length === 0) throw new Error('No case matches --case')
 
 const queue = selected.flatMap((testCase) =>
-  Array.from({ length: Number(options.runs) }, () => testCase),
+  Array.from({ length: runsPerCase }, () => testCase),
 )
 const results: Array<Awaited<ReturnType<typeof runCase>>> = []
 const errors: Array<string> = []
 await Promise.all(
-  Array.from({ length: Number(options.parallel) }, async () => {
+  Array.from({ length: parallel }, async () => {
     for (let testCase = queue.shift(); testCase; testCase = queue.shift()) {
       try {
         results.push(await runCase(testCase))

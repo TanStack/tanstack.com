@@ -46,11 +46,19 @@ const HOME_NPM_STATS_STORAGE = 'npmDownloadCache'
 const HOME_NPM_STATS_KEY = 'homepage-npm-stats/v1/tanstack.json'
 const HOME_NPM_STATS_CONTENT_TYPE = 'application/json; charset=utf-8'
 const HOME_NPM_STATS_TTL_MS = 12 * 60 * 60 * 1000
+const HOME_NPM_STATS_MEMORY_TTL_MS = 5 * 60 * 1000
 const PACKAGE_BATCH_SIZE = 32
 const PACKAGE_BATCH_CONCURRENCY = 2
 
 let blobStoragePromise: Promise<BlobStorage | undefined> | undefined
 let memorySummary: HomepageNpmStatsSummary | undefined
+let memoryCheckedAt = 0
+
+export function resetHomepageNpmStatsForTest() {
+  blobStoragePromise = undefined
+  memorySummary = undefined
+  memoryCheckedAt = 0
+}
 
 function getHomepageNpmStatsBlobStorage() {
   blobStoragePromise ??= getBlobStorage(HOME_NPM_STATS_STORAGE)
@@ -230,42 +238,53 @@ async function writeHomepageNpmStatsSummary(summary: HomepageNpmStatsSummary) {
   await putCacheEntry({ cache, summary, text })
 }
 
-async function readHomepageNpmStatsSummary({
-  allowStale,
-}: {
-  allowStale: boolean
-}) {
-  if (memorySummary && (allowStale || isFreshSummary(memorySummary))) {
+async function readHomepageNpmStatsSummary() {
+  const now = Date.now()
+  if (memorySummary && now - memoryCheckedAt < HOME_NPM_STATS_MEMORY_TTL_MS) {
     return memorySummary
   }
+  // Set before any I/O so concurrent requests keep using the memory copy.
+  memoryCheckedAt = now
 
   const cache = getBlobStorageCache(HOME_NPM_STATS_STORAGE)
-  const cached = await cache?.get(HOME_NPM_STATS_KEY)
-  if (cached) {
-    const summary = readStoredHomepageNpmStatsSummary(cached.text)
+  const cached = await cache
+    ?.get(HOME_NPM_STATS_KEY)
+    .catch((error: unknown) => {
+      console.warn('[Homepage NPM Stats] Cache API read failed:', error)
+      return undefined
+    })
+  const edgeSummary = cached && readStoredHomepageNpmStatsSummary(cached.text)
+  let summary = memorySummary
+  if (edgeSummary && (!summary || edgeSummary.updatedAt > summary.updatedAt)) {
+    summary = edgeSummary
+  }
 
-    if (summary && (allowStale || isFreshSummary(summary))) {
-      memorySummary = summary
-      return summary
+  // The cron only updates the edge cache where it runs. Other locations pick
+  // up its result from the shared store once their own copy expires.
+  if (!summary || !isFreshSummary(summary)) {
+    try {
+      const storage = await getHomepageNpmStatsBlobStorage()
+      const object = await storage?.get(HOME_NPM_STATS_KEY)
+      const text = await object?.text()
+      const stored = text ? readStoredHomepageNpmStatsSummary(text) : undefined
+
+      if (
+        text &&
+        stored &&
+        (!summary || stored.updatedAt > summary.updatedAt)
+      ) {
+        summary = stored
+        await putCacheEntry({ cache, summary, text })
+      }
+    } catch (error) {
+      if (!summary) {
+        throw error
+      }
+      console.warn('[Homepage NPM Stats] Using stale summary:', error)
     }
   }
 
-  const storage = await getHomepageNpmStatsBlobStorage()
-  const object = await storage?.get(HOME_NPM_STATS_KEY)
-  if (!object) {
-    return undefined
-  }
-
-  const text = await object.text()
-  const summary = readStoredHomepageNpmStatsSummary(text)
-
-  if (!summary || (!allowStale && !isFreshSummary(summary))) {
-    return undefined
-  }
-
   memorySummary = summary
-  await putCacheEntry({ cache, summary, text })
-
   return summary
 }
 
@@ -458,11 +477,11 @@ export async function refreshHomepageNpmStatsSummary({
 }
 
 export async function getHomepageNpmStatsSummary() {
-  return (await readHomepageNpmStatsSummary({ allowStale: true })) ?? null
+  return (await readHomepageNpmStatsSummary()) ?? null
 }
 
 export async function getCachedLibraryNpmStatsSummary(libraryId: string) {
-  const summary = await readHomepageNpmStatsSummary({ allowStale: true })
+  const summary = await readHomepageNpmStatsSummary()
 
   return (
     summary?.librarySummaries.find(

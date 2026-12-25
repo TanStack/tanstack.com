@@ -382,6 +382,49 @@ it('repairs lists with a missed update as soon as a tab reconnects', async () =>
   ).toEqual([100, 0])
 })
 
+it('does not bring back records that left the list when a tab catches up', async () => {
+  const chat = await longConversation()
+  // The two oldest steps and traces of the full lists start at the same time.
+  now += 1000
+  const trace = (id: string) => ({
+    id,
+    time: now,
+    kind: 'model' as const,
+    label: id,
+  })
+  chat.state.traces = [trace('a'), trace('b')]
+  chat.startStep()
+  chat.startStep()
+  const oldest = chat.steps.at(-2)
+  for (let i = 0; i < 98; i++) {
+    now += 1000
+    chat.startStep()
+    chat.trace()
+  }
+  chat.run()
+  await chat.save()
+  const tab = await new Tab(chat, true).open()
+  chat.state.note = 'online'
+  await chat.save()
+  await tab.connect()
+
+  // While the tab is offline, the oldest ones change and then leave the lists.
+  chat.state.note = 'offline'
+  await chat.save()
+  oldest?.finish('succeeded')
+  chat.state.traces = chat.state.traces?.map((item) =>
+    item.id === 'a' ? { ...item, detail: 'changed' } : item,
+  )
+  await chat.save()
+  now += 1000
+  chat.startStep()
+  chat.trace()
+  await chat.save()
+  await tab.connect()
+  expect(tab.held.status).toBe('running')
+  expect(plain(tab.held)).toEqual(plain(chat.state))
+})
+
 it('gives every reader the same state as the full format, from any offset', async () => {
   for (const start of [1, 2, 3]) {
     seed = start

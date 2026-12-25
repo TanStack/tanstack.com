@@ -34,14 +34,24 @@ export function applyStateSnapshot<T extends StateSnapshot>(
   const usage = replaceById(previous.usageSteps, snapshot.usageSteps)
   const traces = replaceById(previous.traces, snapshot.traces)
   const runs = replaceById(previous.runs, snapshot.runs)
+  // When a list is full, a step or trace that is not newer than its oldest one
+  // has already left the list. A reader that catches up can still receive it.
+  const oldestStep = usage.kept[99]
+  const oldestTrace = traces.kept.length < 100 ? undefined : traces.kept[0]
+  const newSteps = usage.added.filter(
+    (step) => !oldestStep || step.startedAt > oldestStep.startedAt,
+  )
+  const newTraces = traces.added.filter(
+    (trace) => !oldestTrace || trace.time > oldestTrace.time,
+  )
   // These are the orders and limits the server reads the lists with.
   return {
     ...snapshot,
     changedRecordsOnly: undefined,
-    usageSteps: [...usage.added, ...usage.kept]
+    usageSteps: [...newSteps, ...usage.kept]
       .sort((a, b) => b.startedAt - a.startedAt)
       .slice(0, 100),
-    traces: [...traces.kept, ...traces.added]
+    traces: [...traces.kept, ...newTraces]
       .sort((a, b) => a.time - b.time)
       .slice(-100),
     runs: [...runs.added, ...runs.kept]

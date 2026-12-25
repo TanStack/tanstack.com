@@ -124,6 +124,8 @@ test('the cart request is skipped only while the server knows there is no cart',
             const otherTab = open('/blog')
             assert.equal((await otherTab.cart.refetch()).data, null)
             await open('/shop').add.mutateAsync(input)
+            assert.equal(browser.jar.has('tanstack_no_cart'), false)
+            location.pathname = '/blog'
             assert.equal((await otherTab.cart.refetch()).data.totalQuantity, 1)
             assert.deepEqual(await load('/blog'), one)
 

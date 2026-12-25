@@ -42,7 +42,8 @@ export async function connectedMcpServers(
     policy.allowKody && (!serverId || serverId === 'kody')
       ? readCredentials(env, userId)
       : null,
-    policy.allowMcp && serverId !== 'kody'
+    // A selected account is authorized and read by runtimeMcpAccounts below.
+    policy.allowMcp && serverId !== 'kody' && !serverId?.startsWith('mcp:')
       ? new McpAccounts(env, accountScope).configuredServers()
       : [],
   ])

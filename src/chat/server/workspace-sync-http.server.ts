@@ -104,10 +104,7 @@ export async function handleWorkspaceSync(
     return withoutCache(
       response,
       response.body.pipeThrough(
-        new TransformStream<
-          Uint8Array<ArrayBuffer>,
-          Uint8Array<ArrayBuffer>
-        >({
+        new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
           async transform(chunk, controller) {
             if (!keepAlive.test(decoder.decode(chunk))) {
               const fresh = await currentMember()

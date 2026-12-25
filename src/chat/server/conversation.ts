@@ -10466,13 +10466,7 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
                     version: skill.version,
                   })
                 await resolveTaskSkills(this.env, pluginScope, task)
-                if (
-                  [
-                    'list_connected_tools',
-                    'inspect_connected_tool',
-                    'call_connected_tool',
-                  ].includes(tool.toolName)
-                ) {
+                if (tool.toolName === 'list_connected_tools') {
                   const latest = await connectedMcpServers(
                     this.env,
                     input.userId,
@@ -10485,6 +10479,12 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
                   )
                   connections.splice(0, connections.length, ...latest)
                   inventoryRead = Promise.resolve()
+                } else if (
+                  tool.toolName === 'inspect_connected_tool' ||
+                  tool.toolName === 'call_connected_tool'
+                ) {
+                  // Known entries skip the inventory; unseen ones load it fresh.
+                  inventoryRead = undefined
                 }
               } catch (error) {
                 return stopModel(

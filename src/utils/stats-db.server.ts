@@ -101,10 +101,25 @@ function mapOssStatsRow(row: OssStatsCache): OSSStatsWithDelta {
   }
 }
 
+// Rows change every 6 hours. Only rows that exist are kept, so misses and
+// errors are retried, and the table bounds the size of the map.
+const OSS_STATS_MEMORY_TTL_MS = 5 * 60 * 1000
+const ossStatsMemory = new Map<
+  string,
+  { expiresAt: number; row: OssStatsCache }
+>()
+
 export async function getCachedOssStats(
   scopeType: OssStatsScopeType,
   scopeKey: string,
 ): Promise<OSSStatsWithDelta | null> {
+  const memoryKey = `${scopeType}:${scopeKey}`
+  const remembered = ossStatsMemory.get(memoryKey)
+
+  if (remembered && remembered.expiresAt > Date.now()) {
+    return mapOssStatsRow(remembered.row)
+  }
+
   try {
     const row = await db.query.ossStatsCache.findFirst({
       where: and(
@@ -113,7 +128,15 @@ export async function getCachedOssStats(
       ),
     })
 
-    return row ? mapOssStatsRow(row) : null
+    if (!row) {
+      return null
+    }
+
+    ossStatsMemory.set(memoryKey, {
+      expiresAt: Date.now() + OSS_STATS_MEMORY_TTL_MS,
+      row,
+    })
+    return mapOssStatsRow(row)
   } catch (error) {
     console.error(
       `[OSS Stats Cache] Error reading ${scopeType}:${scopeKey}:`,

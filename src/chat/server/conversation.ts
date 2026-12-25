@@ -549,6 +549,9 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
     }
   >
   private activityOutbox!: BotActivityOutbox
+  // Starts true: the previous instance may have stopped between writing
+  // activity and waking the sidebar.
+  private workspaceWakePending = true
   private publishing = false
   private activityPublicationPending = false
   private activityPublishing = false
@@ -599,7 +602,9 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
         )
         this.executionSessions = new ExecutionSessions(ctx.storage.sql)
         this.schedules = new ScheduleStore(ctx.storage.sql)
-        this.activityOutbox = new BotActivityOutbox(ctx.storage.sql)
+        this.activityOutbox = new BotActivityOutbox(ctx.storage.sql, () => {
+          this.workspaceWakePending = true
+        })
         initializeResultStorage(ctx.storage.sql)
         initializeTaskHistory(ctx.storage.sql)
         initializeMcpSessions(ctx.storage.sql)
@@ -1000,8 +1005,12 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
   private async flushActivity() {
     try {
       await this.activityOutbox.flush()
-      if (this.state?.identity?.workspaceId)
-        await wakeWorkspaceSync(this.env, this.state.identity.workspaceId)
+      const workspaceId = this.state?.identity?.workspaceId
+      if (!workspaceId || !this.workspaceWakePending) return
+      // Clear before waking so activity written during the wake wakes again.
+      this.workspaceWakePending = false
+      if (!(await wakeWorkspaceSync(this.env, workspaceId)))
+        this.workspaceWakePending = true
     } catch {
       // Persisted outbox survives restarts. Keep retrying beyond the alarm retry cap.
       await this.scheduleWake(Date.now() + 30_000)
@@ -1949,6 +1958,8 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
         version,
         messageCount: imported.manifest.messageCount,
       })
+      // The read mark was written outside the activity outbox.
+      this.workspaceWakePending = true
       this.state.copyActivated = true
       this.state.copyActivating = false
       await this.save()

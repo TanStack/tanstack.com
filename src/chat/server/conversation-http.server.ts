@@ -17,6 +17,8 @@ import {
   markConversationRead,
   readConversationReadVersion,
 } from './bot-activity'
+import { isSyncNamespace } from './scheduled.server'
+import { wakeWorkspaceSync } from './workspace-sync'
 import { readWorkspaceJson } from './workspace-request'
 import { WorkspaceBodyError } from './workspace-request'
 import { z } from 'zod'
@@ -403,6 +405,12 @@ export async function handleConversationSend(
         identity.conversationId,
         version,
       )
+      const env = await getHostRuntimeEnv()
+      if (isSyncNamespace(env?.WORKSPACE_SYNC))
+        await wakeWorkspaceSync(
+          { WORKSPACE_SYNC: env.WORKSPACE_SYNC },
+          workspace.data,
+        )
       return jsonResponse({
         ok: true,
         readVersion: await readConversationReadVersion(

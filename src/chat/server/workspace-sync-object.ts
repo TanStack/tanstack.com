@@ -31,9 +31,9 @@ export class WorkspaceSync extends DurableObject<WorkspaceSyncEnvironment> {
   publish(workspaceId: string) {
     return this.run(() => this.publisher.publish(workspaceId))
   }
-  read(workspaceId: string, userId: string, generation: string, query: string) {
+  canRead(workspaceId: string, userId: string, generation: string) {
     return this.run(() =>
-      this.publisher.read(workspaceId, userId, generation, query),
+      this.publisher.canRead(workspaceId, userId, generation),
     )
   }
   alarm() {

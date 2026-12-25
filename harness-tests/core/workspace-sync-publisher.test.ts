@@ -145,15 +145,12 @@ it('retires revoked membership and refuses its previous stream cursor after rejo
   const old = await publisher.snapshot('w', 'one')
   membership = undefined
   expect(await publisher.snapshot('w', 'one')).toBeUndefined()
-  expect(
-    (await publisher.read('w', 'one', old!.generation, '?offset=0')).status,
-  ).toBe(409)
+  expect(await publisher.canRead('w', 'one', old!.generation)).toBe(false)
   membership = 'member-2'
   const next = await publisher.snapshot('w', 'one')
   expect(next?.generation).not.toBe(old?.generation)
-  expect(
-    (await publisher.read('w', 'one', old!.generation, '?offset=0')).status,
-  ).toBe(409)
+  expect(await publisher.canRead('w', 'one', next!.generation)).toBe(true)
+  expect(await publisher.canRead('w', 'one', old!.generation)).toBe(false)
 })
 it('rotates a bounded generation without dropping its snapshot', async () => {
   const old = await publisher.snapshot('w', 'one')

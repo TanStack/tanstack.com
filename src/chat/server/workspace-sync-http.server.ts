@@ -7,18 +7,24 @@ import {
   readWorkspacePolicy,
   WorkspacePolicyError,
 } from '../workspace-policy.server'
+import { workspaceStreamRequest } from './workspace-sync'
 import { syncMembership } from './workspace-sync-projection'
+import type { DefaultAuthEnv } from '@durable-streams/server-cloudflare'
 import type { WorkspaceSync } from './workspace-sync-object'
 
-type SyncNamespace = {
-  getByName(id: string): Pick<WorkspaceSync, 'snapshot' | 'read'>
+type SyncEnvironment = DefaultAuthEnv & {
+  WORKSPACE_SYNC: {
+    getByName(
+      id: string,
+    ): Pick<WorkspaceSync, 'snapshot' | 'canRead' | 'publish'>
+  }
 }
-function isSyncNamespace(value: unknown): value is SyncNamespace {
+function isSyncEnvironment(env: unknown): env is SyncEnvironment {
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    'getByName' in value &&
-    typeof value.getByName === 'function'
+    typeof env === 'object' &&
+    env !== null &&
+    'WORKSPACE_SYNC' in env &&
+    'STREAMS' in env
   )
 }
 // Only SSE control events: an offset and a cursor, never workspace data.
@@ -51,7 +57,7 @@ export async function handleWorkspaceSync(
   try {
     await readWorkspacePolicy(workspace.data, user.userId)
     const env = await getHostRuntimeEnv()
-    if (!isSyncNamespace(env?.WORKSPACE_SYNC))
+    if (!isSyncEnvironment(env))
       return jsonError('Workspace sync is unavailable.', 503)
     const stub = env.WORKSPACE_SYNC.getByName(workspace.data)
     if (operation === 'snapshot') {
@@ -78,12 +84,25 @@ export async function handleWorkspaceSync(
     const cursor = url.searchParams.get('cursor')
     if (cursor) params.set('cursor', z.string().max(500).parse(cursor))
     const before = await syncMembership(workspace.data, user.userId)
-    const response = await stub.read(
-      workspace.data,
-      user.userId,
-      generation,
-      `?${params}`,
+    // Read the stream here and not through the sync object, or each open
+    // stream would also keep that object awake.
+    const read = () => workspaceStreamRequest(env, generation, {}, `?${params}`)
+    let response = (await stub.canRead(workspace.data, user.userId, generation))
+      ? await read()
+      : new Response(null, { status: 409 })
+    // The stream server ends an empty long poll after 2 seconds. Wait up to 8,
+    // so that a quiet client repeats the access checks less often.
+    for (
+      let waits = 1;
+      waits < 4 &&
+      live === 'long-poll' &&
+      response.status === 204 &&
+      !response.headers.has('Stream-Closed');
+      waits++
     )
+      response = await read()
+    // No data to protect. The next request checks access before it waits.
+    if (response.status === 204) return withoutCache(response)
     const hasAccess = async () => {
       const fresh = await auth.getCurrentUser(request)
       const membership = await syncMembership(workspace.data, user.userId)

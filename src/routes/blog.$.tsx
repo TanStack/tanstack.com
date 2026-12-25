@@ -195,7 +195,13 @@ function BlogPost() {
                                     className="flex items-center gap-3 hover:underline"
                                   >
                                     <img
-                                      src={author.avatar}
+                                      src={
+                                        author.avatar.startsWith(
+                                          'https://github.com/',
+                                        )
+                                          ? `${author.avatar}?size=132`
+                                          : author.avatar
+                                      }
                                       alt=""
                                       width={44}
                                       height={44}
@@ -237,7 +243,13 @@ function BlogPost() {
                                         className="relative hover:z-10"
                                       >
                                         <img
-                                          src={person.avatar}
+                                          src={
+                                            person.avatar.startsWith(
+                                              'https://github.com/',
+                                            )
+                                              ? `${person.avatar}?size=132`
+                                              : person.avatar
+                                          }
                                           alt=""
                                           width={44}
                                           height={44}

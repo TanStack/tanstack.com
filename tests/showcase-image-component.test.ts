@@ -43,6 +43,8 @@ test('sets loading before src so hydration does not download lazy images', () =>
     'https://9hzqfznh4u.ufs.sh/f/abc',
     'https://example.com/logo.png',
   ]) {
-    assert.match(render(src), /loading="lazy".* src(set)?="/i)
+    const markup = render(src)
+    assert.match(markup, / loading="lazy"/)
+    assert.doesNotMatch(markup, / src(set)?=.* loading=/i)
   }
 })

@@ -529,6 +529,41 @@ export async function markPackageVerified(name: string): Promise<void> {
     .where(eq(intentPackages.name, name))
 }
 
+// Bump lastSyncedAt on the verified packages whose given version is already
+// known, whatever its sync status, and return their names.
+export async function touchKnownPackages(
+  candidates: Array<{ name: string; version: string }>,
+): Promise<Array<string>> {
+  if (candidates.length === 0) return []
+
+  const rows = await db
+    .update(intentPackages)
+    .set({ lastSyncedAt: sql`now()` })
+    .where(
+      and(
+        eq(intentPackages.verified, true),
+        inArray(
+          intentPackages.name,
+          db
+            .select({ name: intentPackageVersions.packageName })
+            .from(intentPackageVersions)
+            .where(
+              or(
+                ...candidates.map((candidate) =>
+                  and(
+                    eq(intentPackageVersions.packageName, candidate.name),
+                    eq(intentPackageVersions.version, candidate.version),
+                  ),
+                ),
+              ),
+            ),
+        ),
+      ),
+    )
+    .returning({ name: intentPackages.name })
+  return rows.map((row) => row.name)
+}
+
 // Bump lastSyncedAt to now for a given package (used to throttle background refreshes)
 export async function touchPackageSyncTime(name: string): Promise<void> {
   await db

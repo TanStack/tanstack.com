@@ -52,6 +52,7 @@ export function createIntentDiscoverWorkflow(
   }).handler(async (ctx) => {
     const errors: Array<string> = []
     const discoveredPackageNames: Array<string> = []
+    const unchangedPackageNames = new Set<string>()
     let packagesVerified = 0
     let versionsEnqueued = 0
     let searchOffset = 0
@@ -68,6 +69,9 @@ export function createIntentDiscoverWorkflow(
           discoverStepOptions,
         )
         discoveredPackageNames.push(...page.packageNames)
+        for (const name of page.unchangedPackageNames ?? []) {
+          unchangedPackageNames.add(name)
+        }
         searchOffset += NPM_SEARCH_PAGE_SIZE
 
         if (searchOffset >= page.total || page.packageNames.length === 0) break
@@ -82,6 +86,10 @@ export function createIntentDiscoverWorkflow(
       MAX_NPM_SEARCH_RESULTS,
     )
     for (const packageName of packageNames) {
+      if (unchangedPackageNames.has(packageName)) {
+        packagesVerified++
+        continue
+      }
       try {
         const enqueued = await ctx.step(
           `discover-npm-package:${packageName}`,

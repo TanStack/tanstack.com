@@ -192,6 +192,34 @@ describe('example workspaces', () => {
     )
   })
 
+  test('accepts only canonical base64 for binary files', () => {
+    const parse = (source: string) =>
+      parseExampleWorkspace({
+        version: 1,
+        entry: '/src/main.ts',
+        files: { '/src/main.ts': 'export {}' },
+        binaryFiles: { '/public/favicon.ico': source },
+      })
+
+    for (const source of ['', 'AA==', 'AAA=', 'AAAA', 'AAECA/8=']) {
+      assert.deepEqual(parse(source).binaryFiles, {
+        '/public/favicon.ico': source,
+      })
+    }
+    for (const source of [
+      ' ',
+      'AA',
+      'AB==',
+      'AA AA',
+      'AAAA\n',
+      'AAECA_8=',
+      'é',
+      '\u{1F600}',
+    ]) {
+      assert.throws(() => parse(source), JSON.stringify(source))
+    }
+  })
+
   test('round-trips a WebContainer runtime without changing the workspace', () => {
     const source = JSON.stringify({
       version: 1,

@@ -52,7 +52,7 @@ export function createIntentDiscoverWorkflow(
   }).handler(async (ctx) => {
     const errors: Array<string> = []
     const discoveredPackageNames: Array<string> = []
-    const unchangedPackageNames = new Set<string>()
+    const packageNamesToCheck = new Set<string>()
     let packagesVerified = 0
     let versionsEnqueued = 0
     let searchOffset = 0
@@ -69,8 +69,11 @@ export function createIntentDiscoverWorkflow(
           discoverStepOptions,
         )
         discoveredPackageNames.push(...page.packageNames)
-        for (const name of page.unchangedPackageNames ?? []) {
-          unchangedPackageNames.add(name)
+        // Search pages can overlap, so one changed listing is enough to check.
+        for (const name of page.packageNames) {
+          if (!page.unchangedPackageNames?.includes(name)) {
+            packageNamesToCheck.add(name)
+          }
         }
         searchOffset += NPM_SEARCH_PAGE_SIZE
 
@@ -86,7 +89,7 @@ export function createIntentDiscoverWorkflow(
       MAX_NPM_SEARCH_RESULTS,
     )
     for (const packageName of packageNames) {
-      if (unchangedPackageNames.has(packageName)) {
+      if (!packageNamesToCheck.has(packageName)) {
         packagesVerified++
         continue
       }

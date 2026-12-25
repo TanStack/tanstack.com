@@ -307,7 +307,8 @@ test('a fully unchanged page skips its packages without ending pagination', asyn
               total: 251,
             }
           : {
-              packageNames: ['@example/three'],
+              // npm lists two again, now with a change
+              packageNames: ['@example/two', '@example/three'],
               unchangedPackageNames: [],
               total: 251,
             },
@@ -326,12 +327,12 @@ test('a fully unchanged page skips its packages without ending pagination', asyn
   })
 
   assert.equal(result.kind, 'completed')
-  assert.deepEqual(discovered, ['@example/three'])
+  assert.deepEqual(discovered, ['@example/two', '@example/three'])
   assert.deepEqual(result.run?.output, {
     packagesDiscovered: 3,
     githubCandidates: 0,
     packagesVerified: 3,
-    versionsEnqueued: 1,
+    versionsEnqueued: 2,
     errors: [],
   })
 })

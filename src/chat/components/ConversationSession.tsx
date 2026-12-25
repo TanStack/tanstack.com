@@ -30,7 +30,7 @@ import {
 } from 'react'
 import { useChat, type SubscribeConnectionAdapter } from '@tanstack/ai-react'
 import { Popover } from '@base-ui/react/popover'
-import { durableStreamConnection } from '@durable-streams/tanstack-ai-transport'
+import { conversationSubscription } from '../client/conversation-subscription'
 import {
   ArrowCounterClockwiseIcon,
   ArrowUpIcon,
@@ -463,14 +463,11 @@ export function ConversationSession({
     : undefined
   const displayedMessages = useRef(initialHistory.messages)
   const connection = useMemo<SubscribeConnectionAdapter>(() => {
-    const durable = durableStreamConnection({
-      sendUrl: apiUrl(`${path}/send`),
-      readUrl: apiUrl(`${path}/stream`),
+    const subscribe = conversationSubscription({
+      url: apiUrl(`${path}/stream`),
       initialOffset: initialHistory.streamOffset,
-      emitSnapshotOnSubscribe: false,
+      readHistory: () => api<History>(`${path}/history`),
     })
-    const subscribe =
-      durable.subscribe as SubscribeConnectionAdapter['subscribe']
     return {
       subscribe: async function* (signal) {
         for await (const chunk of subscribe(signal))

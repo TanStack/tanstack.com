@@ -180,6 +180,8 @@ test('external blog posts are served from the shared cache while the feed is slo
       await new Promise((resolve) => setTimeout(resolve, 50))
       assert.deepEqual(await getSlugs(stale), ['tkdodo-first'], name)
       assert.equal(feedRequests, 1, `${name}: the feed is not retried at once`)
+      await getSlugs(stale + 2 * MINUTE_MS)
+      await waitFor(() => feedRequests === 2)
     }
     respond = (response) => response.end(feed('second'))
     await newIsolate()

@@ -3,7 +3,6 @@ import type { LibraryId } from '~/libraries'
 import { getBlobStorageCache } from '~/server/runtime/blob-storage.server'
 import { scheduleHostRuntimeTask } from '~/server/runtime/host.server'
 import { normalizeBlogAuthors, type BlogCardPost } from '~/utils/blog-format'
-import { fetchCached } from '~/utils/cache.server'
 
 const DEFAULT_STANDARD_SITE_TIMEOUT_MS = 5000 // 5 seconds
 const DEFAULT_STANDARD_SITE_CACHE_TTL_MS = 60 * 60 * 1000 // 1 hour
@@ -37,6 +36,10 @@ type StoredExternalBlogPosts = {
 }
 
 const storedPostsBySource = new Map<string, StoredExternalBlogPosts>()
+const latestRefreshBySource = new Map<
+  string,
+  { startedAt: number; posts: Promise<Array<BlogCardPost>> }
+>()
 
 type ExternalLibraryId = Extract<LibraryId, 'query' | 'router'>
 
@@ -420,41 +423,50 @@ async function writeStoredPosts(key: string, stored: StoredExternalBlogPosts) {
   }
 }
 
-// fetchCached shares one refresh between concurrent requests, and remembers its
-// result, including a failure, so the feed is tried at most once per retry
-// window in each isolate.
+// Concurrent requests share one refresh. Its result is kept, including a failure,
+// so each isolate tries the feed at most once per retry window. Not fetchCached:
+// its expiry depends on a timer that Workers drop when the request ends, so a
+// failure could stay cached.
 function refreshExternalBlogPosts(
   source: ExternalBlogSource,
   key: string,
   fallback: Array<BlogCardPost>,
 ) {
-  return fetchCached({
-    key,
-    ttl: DEFAULT_EXTERNAL_BLOG_RETRY_MS,
-    fn: async () => {
-      try {
-        const posts = await fetchStandardSiteBlogPosts(source)
+  const latest = latestRefreshBySource.get(key)
+  if (latest && Date.now() - latest.startedAt < DEFAULT_EXTERNAL_BLOG_RETRY_MS)
+    return latest.posts
 
-        if (!posts.length) {
-          throw new Error('The feed returned no usable posts')
-        }
+  const posts = loadExternalBlogPosts(source, key, fallback)
+  latestRefreshBySource.set(key, { startedAt: Date.now(), posts })
+  return posts
+}
 
-        const stored = { refreshedAt: Date.now(), posts }
-        storedPostsBySource.set(key, stored)
+async function loadExternalBlogPosts(
+  source: ExternalBlogSource,
+  key: string,
+  fallback: Array<BlogCardPost>,
+) {
+  try {
+    const posts = await fetchStandardSiteBlogPosts(source)
 
-        const write = () => writeStoredPosts(key, stored)
-        if (!scheduleHostRuntimeTask(write)) await write()
+    if (!posts.length) {
+      throw new Error('The feed returned no usable posts')
+    }
 
-        return posts
-      } catch (error) {
-        console.warn(
-          `Unable to load external blog posts from ${source.name}`,
-          error,
-        )
-        return fallback
-      }
-    },
-  })
+    const stored = { refreshedAt: Date.now(), posts }
+    storedPostsBySource.set(key, stored)
+
+    const write = () => writeStoredPosts(key, stored)
+    if (!scheduleHostRuntimeTask(write)) await write()
+
+    return posts
+  } catch (error) {
+    console.warn(
+      `Unable to load external blog posts from ${source.name}`,
+      error,
+    )
+    return fallback
+  }
 }
 
 async function fetchExternalBlogPostsForSource(source: ExternalBlogSource) {

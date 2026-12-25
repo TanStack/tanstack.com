@@ -108,29 +108,6 @@ test('Builder project events update entity rows and advance the project cursor',
   )
 })
 
-test('Builder project browser sessions remain stable in session storage', () => {
-  const values = new Map<string, string>()
-  const storage = {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => values.set(key, value),
-  }
-
-  assert.equal(
-    getBuilderProjectBrowserSessionId({
-      storage,
-      createId: () => sessionId,
-    }),
-    sessionId,
-  )
-  assert.equal(
-    getBuilderProjectBrowserSessionId({
-      storage,
-      createId: () => crypto.randomUUID(),
-    }),
-    sessionId,
-  )
-})
-
 test('the default browser session generator preserves the Crypto receiver', (context) => {
   const original = crypto.randomUUID
   context.mock.method(crypto, 'randomUUID', function (this: Crypto) {

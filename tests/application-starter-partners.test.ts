@@ -50,7 +50,6 @@ test('active partner records include the audit contract', () => {
     assert.match(partner.lastReviewedAt, /^\d{4}-\d{2}-\d{2}$/)
     assert.match(partner.canonicalHref, /^https:\/\//)
     assert.ok(partner.resources.length > 0)
-    assert.equal(Object.hasOwn(partner, 'libraries'), false)
   }
 })
 

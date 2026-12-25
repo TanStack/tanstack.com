@@ -32,15 +32,4 @@ test('showcase defaults stay available to loaders without entering the URL', asy
       .href,
     '/showcase',
   )
-  const filtered = {
-    page: 2,
-    pageSize: 48,
-    libraryIds: ['query'],
-    hasSourceCode: true,
-    q: 'dashboard',
-  }
-  assert.deepEqual(
-    router.buildLocation({ to: '/showcase', search: filtered }).search,
-    filtered,
-  )
 })

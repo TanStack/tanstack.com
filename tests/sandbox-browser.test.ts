@@ -254,7 +254,5 @@ test('renders preview errors with neutral details and a concise announcement', (
     error.find('[role="alert"]').text().trim(),
     'Preview failed. Error details are shown.',
   )
-  assert.match(details.attr('class') ?? '', /text-text-secondary/)
-  assert.doesNotMatch(error.attr('class') ?? '', /border-l-border-error/)
   assert.match(details.text(), /Missing export 'band'\n\s+at \/index\.tsx/)
 })

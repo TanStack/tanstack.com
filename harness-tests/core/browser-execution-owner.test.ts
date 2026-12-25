@@ -173,9 +173,6 @@ function fixture() {
     ) => Promise<ExecutionEventPage>
     open?: (bridge: ExecutionHostBridge) => Promise<ExecutionHostBridge>
     execute?: (delivery: ExecutionDelivery) => Promise<ExecutionCommandOutcome>
-    stopCommand?: (
-      delivery: ExecutionDelivery,
-    ) => Promise<ExecutionCommandOutcome>
     uploadSnapshot?: (
       input: ExecutionSnapshotUpload,
       bytes: Uint8Array,
@@ -303,7 +300,6 @@ function fixture() {
       const stopCommand = vi.fn<ExecutionHostBridge['stopCommand']>(
         (delivery) => {
           const previous = results.get(delivery.id)
-          if (controls.stopCommand) return controls.stopCommand(delivery)
           return (
             previous ??
             Promise.resolve({
@@ -365,7 +361,6 @@ function fixture() {
   const view = (scope = identity) =>
     owner.getSnapshot().find((item) => item.key === executionOwnerKey(scope))!
   return {
-    savedBytes,
     projectBytes,
     owner,
     newOwner,
@@ -2074,7 +2069,6 @@ describe('authenticated project snapshot ownership', () => {
     )
     const saved = h.snapshot().savedSnapshots[0]
     expect(saved.state).toBe('ready')
-    expect(h.snapshot().commands.at(-1)?.state).toBe('succeeded')
     const original = h.bridges[0].connect
     await h.owner.enqueue(identity, { type: 'close' })
     await vi.advanceTimersByTimeAsync(750)

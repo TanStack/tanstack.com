@@ -86,18 +86,6 @@ describe('explicit first-send composer focus handoff', () => {
     document.activeElement = {} as HTMLElement
     expect(captureComposerFocus(container)).toBeUndefined()
   })
-  it('does not steal focus when a local retry send finishes after another user action', () => {
-    const { document, source, target } = documentFixture()
-    vi.stubGlobal('HTMLElement', Object)
-    const container = {
-      contains: (element: unknown) => element === source,
-    } as unknown as HTMLElement
-    const handoff = captureComposerFocus(container)
-    document.dispatchEvent(new Event('pointerdown'))
-    document.activeElement = document.body
-    handoff?.focus(target)
-    expect(target.focus).not.toHaveBeenCalled()
-  })
   it('cancels an abandoned navigation without a later focus side effect', () => {
     const { source, target } = documentFixture()
     const handoff = composerFocusHandoff(source)

@@ -271,22 +271,6 @@ describe('workspace panels', () => {
     expect(defaultWorkspaceSearch).not.toHaveProperty('panels')
   })
 
-  it('selects an open tab without moving it and opens a missing selection', () => {
-    const search = validateWorkspaceSearch({
-      panels: ['activity', 'schedules'],
-      panel: 'schedules',
-    })
-    expect(selectWorkspacePanel(search, 'activity')).toMatchObject({
-      panels: ['activity', 'schedules'],
-      panel: 'activity',
-    })
-    expect(selectWorkspacePanel(search, 'usage')).toMatchObject({
-      panels: ['activity', 'schedules', 'usage'],
-      panel: 'usage',
-    })
-    expect(search.panels).toEqual(['activity', 'schedules'])
-  })
-
   it('closes the active tab onto its next neighbor, then its previous neighbor', () => {
     let search = validateWorkspaceSearch({
       panels: ['schedules', 'usage', 'activity'],

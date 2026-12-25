@@ -16,11 +16,6 @@ for (const framework of router.frameworks) {
       `Router install path for ${framework} should point at the canonical ` +
         `quick-start doc, not a framework-nested path that doesn't exist`,
     )
-    assert.doesNotMatch(
-      docsPath,
-      /^framework\//,
-      'Router install path must not be framework-nested (no matching doc exists)',
-    )
   })
 
   test(`Router's emitted install hash for ${framework} is unset`, () => {

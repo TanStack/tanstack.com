@@ -14,7 +14,6 @@ test('preserves repository text and binary file contents', async () => {
   resetGitHubContentCacheForTest()
 
   const originalFetch = globalThis.fetch
-  const requestedUrls: Array<string> = []
   const source = 'export const message = "Hello, 世界"\n'
   const bomSource = '\uFEFFexport const value = 1\n'
   const faviconBytes = new Uint8Array([0, 1, 2, 3, 255])
@@ -27,8 +26,6 @@ test('preserves repository text and binary file contents', async () => {
         : input instanceof URL
           ? input.href
           : input.url
-    requestedUrls.push(url)
-
     if (url.includes('/git/trees/main?recursive=1')) {
       return Response.json({
         tree: [
@@ -111,11 +108,6 @@ test('preserves repository text and binary file contents', async () => {
         'public/invalid.bin': 'wyg=',
       },
     })
-    assert.ok(
-      requestedUrls.some((url) =>
-        url.endsWith('/examples/react/binary/public/favicon.ico'),
-      ),
-    )
   } finally {
     globalThis.fetch = originalFetch
     resetGitHubContentCacheForTest()

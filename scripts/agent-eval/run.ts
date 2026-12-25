@@ -326,7 +326,10 @@ async function runCase(testCase: AgentEvalCase) {
 const selected = cases.filter(
   (testCase) => !options.case || options.case.includes(testCase.id),
 )
-if (selected.length === 0) throw new Error('No case matches --case')
+const unknown = options.case?.filter(
+  (id) => !cases.some((testCase) => testCase.id === id),
+)
+if (unknown?.length) throw new Error(`Unknown --case: ${unknown.join(', ')}`)
 
 const queue = selected.flatMap((testCase) =>
   Array.from({ length: runsPerCase }, () => testCase),

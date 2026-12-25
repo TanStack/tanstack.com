@@ -41,6 +41,7 @@ import {
   toIsoDayUtc,
 } from './npm-download-ranges'
 import { isNpmPackageName } from './schemas'
+import { scheduleHostRuntimeTask } from '~/server/runtime/host.server'
 import {
   MAX_NPM_STATS_GROUPS,
   MAX_NPM_STATS_PACKAGES_PER_GROUP,
@@ -66,6 +67,13 @@ const MAX_NPM_STATS_CHUNK_FETCH_CONCURRENCY = 8
 const MAX_NPM_STATS_RANGE_DAYS = 12 * 366
 
 const NPM_RATE_LIMIT_COOLDOWN_MS = 60_000
+
+// Workers open 6 connections per request, so this includes time spent queued.
+const NPM_FETCH_TIMEOUT_MS = 10_000
+// How long a page waits for newer numbers when it already has recent ones.
+const NPM_CACHED_WAIT_MS = 2_000
+const NPM_RETRY_MS = 60_000
+const MAX_NPM_RETRY_ENTRIES = 1_000
 
 /**
  * Shared 429 gate for api.npmjs.org.
@@ -101,6 +109,125 @@ const npmRateLimit = {
       `[npm stats] rate limited; pausing npm download fetches for ${Math.round(cooldownMs / 1000)}s`,
     )
   },
+}
+
+type NpmDownloadRangeRequest = {
+  packageName: string
+  startDate: string
+  endDate: string
+  isCurrentYear: boolean
+}
+
+function getNpmDownloadRangeKey(req: NpmDownloadRangeRequest) {
+  return `${req.packageName}|${req.startDate}|${req.endDate}|daily`
+}
+
+/** Ranges npm recently failed to answer, and when to ask for them again. */
+const npmRetryAt = new Map<string, number>()
+
+function noteNpmFailure(key: string) {
+  npmRetryAt.delete(key)
+  npmRetryAt.set(key, Date.now() + NPM_RETRY_MS)
+
+  if (npmRetryAt.size > MAX_NPM_RETRY_ENTRIES) {
+    const [oldestKey] = npmRetryAt.keys()
+    npmRetryAt.delete(oldestKey)
+  }
+}
+
+/** Fetches and stores one range. Undefined means npm has no such package. */
+async function fetchNpmDownloadRange(req: NpmDownloadRangeRequest) {
+  const response = await fetch(
+    `https://api.npmjs.org/downloads/range/${req.startDate}:${req.endDate}/${encodeURIComponent(req.packageName)}`,
+    {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'TanStack-Stats',
+      },
+      // Also covers a body that stalls after the headers.
+      signal: AbortSignal.timeout(NPM_FETCH_TIMEOUT_MS),
+    },
+  )
+
+  npmRateLimit.noteResponse(response)
+
+  if (response.status === 404) return undefined
+  if (!response.ok) throw new Error(`NPM API error: ${response.status}`)
+
+  const downloads = getNpmDailyDownloadsFromResponse(await response.json())
+
+  if (!hasCompleteDailyCoverage(downloads, req.startDate, req.endDate)) {
+    throw new Error(
+      `NPM API returned incomplete range ${downloads[0]?.day ?? 'empty'}:${downloads.at(-1)?.day ?? 'empty'} for ${req.startDate}:${req.endDate}`,
+    )
+  }
+
+  const chunk = {
+    packageName: req.packageName,
+    dateFrom: req.startDate,
+    dateTo: req.endDate,
+    binSize: 'daily',
+    totalDownloads: downloads.reduce((sum, point) => sum + point.downloads, 0),
+    dailyData: downloads,
+    isImmutable: !req.isCurrentYear,
+  }
+
+  const { setCachedNpmDownloadChunk } =
+    await import('./npm-download-cache.server')
+  await setCachedNpmDownloadChunk(chunk)
+
+  return chunk
+}
+
+const pendingNpmRanges = new Map<
+  string,
+  { startedAt: number; chunk: ReturnType<typeof fetchNpmDownloadRange> }
+>()
+
+/**
+ * Concurrent requests share one npm call per range.
+ *
+ * In Workers the call belongs to the request that started it, and never settles
+ * if that request is cut off. So an old call is not joined, and whoever joins
+ * one stops waiting on a timer of its own.
+ */
+function loadNpmDownloadRange(req: NpmDownloadRangeRequest) {
+  const key = getNpmDownloadRangeKey(req)
+  const now = Date.now()
+
+  for (const [pendingKey, pending] of pendingNpmRanges) {
+    if (now - pending.startedAt < NPM_FETCH_TIMEOUT_MS) break
+    pendingNpmRanges.delete(pendingKey)
+  }
+
+  const shared = pendingNpmRanges.get(key)
+  if (shared) return waitAtMost(shared.chunk, NPM_FETCH_TIMEOUT_MS)
+
+  const pending = { startedAt: now, chunk: fetchNpmDownloadRange(req) }
+  const clear = () => {
+    if (pendingNpmRanges.get(key) === pending) pendingNpmRanges.delete(key)
+  }
+  pendingNpmRanges.set(key, pending)
+  pending.chunk.then(clear, clear)
+
+  return pending.chunk
+}
+
+async function waitAtMost<T>(work: Promise<T>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`npm did not answer within ${ms}ms`)),
+          ms,
+        )
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -589,8 +716,17 @@ function getEmptyOSSStats(): OSSStatsWithDelta {
  * Fetch NPM download data for multiple packages in bulk
  * Optimized to handle all packages in a single request with batch cache lookup
  * and parallel NPM API fetching. Current year data is cached daily.
+ *
+ * With `preferCached`, slow or recently failed refreshes do not hold up data
+ * that is already cached.
  */
-export async function fetchNpmDownloadsBulkData({ data }: { data: unknown }) {
+export async function fetchNpmDownloadsBulkData({
+  data,
+  preferCached = false,
+}: {
+  data: unknown
+  preferCached?: boolean
+}) {
   const { packageGroups, startDate, endDate } =
     parseNpmDownloadsBulkRequest(data)
 
@@ -598,19 +734,14 @@ export async function fetchNpmDownloadsBulkData({ data }: { data: unknown }) {
   const {
     getBatchNpmDownloadChunks,
     getLatestNpmDownloadChunksBeforeRangeEnd,
-    setCachedNpmDownloadChunk,
   } = await import('./npm-download-cache.server')
 
   const today = new Date().toISOString().substring(0, 10)
   const currentYear = new Date().getFullYear().toString()
 
   // Collect all unique package/year combinations needed
-  interface ChunkRequest {
-    packageName: string
+  interface ChunkRequest extends NpmDownloadRangeRequest {
     year: string
-    startDate: string
-    endDate: string
-    isCurrentYear: boolean
   }
 
   type DownloadChunk = {
@@ -622,10 +753,6 @@ export async function fetchNpmDownloadsBulkData({ data }: { data: unknown }) {
     totalDownloads: number
     isImmutable: boolean
     updatedAt?: string
-  }
-
-  function getChunkCacheKey(req: ChunkRequest) {
-    return `${req.packageName}|${req.startDate}|${req.endDate}|daily`
   }
 
   const chunkRequests: ChunkRequest[] = []
@@ -664,6 +791,7 @@ export async function fetchNpmDownloadsBulkData({ data }: { data: unknown }) {
   // Identify chunks that need to be fetched from NPM API
   const chunksToFetch: ChunkRequest[] = []
   const resultChunks = new Map<string, DownloadChunk>()
+  const failedKeys = new Set<string>()
 
   for (const req of chunkRequests) {
     const cacheKey = `${req.packageName}|${req.startDate}|${req.endDate}|daily`
@@ -704,119 +832,67 @@ export async function fetchNpmDownloadsBulkData({ data }: { data: unknown }) {
       })),
     )
 
-    const fetchedResults = await mapWithConcurrency(
-      chunksToFetch,
+    for (const [key, chunk] of fallbackChunks) {
+      resultChunks.set(key, chunk)
+    }
+
+    const chunksToRefresh = chunksToFetch.filter((req) => {
+      const key = getNpmDownloadRangeKey(req)
+      const retryAt = npmRetryAt.get(key) ?? 0
+      return !(preferCached && fallbackChunks.has(key) && Date.now() < retryAt)
+    })
+    let lastAnswerAt = Date.now()
+
+    const refresh = mapWithConcurrency(
+      chunksToRefresh,
       MAX_NPM_STATS_CHUNK_FETCH_CONCURRENCY,
       async (req) => {
-        const cacheKey = getChunkCacheKey(req)
-        const fallbackChunk = fallbackChunks.get(cacheKey)
+        const key = getNpmDownloadRangeKey(req)
 
         try {
           if (npmRateLimit.isCoolingDown()) {
             throw new Error('NPM API cooling down after rate limit')
           }
-
-          const response = await fetch(
-            `https://api.npmjs.org/downloads/range/${req.startDate}:${req.endDate}/${encodeURIComponent(req.packageName)}`,
-            {
-              headers: {
-                Accept: 'application/json',
-                'User-Agent': 'TanStack-Stats',
-              },
-            },
-          )
-
-          npmRateLimit.noteResponse(response)
-
-          if (!response.ok) {
-            if (response.status === 404) {
-              if (fallbackChunk) {
-                return {
-                  key: cacheKey,
-                  data: fallbackChunk,
-                }
-              }
-
-              return {
-                key: cacheKey,
-                data: {
-                  packageName: req.packageName,
-                  dateFrom: req.startDate,
-                  dateTo: req.endDate,
-                  binSize: 'daily',
-                  dailyData: [],
-                  totalDownloads: 0,
-                  isImmutable: !req.isCurrentYear,
-                },
-              }
-            }
-            throw new Error(`NPM API error: ${response.status}`)
+          // Two full rounds of timeouts: do not sit through the rest.
+          if (Date.now() - lastAnswerAt >= 2 * NPM_FETCH_TIMEOUT_MS) {
+            throw new Error('NPM API is not answering')
           }
 
-          const result = await response.json()
-          const downloads = getNpmDailyDownloadsFromResponse(result)
-
-          if (
-            !hasCompleteDailyCoverage(downloads, req.startDate, req.endDate)
-          ) {
-            throw new Error(
-              `NPM API returned incomplete range ${downloads[0]?.day ?? 'empty'}:${downloads.at(-1)?.day ?? 'empty'} for ${req.startDate}:${req.endDate}`,
-            )
-          }
-
-          const chunkData = {
-            packageName: req.packageName,
-            dateFrom: req.startDate,
-            dateTo: req.endDate,
-            binSize: 'daily',
-            totalDownloads: downloads.reduce(
-              (sum, point) => sum + point.downloads,
-              0,
-            ),
-            dailyData: downloads,
-            isImmutable: !req.isCurrentYear,
-          }
-
-          await setCachedNpmDownloadChunk(chunkData)
-
-          return {
-            key: cacheKey,
-            data: chunkData,
-          }
+          const chunk = await loadNpmDownloadRange(req)
+          lastAnswerAt = Date.now()
+          npmRetryAt.delete(key)
+          if (chunk) resultChunks.set(key, chunk)
         } catch (error) {
           console.error(
             `Failed to fetch ${req.packageName} ${req.year}:`,
             error,
           )
-
-          if (fallbackChunk) {
-            console.warn(
-              `[NPM Download Chunks] Using fallback ${fallbackChunk.dateFrom}:${fallbackChunk.dateTo} for ${req.packageName} ${req.startDate}:${req.endDate}`,
-            )
-            return {
-              key: cacheKey,
-              data: fallbackChunk,
-            }
-          }
-
-          // Return empty data on error
-          return {
-            key: cacheKey,
-            data: {
-              packageName: req.packageName,
-              dateFrom: req.startDate,
-              dateTo: req.endDate,
-              binSize: 'daily',
-              dailyData: [],
-              totalDownloads: 0,
-              isImmutable: !req.isCurrentYear,
-            },
-          }
+          noteNpmFailure(key)
+          if (!fallbackChunks.has(key)) failedKeys.add(key)
         }
       },
     )
-    for (const result of fetchedResults) {
-      resultChunks.set(result.key, result.data)
+    // Lets the refresh finish after an early response or a visitor who leaves.
+    scheduleHostRuntimeTask(() => refresh)
+
+    const yesterday = addUtcDays(today, -1)
+    const hasRecentData = chunksToRefresh.every((req) => {
+      const fallback = fallbackChunks.get(getNpmDownloadRangeKey(req))
+      return fallback && fallback.dateTo >= yesterday
+    })
+
+    if (preferCached && hasRecentData) {
+      await waitAtMost(refresh, NPM_CACHED_WAIT_MS).catch(() => {
+        // Later pages use the cached data at once until these calls succeed.
+        for (const req of chunksToRefresh) {
+          const key = getNpmDownloadRangeKey(req)
+          if (resultChunks.get(key) === fallbackChunks.get(key)) {
+            noteNpmFailure(key)
+          }
+        }
+      })
+    } else {
+      await refresh
     }
   }
 
@@ -855,6 +931,12 @@ export async function fetchNpmDownloadsBulkData({ data }: { data: unknown }) {
         name: pkg.name,
         hidden: pkg.hidden,
         downloads: correctedDownloads,
+        // npm failed and nothing is cached, so part of the range is missing.
+        incomplete: chunkRequests.some(
+          (req) =>
+            req.packageName === pkg.name &&
+            failedKeys.has(getNpmDownloadRangeKey(req)),
+        ),
       }
     })
 
@@ -870,7 +952,7 @@ export async function fetchNpmDownloadsBulkData({ data }: { data: unknown }) {
 }
 
 export async function fetchNpmDownloadsBulk({ data }: { data: unknown }) {
-  const results = await fetchNpmDownloadsBulkData({ data })
+  const results = await fetchNpmDownloadsBulkData({ data, preferCached: true })
 
   setResponseHeaders(
     new Headers({

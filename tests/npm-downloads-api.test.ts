@@ -28,7 +28,7 @@ test('delegates unique packages and dates to the shared download loader', async 
       })
       return [
         {
-          packages: [{ name, downloads, hidden: undefined }],
+          packages: [{ name, downloads, hidden: undefined, incomplete: false }],
           start: payload.startDate,
           end: payload.endDate,
           error: null,

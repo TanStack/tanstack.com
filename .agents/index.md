@@ -32,18 +32,30 @@ Inspired by https://github.com/DietrichGebert/ponytail
 ## Essentials
 
 - Package manager: `pnpm`
-- Run `pnpm test` before commits not after every tiny edit
+- The commit hook runs `pnpm test`, so don't also run it yourself before you commit. While you work, run only the tests that cover your change. If the hook fails, never bypass it.
 - Don't run builds or tests after every change. This is a visual site; assume changes work unless reported otherwise.
 - Rely on `tsc` or your built-in LSP integration (hopefully you have this)
-- **Typesafety is paramount.** Never cast types; fix at source instead. See [typescript.md](./typescript.md).
+- **Typesafety is paramount.** Never cast types; fix at source instead. See `.agents/typescript.md`.
+- Don't use a bare `git stash`. Every worktree of this repo shares one stash, so you can pop someone else's work.
+
+## Easy to miss
+
+Agents have repeatedly got these wrong here:
+
+- **Crashes:** find out how the bad value came about before you guard against it. Then search for other places with the same cause, and fix them or list them in your reply.
+- **Links from outside:** anything from npm, GitHub, users or an API can be a `javascript:` URL. Check it with `isSafeHref` from `~/utils/url-boundary` before you render or open it.
+- **Shared queries:** when you change a component's query options, make the same change in the route loader that prefetches them. If they differ, the page fetches twice.
+- **Motion:** animations, carousels and tickers that play by themselves must not start for visitors who prefer reduced motion, and must stop if they turn that on later. Use `usePrefersReducedMotion` from `~/utils/usePrefersReducedMotion`. Motion's `useReducedMotion` doesn't follow later changes. Plain text that has to stay correct, such as "12s ago", should keep updating.
 
 ## Topic Guides
 
-- [TypeScript Conventions](./typescript.md): Type inference, casting rules, generic naming
-- [TanStack Patterns](./tanstack-patterns.md): Loaders, server functions, environment shaking
-- [UI Style Guide](./ui-style.md): Visual design principles for 2026
-- [Workflow](./workflow.md): Build commands, debugging, Playwright
-- [Analytics](./analytics.md): GA4 event taxonomy, funnel definition, custom dimensions
+These files are in `.agents/`. Read the ones that apply before you start.
+
+- [TypeScript Conventions](/.agents/typescript.md): Type inference, casting rules, generic naming
+- [TanStack Patterns](/.agents/tanstack-patterns.md): Loaders, server functions, environment shaking
+- [UI Style Guide](/.agents/ui-style.md): Visual design principles for 2026
+- [Workflow](/.agents/workflow.md): Build commands, debugging, Playwright
+- [Analytics](/.agents/analytics.md): GA4 event taxonomy, funnel definition, custom dimensions
 
 ## Writing and documentation
 
@@ -57,6 +69,11 @@ headline or subhead; examples and linked documentation can carry that detail.
 Keep API references and technical guides precise and approachable. Preserve
 identifiers and explain actual behavior and relevant limitations without
 imposing the marketing voice on reference documentation.
+
+Write only what your source says. Don't fill gaps with a likely reason, benefit
+or explanation of an option, even a harmless one. Leave it out of the text and
+ask about it in your reply. Explain a technical term in plain words in the
+sentence where it first appears.
 
 Read relevant implementation, contracts, and examples before changing product
 claims. Keep capabilities, measurements, guarantees, and comparisons accurate.

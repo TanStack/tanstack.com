@@ -284,8 +284,14 @@ async function readHomepageNpmStatsSummary() {
     }
   }
 
-  memorySummary = summary
-  return summary
+  // A refresh can store a newer summary in memory while this read waits.
+  if (
+    summary &&
+    (!memorySummary || summary.updatedAt > memorySummary.updatedAt)
+  ) {
+    memorySummary = summary
+  }
+  return memorySummary
 }
 
 function chunkPackageNames(packageNames: Array<string>) {

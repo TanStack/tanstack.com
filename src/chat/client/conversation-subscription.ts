@@ -1,4 +1,9 @@
-import { BackoffDefaults, FetchError, stream } from '@durable-streams/client'
+import {
+  BackoffDefaults,
+  DurableStreamError,
+  FetchError,
+  stream,
+} from '@durable-streams/client'
 import type { JsonBatch } from '@durable-streams/client'
 import { EventType, type StreamChunk } from '@tanstack/ai'
 import { ApiError } from '../components/WorkspaceApi'
@@ -84,6 +89,7 @@ export function conversationSubscription({
     previous = new Promise((resolve) => (release = resolve))
     let attempt = new AbortController()
     let failures = 0
+    let unreadable = 0
     let restart = false
     let replaced = false
     let wake = () => {}
@@ -111,20 +117,14 @@ export function conversationSubscription({
         let ended = false
         let failure: unknown
         const end = (error?: unknown) => {
-          if (connection.signal.aborted) return
           ended = true
           failure = error
           wake()
         }
-        // The stream client closes the connection of a hidden tab.
-        const onSilence = () => {
-          if (!document.hidden) end()
-        }
-        let silence = setTimeout(onSilence, silenceMs)
+        let silence = setTimeout(end, silenceMs)
         const active = () => {
           clearTimeout(silence)
-          if (!connection.signal.aborted)
-            silence = setTimeout(onSilence, silenceMs)
+          if (!connection.signal.aborted) silence = setTimeout(end, silenceMs)
         }
         stream<StreamChunk>({
           url: new URL(url, window.location.href),
@@ -136,15 +136,21 @@ export function conversationSubscription({
           // Count bytes, because a long backlog can take minutes to read.
           fetch: async (input, init) => {
             const response = await fetch(input, init)
-            active()
+            let empty = response.ok
             const body = response.body?.pipeThrough(
               new TransformStream<
                 Uint8Array<ArrayBuffer>,
                 Uint8Array<ArrayBuffer>
               >({
                 transform(bytes, controller) {
+                  empty = false
                   active()
                   controller.enqueue(bytes)
+                },
+                // The server always sends something. The stream client would
+                // take an empty answer as no news and skip what was cut off.
+                flush(controller) {
+                  if (empty) controller.error(new TypeError('Empty response'))
                 },
               }),
             )
@@ -154,7 +160,6 @@ export function conversationSubscription({
           .then((response) => {
             response.closed.then(() => end(), end)
             const unsubscribe = response.subscribeJson((batch) => {
-              if (connection.signal.aborted) return
               batches.push(batch)
               wake()
             })
@@ -205,7 +210,13 @@ export function conversationSubscription({
           clearTimeout(silence)
           connection.abort()
         }
-        if (isPermanent(failure)) throw failure
+        // A cut can break the JSON once. The same data that never parses is a bug.
+        unreadable =
+          failure instanceof DurableStreamError &&
+          failure.code === 'PARSE_ERROR'
+            ? unreadable + 1
+            : 0
+        if (unreadable === 5 || isPermanent(failure)) throw failure
         failures = restart || Date.now() - started > 10_000 ? 0 : failures + 1
         const requested = retryAfterMs(failure)
         const delay = Math.min(maxDelayMs, 500 * 2 ** failures)

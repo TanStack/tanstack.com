@@ -1532,6 +1532,12 @@ export function ConversationSession({
                 : `${names[selection.provider] ?? selection.provider} / ${selection.model}`
             }}
           />
+          {chat.connectionStatus === 'error' && (
+            <div className="error" role="alert">
+              <WarningCircleIcon aria-hidden size={17} />
+              Live updates stopped. Reload the page to continue.
+            </div>
+          )}
           {((!retryEditing && pendingSend.error) ||
             error ||
             (!turns.length && (h?.error || chat.error))) && (

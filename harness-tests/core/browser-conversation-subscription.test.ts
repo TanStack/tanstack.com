@@ -20,6 +20,8 @@ let requests: number
 let histories: number
 let headers: Record<string, string>
 let slowBacklog: boolean
+let unreadable: boolean
+let random: (() => number) | undefined
 let readHistory: (signal: AbortSignal) => Promise<History>
 let client: ChatClient | undefined
 const connections = new Set<{
@@ -102,7 +104,7 @@ const history = (content: string): History => ({
   traces: [],
   approvals: [],
 })
-function open(onChunk?: () => void) {
+function open(onChunk?: (chunk: StreamChunk) => void) {
   const chat = new ChatClient({
     onChunk,
     threadId: 'thread',
@@ -122,6 +124,23 @@ function open(onChunk?: () => void) {
   client = chat
   return chat
 }
+// End a response after a random number of bytes, cleanly or with an error.
+function cut(body: ReadableStream<Uint8Array>) {
+  if (!random) return body
+  const clean = random() < 0.5
+  let left = Math.floor(random() * (random() < 0.3 ? 3 : 2000))
+  return body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(bytes, controller) {
+        if (left > 0) controller.enqueue(bytes.slice(0, left))
+        left -= bytes.length
+        if (left > 0) return
+        if (clean) controller.terminate()
+        else controller.error(new TypeError('network error'))
+      },
+    }),
+  )
+}
 const transcript = (chat: ChatClient) =>
   chat.getMessages().map(({ id, role, parts }) => ({ id, role, parts }))
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms)
@@ -140,6 +159,8 @@ beforeEach(() => {
   histories = 0
   headers = {}
   slowBacklog = false
+  unreadable = false
+  random = undefined
   readHistory = async () => history('from history')
   vi.stubGlobal('document', page)
   vi.stubGlobal('window', browser)
@@ -148,25 +169,31 @@ beforeEach(() => {
     await new Promise((resolve) => setTimeout(resolve, 5))
     init?.signal?.throwIfAborted()
     if (!online) throw new TypeError('Failed to fetch')
-    if (status !== 200) return new Response(null, { status, headers })
+    // Browsers give an error without content an empty body, not a missing one.
+    if (status !== 200) return new Response('', { status, headers })
+    if (random && random() < 0.4) return new Response('', { status: 500 })
     const query = new URL(input).searchParams
     const sent = Number(query.get('offset'))
     if (!query.get('live')) {
-      const bytes = encoder.encode(JSON.stringify(log.slice(sent)))
+      const bytes = encoder.encode(
+        unreadable ? '[{' : JSON.stringify(log.slice(sent)),
+      )
       let at = 0
       return new Response(
-        new ReadableStream<Uint8Array>({
-          async pull(controller) {
-            // A slow line needs more than a minute for a backlog, but never stops.
-            if (slowBacklog) await new Promise((r) => setTimeout(r, 1000))
-            const size = slowBacklog
-              ? Math.ceil(bytes.length / 100)
-              : bytes.length
-            controller.enqueue(bytes.slice(at, at + size))
-            at += size
-            if (at >= bytes.length) controller.close()
-          },
-        }),
+        cut(
+          new ReadableStream<Uint8Array>({
+            async pull(controller) {
+              // A slow line needs more than a minute for a backlog, but never stops.
+              if (slowBacklog) await new Promise((r) => setTimeout(r, 1000))
+              const size = slowBacklog
+                ? Math.ceil(bytes.length / 100)
+                : bytes.length
+              controller.enqueue(bytes.slice(at, at + size))
+              at += size
+              if (at >= bytes.length) controller.close()
+            },
+          }),
+        ),
         {
           headers: {
             'Content-Type': 'application/json',
@@ -194,7 +221,7 @@ beforeEach(() => {
       },
       cancel: () => release(),
     })
-    return new Response(body, {
+    return new Response(cut(body), {
       headers: { 'Content-Type': 'text/event-stream' },
     })
   })
@@ -301,6 +328,62 @@ it('continues after a tab is hidden and shown quickly', async () => {
   ])
 })
 
+it('delivers every chunk once when connections are cut at random bytes', async () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    let state = seed * 1000
+    const next = () =>
+      (state = (state * 16_807) % 2_147_483_647) / 2_147_483_647
+    random = next
+    log = [...start]
+    const seen: StreamChunk[] = []
+    const chat = open((chunk) => seen.push(chunk))
+    for (let index = 0; index < 30; index++) {
+      append(text(`${index} `))
+      await wait(next() * 1500)
+      if (next() < 0.2) {
+        chat.unsubscribe()
+        chat.subscribe()
+      }
+    }
+    random = undefined
+    append(...finish)
+    await wait(60_000)
+    expect(seen, `seed ${seed}`).toEqual(log)
+    chat.unsubscribe()
+    await wait(0)
+  }
+})
+
+it('reconnects quickly each time after a connection that worked', async () => {
+  const chat = open()
+  append(...start)
+  for (let drop = 0; drop < 8; drop++) {
+    await wait(15_000)
+    disconnect()
+    online = true
+    append(text(`${drop} `))
+    await wait(1_100)
+    expect(transcript(chat)[0].parts).toMatchObject([
+      { content: Array.from({ length: drop + 1 }, (_, i) => `${i} `).join('') },
+    ])
+  }
+})
+
+it.each([408, 429, 500])('tries again after %i', async (code) => {
+  const chat = open()
+  await wait(100)
+  disconnect()
+  append(...start, text('later'), ...finish)
+  status = code
+  reconnect()
+  await wait(100)
+  status = 200
+  await wait(2_000)
+  expect(transcript(chat)[0].parts).toEqual([
+    { type: 'text', content: 'later' },
+  ])
+})
+
 it.each([401, 403])('stops when access ends with %i', async (code) => {
   const chat = open()
   await wait(100)
@@ -347,6 +430,40 @@ it.each([404, 410])(
     expect(chat.getError()).toMatchObject({ status: code })
   },
 )
+
+it('stops when the same data never parses, without a request loop', async () => {
+  const chat = open()
+  await wait(100)
+  disconnect()
+  unreadable = true
+  reconnect()
+  await wait(60_000)
+  expect(chat.getConnectionStatus()).toBe('error')
+  const stopped = requests
+  expect(stopped).toBeLessThan(20)
+  await wait(600_000)
+  browser.dispatchEvent(new Event('online'))
+  await wait(1_000)
+  expect(requests).toBe(stopped)
+})
+
+it('keeps trying when an unreadable answer follows other failures', async () => {
+  const chat = open()
+  await wait(100)
+  status = 500
+  disconnect()
+  append(...start, text('later'), ...finish)
+  online = true
+  await wait(120_000)
+  status = 200
+  unreadable = true
+  await wait(30_100)
+  unreadable = false
+  await wait(30_100)
+  expect(transcript(chat)[0].parts).toEqual([
+    { type: 'text', content: 'later' },
+  ])
+})
 
 it('stops at once when the conversation closes', async () => {
   const chat = open()
@@ -482,6 +599,19 @@ it.each([
   expect(transcript(chat)[0].parts).toEqual([{ type: 'text', content: 'late' }])
 })
 
+it('makes no request loop when Retry-After is too long for a timer', async () => {
+  open()
+  await wait(100)
+  disconnect()
+  status = 503
+  headers = { 'Retry-After': '9999999999' }
+  reconnect()
+  await wait(100)
+  const asked = requests
+  await wait(600_000)
+  expect(requests).toBe(asked)
+})
+
 it('gives up on a history request that hangs and tries again', async () => {
   const signals: AbortSignal[] = []
   readHistory = (signal) => {
@@ -505,14 +635,16 @@ it('gives up on a history request that hangs and tries again', async () => {
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('restores the tool states with the history', async () => {
+it('restores the tool states and archived messages with the history', async () => {
   readHistory = async () => ({
     ...history(''),
+    archivedTurns: 1,
     messages: [
       {
         id: 'reply',
         role: 'assistant',
         parts: [
+          { type: 'text', content: 'found' },
           {
             type: 'tool-call',
             id: 'call',
@@ -525,6 +657,7 @@ it('restores the tool states with the history', async () => {
     ],
   })
   const states: unknown[] = []
+  const snapshots: unknown[] = []
   const subscribe = conversationSubscription({
     url: '/api/chat/conversations/thread/stream',
     initialOffset: offsetOf(0),
@@ -533,8 +666,10 @@ it('restores the tool states with the history', async () => {
   status = 410
   const stop = new AbortController()
   const reading = (async () => {
-    for await (const chunk of subscribe(stop.signal))
+    for await (const chunk of subscribe(stop.signal)) {
       if (chunk.type === EventType.STATE_SNAPSHOT) states.push(chunk.snapshot)
+      if (chunk.type === EventType.MESSAGES_SNAPSHOT) snapshots.push(chunk)
+    }
   })()
   await wait(100)
   status = 200
@@ -542,4 +677,10 @@ it('restores the tool states with the history', async () => {
   stop.abort()
   await reading
   expect(states).toMatchObject([{ toolStates: { call: 'approval-requested' } }])
+  expect(snapshots).toMatchObject([
+    {
+      rawEvent: { retainedHistoryBefore: 'reply' },
+      messages: [{ id: 'reply', content: 'found' }],
+    },
+  ])
 })

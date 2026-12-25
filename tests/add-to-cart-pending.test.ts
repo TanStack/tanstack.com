@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 const productPage = readFileSync(
-  new URL('../src/routes/shop.products.$handle.tsx', import.meta.url),
+  new URL('../src/components/shop/ProductPage.tsx', import.meta.url),
   'utf8',
 )
 const productDrawer = readFileSync(

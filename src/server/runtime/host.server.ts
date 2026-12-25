@@ -96,6 +96,10 @@ export function getCurrentHostRuntimeEnv() {
   return hostRuntimeEnvStorage.getStore()
 }
 
+export function getCurrentHostRuntimeContext() {
+  return hostRuntimeContextStorage.getStore()
+}
+
 export function scheduleHostRuntimeTask(createTask: () => Promise<unknown>) {
   const context = hostRuntimeContextStorage.getStore()
 

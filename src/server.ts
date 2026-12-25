@@ -6,6 +6,7 @@ import {
   withDocsRequestTimings,
 } from './utils/request-timing.server'
 import { finalizeDocsHtmlHeaders } from './utils/docs-html-headers.server'
+import { preventOutdatedCaching } from './utils/github-page-reads.server'
 import './instrument.server.mjs'
 
 import { wrapFetchWithSentry } from '@sentry/tanstackstart-react'
@@ -325,9 +326,8 @@ export default {
         withDocsRequestTimings(
           request,
           async () => {
-            const response = finalizeDocsHtmlHeaders(
-              request,
-              await server.fetch(request),
+            const response = preventOutdatedCaching(
+              finalizeDocsHtmlHeaders(request, await server.fetch(request)),
             )
             if (import.meta.env.PROD && import.meta.env.MODE !== 'staging') {
               const scarfRequest = createScarfServerRequest(request, response)

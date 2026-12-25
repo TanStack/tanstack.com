@@ -57,12 +57,13 @@ export function DocFeedbackProvider({
   )
 
   // Fetch feedback for this page
-  const { data: feedbackData } = useQuery(
-    getDocFeedbackForPageQueryOptions({
+  const { data: feedbackData } = useQuery({
+    ...getDocFeedbackForPageQueryOptions({
       pagePath,
       libraryVersion,
     }),
-  )
+    enabled: !!user,
+  })
 
   // Get user's notes for this page
   const userNotes = React.useMemo(() => {

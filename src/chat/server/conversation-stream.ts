@@ -1,6 +1,11 @@
+import { EventType } from '@ag-ui/core'
 import type { DurableObjectState } from '@cloudflare/workers-types'
 import type { DefaultAuthEnv } from '@durable-streams/server-cloudflare'
 import { createStreamsHandler } from '@durable-streams/server-cloudflare'
+import {
+  changedRecords,
+  type ConversationRecords,
+} from '../core/conversation-snapshot'
 import { confirmedAppendOffset } from './stream-append'
 import {
   conversationEvents,
@@ -26,7 +31,9 @@ export function streamRequest(
   )
 }
 
-export class ConversationStream<T extends ProjectableConversation> {
+export class ConversationStream<
+  T extends ProjectableConversation & ConversationRecords,
+> {
   private flushing?: Promise<void>
   constructor(
     private ctx: DurableObjectState,
@@ -55,6 +62,13 @@ export class ConversationStream<T extends ProjectableConversation> {
       previous,
       state,
       state.identity?.conversationId ?? this.ctx.id.toString(),
+    ).map((event) =>
+      event.type === EventType.STATE_SNAPSHOT
+        ? {
+            ...event,
+            snapshot: { ...event.snapshot, ...changedRecords(previous, state) },
+          }
+        : event,
     )
     this.ctx.storage.sql.exec(
       'INSERT INTO stream_outbox (events,projection) VALUES (?,?)',

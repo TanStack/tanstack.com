@@ -62,6 +62,7 @@ test('builder client helpers parse lists and send fork lineage', async (t) => {
   )
   assert.equal(requests[0]?.input, '/api/chat/projects')
   assert.equal(requests[1]?.input, '/api/chat/projects')
+  assert.equal(requests[1]?.init?.method, 'POST')
   assert.deepEqual(JSON.parse(String(requests[1]?.init?.body)), {
     clientMutationId: '55555555-5555-4555-8555-555555555555',
     id: '66666666-6666-4666-8666-666666666666',

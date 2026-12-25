@@ -255,6 +255,8 @@ export interface NpmDownloadCounts {
 // Scoped packages (@org/pkg) must be fetched individually; unscoped can be
 // bulk-fetched in a single comma-separated request. Packages whose lookup
 // fails, or does not fit in the time budget, are absent from the result.
+// Not fetchWithTimeout: its timeout ends at the headers, so a stalled body would
+// hold up the whole refresh.
 export async function fetchBulkDownloads(
   names: Array<string>,
 ): Promise<Map<string, number>> {
@@ -277,9 +279,9 @@ export async function fetchBulkDownloads(
       continue
     }
     unscopedFetches.push(
-      fetchWithTimeout(
+      fetch(
         `${NPM_DOWNLOADS_API}/downloads/point/last-month/${batch.join(',')}`,
-        { timeoutMs: NPM_FETCH_TIMEOUT_MS },
+        { signal: AbortSignal.timeout(NPM_FETCH_TIMEOUT_MS) },
       )
         .then((r) => parseJsonIfOk<NpmDownloadCounts>(r))
         .then((data) => {
@@ -294,6 +296,11 @@ export async function fetchBulkDownloads(
     )
   }
 
+  // Start at a random package, so ones that keep timing out do not use up the
+  // budget of every refresh before the same later packages.
+  const start = Math.floor(Math.random() * individual.length)
+  individual.push(...individual.splice(0, start))
+
   // Individual fetches in parallel
   const INDIVIDUAL_CONCURRENCY = 8
   await Promise.all(unscopedFetches)
@@ -302,10 +309,9 @@ export async function fetchBulkDownloads(
     if (Date.now() > deadline) break
     await Promise.all(
       individual.slice(i, i + INDIVIDUAL_CONCURRENCY).map((name) =>
-        fetchWithTimeout(
-          `${NPM_DOWNLOADS_API}/downloads/point/last-month/${name}`,
-          { timeoutMs: NPM_FETCH_TIMEOUT_MS },
-        )
+        fetch(`${NPM_DOWNLOADS_API}/downloads/point/last-month/${name}`, {
+          signal: AbortSignal.timeout(NPM_FETCH_TIMEOUT_MS),
+        })
           .then((r) => parseJsonIfOk<{ downloads: number; package: string }>(r))
           .then((data) => {
             if (data?.downloads != null) {

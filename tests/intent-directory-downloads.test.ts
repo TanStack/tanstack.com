@@ -107,7 +107,7 @@ let stored: { text: string; uploaded: Date } | undefined
 let lookups: Array<string> = []
 let searchStatus = 200
 let now = Date.now()
-let lookup: () => Promise<Response>
+let lookup: (signal?: AbortSignal | null) => Promise<Response>
 
 const storedCounts = () => JSON.parse(stored?.text ?? '{}')
 
@@ -122,7 +122,7 @@ const bucket = {
   delete: async () => {},
 }
 
-async function fakeFetch(input: string | URL | Request) {
+async function fakeFetch(input: string | URL | Request, init?: RequestInit) {
   const url = new URL(input instanceof Request ? input.url : input)
   if (url.hostname === 'registry.npmjs.org') {
     const objects = Object.entries(listed)
@@ -141,7 +141,7 @@ async function fakeFetch(input: string | URL | Request) {
     )
   }
   lookups.push(decodeURIComponent(url.pathname.split('/last-month/')[1]))
-  return lookup()
+  return lookup(init?.signal)
 }
 
 beforeEach(() => {
@@ -168,7 +168,7 @@ async function newIsolate() {
     },
     console: { ...console, warn() {} },
     AbortController,
-    AbortSignal,
+    AbortSignal: { timeout: () => AbortSignal.timeout(20) },
     Headers,
     Request,
     Response,
@@ -268,6 +268,45 @@ test('a rate-limited lookup keeps the last good count and is never stored as 0',
   await concurrent.directory()
   await concurrent.settle()
   assert.deepEqual(storedCounts(), { ...listed, [unlisted]: 500 })
+})
+
+test('a response body that stalls does not lose the other counts', async () => {
+  lookup = async (signal) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          signal?.addEventListener('abort', () =>
+            controller.error(signal.reason),
+          )
+        },
+      }),
+    )
+  const isolate = await newIsolate()
+  await isolate.directory()
+  const settled = await Promise.race([
+    isolate.settle().then(() => true),
+    new Promise((resolve) => setTimeout(resolve, 2_000, false)),
+  ])
+  assert.equal(settled, true, 'the refresh is stuck on the body')
+  assert.deepEqual(storedCounts(), listed)
+})
+
+test('packages that keep timing out do not block the ones after them', async (t) => {
+  const { packages } = database
+  t.after(() => (database.packages = packages))
+  database.packages = Array.from({ length: 17 }, (_, i) => `@slow/${i}`)
+  lookup = async () => {
+    now += 10_000
+    return new Response('{}', { status: 504 })
+  }
+
+  const isolate = await newIsolate()
+  for (let refresh = 0; refresh < 200; refresh++) {
+    now += 5 * 60_000
+    await isolate.directory()
+    await isolate.settle()
+  }
+  assert.equal(new Set(lookups).size, 17)
 })
 
 test('all counts come from storage while npm search is down', async () => {

@@ -8,6 +8,7 @@ import {
   type BlobStorageListedObject,
 } from '~/server/runtime/blob-storage.server'
 import { scheduleHostRuntimeTask } from '~/server/runtime/host.server'
+import type { PushChanges } from './github-push-changes'
 import { isValidRepoPath, MAX_REPO_PATH_LENGTH } from './repo-path'
 
 const POSITIVE_STALE_MS = 5 * 60 * 1000
@@ -51,6 +52,7 @@ type GithubContentRecord = GithubContentKey & {
   etag?: string
   isPresent: boolean
   jsonContent?: unknown
+  sources?: Array<string>
   staleAt: Date
   textContent?: string
   updatedAt: Date
@@ -114,6 +116,13 @@ type MemoryCacheEntry = {
   updatedAt: Date
 }
 
+type InvalidationOptions = {
+  /** What a push changed. Without it, every entry is invalidated. */
+  changes?: PushChanges
+  gitRef?: string
+  repo?: string
+}
+
 type CacheBackend = {
   getDocsArtifact: (
     key: DocsArtifactKey,
@@ -124,14 +133,8 @@ type CacheBackend = {
     revalidate?: boolean,
   ) => Promise<GithubContentRecord | undefined>
   listRepoStats: () => Promise<Array<DocsCacheRepoStats>>
-  markDocsArtifactsStale: (opts: {
-    gitRef?: string
-    repo?: string
-  }) => Promise<number>
-  markGitHubContentStale: (opts: {
-    gitRef?: string
-    repo?: string
-  }) => Promise<number>
+  markDocsArtifactsStale: (opts: InvalidationOptions) => Promise<number>
+  markGitHubContentStale: (opts: InvalidationOptions) => Promise<number>
   pruneStaleCacheRows: (opts: {
     maxAgeMs?: number
     negativeMaxAgeMs?: number
@@ -409,13 +412,21 @@ function getRequiredFileContent(value: unknown) {
   throw new Error('Cannot cache non-string GitHub file content')
 }
 
+// Undefined when a source is not a plain repo path, such as a `ref` with `..`.
+function getSourcesMetadata(sources: Array<string> | undefined) {
+  return sources?.every(isValidRepoPath) ? sources.join(',') : undefined
+}
+
 function getGithubContentMetadata(record: GithubContentRecord) {
+  const sources = getSourcesMetadata(record.sources)
+
   return {
     contentKind: record.contentKind,
     gitRef: record.gitRef,
     isPresent: record.isPresent ? 'true' : 'false',
     path: record.path,
     repo: record.repo,
+    ...(sources ? { sources } : {}),
     staleAt: record.staleAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
   }
@@ -730,10 +741,7 @@ function canUseStoredGithubContentValue<T>(
 
 function metadataMatches(
   metadata: Record<string, string> | undefined,
-  opts: {
-    gitRef?: string
-    repo?: string
-  },
+  opts: InvalidationOptions,
 ) {
   if (!metadata) {
     return false
@@ -747,7 +755,49 @@ function metadataMatches(
     return false
   }
 
-  return true
+  return !opts.changes || isAffectedByPush(metadata, opts.changes)
+}
+
+function isInside(path: string, directory: string) {
+  return (
+    directory === '' || path === directory || path.startsWith(`${directory}/`)
+  )
+}
+
+function isAffectedByPush(
+  metadata: Record<string, string>,
+  { addedOrRemoved, changed }: PushChanges,
+) {
+  const docsRoot = metadata.docsRoot ?? ''
+
+  switch (metadata.artifactType) {
+    case undefined:
+      break
+    case 'client-example':
+      return changed.some((path) => isInside(path, docsRoot))
+    case 'docs-manifest':
+      // A page can take its front matter from a page outside the docs root.
+      return changed.some(
+        (path) => path.endsWith('.md') || isInside(path, docsRoot),
+      )
+    case 'docs-path-manifest':
+      return addedOrRemoved.some((path) => isInside(path, docsRoot))
+    default:
+      return true
+  }
+
+  // A refresh that read other sources can be in progress. Marking the entry
+  // again stops it from storing content from before this push.
+  const staleAt = readMetadataDate(metadata, 'staleAt')
+  if (!staleAt || isForciblyStale(staleAt)) return true
+
+  if (metadata.contentKind === 'dir') {
+    const directory = SENTINEL_PATHS.has(metadata.path) ? '' : metadata.path
+    return addedOrRemoved.some((path) => isInside(path, directory))
+  }
+
+  const sources = metadata.sources?.split(',')
+  return !sources || changed.some((path) => sources.includes(path))
 }
 
 async function listBlobObjects(storage: BlobStorage, prefix: string) {
@@ -1261,6 +1311,10 @@ async function markBlobObjectsStale(opts: {
 
       seenKeys.add(object.key)
 
+      if (!opts.matches(await getListedObjectMetadata(opts.storage, object))) {
+        continue
+      }
+
       while (true) {
         const stored = await readBlob(opts.storage, undefined, object.key)
         if (
@@ -1309,6 +1363,7 @@ async function upsertGithubContent(opts: {
   gitRef: string
   path: string
   repo: string
+  sources?: Array<string>
   value: unknown
 }) {
   const now = new Date()
@@ -1329,6 +1384,7 @@ async function upsertGithubContent(opts: {
         : undefined,
     jsonContent:
       opts.contentKind === 'dir' && isPresent ? opts.value : undefined,
+    sources: opts.sources,
     staleAt: freshness.staleAt,
     updatedAt: now,
   })
@@ -1342,6 +1398,7 @@ async function getCachedGitHubContent<T>(opts: {
   path: string
   readStoredValue: (row: GithubContentRecord | undefined) => CachedValue<T>
   repo: string
+  sources?: Array<string>
 }) {
   assertValidGithubContentKey(opts)
 
@@ -1363,6 +1420,7 @@ async function getCachedGitHubContent<T>(opts: {
       gitRef: opts.gitRef,
       contentKind: opts.contentKind,
       path: opts.path,
+      sources: opts.sources,
       value,
     })
 
@@ -1464,6 +1522,11 @@ export async function getCachedGitHubTextFile(opts: {
   origin: () => Promise<string | null>
   path: string
   repo: string
+  /**
+   * Every repo path that `origin` read, complete when it returns. Without it,
+   * any push invalidates the file.
+   */
+  sources?: Array<string>
 }) {
   return getCachedGitHubContent({
     ...opts,
@@ -1607,12 +1670,7 @@ export async function pruneStaleCacheRows(
   })
 }
 
-export async function markGitHubContentStale(
-  opts: {
-    gitRef?: string
-    repo?: string
-  } = {},
-) {
+export async function markGitHubContentStale(opts: InvalidationOptions = {}) {
   return measureBlobStorageOperations('markGitHubContentStale', async () => {
     if (opts.repo) {
       assertValidRepo(opts.repo)
@@ -1627,12 +1685,7 @@ export async function markGitHubContentStale(
   })
 }
 
-export async function markDocsArtifactsStale(
-  opts: {
-    gitRef?: string
-    repo?: string
-  } = {},
-) {
+export async function markDocsArtifactsStale(opts: InvalidationOptions = {}) {
   return measureBlobStorageOperations('markDocsArtifactsStale', async () => {
     if (opts.repo) {
       assertValidRepo(opts.repo)

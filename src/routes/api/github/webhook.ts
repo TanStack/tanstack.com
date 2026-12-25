@@ -1,6 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isWatchedDocsWebhookSource } from "~/utils/docs-webhook-sources";
 import {
+  getPushChanges,
+  type PushEventPayload,
+} from "~/utils/github-push-changes";
+import {
   isRecord,
   jsonError,
   jsonResponse,
@@ -9,18 +13,6 @@ import {
 
 const MAX_GITHUB_WEBHOOK_BYTES = 256 * 1024;
 const GITHUB_SIGNATURE_PATTERN = /^sha256=[a-f0-9]{64}$/i;
-
-type PushEventPayload = {
-  ref: string;
-  repository: {
-    full_name: string;
-  };
-  commits: Array<{
-    added?: Array<string>;
-    modified?: Array<string>;
-    removed?: Array<string>;
-  }>;
-};
 
 function hasOptionalStringArray(record: Record<string, unknown>, key: string) {
   const value = record[key]
@@ -158,6 +150,8 @@ export const Route = createFileRoute("/api/github/webhook")({
           ),
         );
 
+        const changes = getPushChanges(payload);
+
         const tags = [
           `docs-config:${repo}:${gitRef}`,
           ...libraries
@@ -172,8 +166,8 @@ export const Route = createFileRoute("/api/github/webhook")({
           const [staleContentCount, staleArtifactCount] =
             await measureBlobStorageOperations("github-webhook-invalidation", () =>
               Promise.all([
-                markGitHubContentStale({ repo, gitRef }),
-                markDocsArtifactsStale({ repo, gitRef }),
+                markGitHubContentStale({ repo, gitRef, changes }),
+                markDocsArtifactsStale({ repo, gitRef, changes }),
               ]),
             );
           const purge = await purgeHostingCacheTags(tags);

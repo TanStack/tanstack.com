@@ -40,10 +40,10 @@ test('builder client helpers parse lists and send fork lineage', async (t) => {
     'fetch',
     async (input: RequestInfo | URL, init?: RequestInit) => {
       requests.push({ input, init })
-      const body =
-        init?.method === 'POST'
-          ? { project: builderProject }
-          : { projects: [builderProject] }
+      // Only a plain GET returns the list.
+      const body = init?.method
+        ? { project: builderProject }
+        : { projects: [builderProject] }
       return new Response(JSON.stringify(body), {
         headers: { 'content-type': 'application/json' },
       })

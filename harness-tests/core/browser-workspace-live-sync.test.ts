@@ -108,6 +108,17 @@ it('changes to long polling when SSE connections keep ending at once', async () 
   expect(modes.length - early).toBeLessThanOrEqual(11)
 })
 
+it('opens no connection after the workspace closes during a reconnect', async () => {
+  // The longest delay before the stream client connects again.
+  vi.spyOn(Math, 'random').mockReturnValue(0.99)
+  const { modes } = start((mode) => sse(mode === 'sse'))
+  await vi.advanceTimersByTimeAsync(50)
+  expect(modes).toEqual([null, 'sse'])
+  release?.()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(modes).toEqual([null, 'sse'])
+})
+
 it('backs off when every connection ends at once', async () => {
   const { request } = start((mode) =>
     mode === 'sse' ? sse(true) : new Response(null, { status: 409 }),

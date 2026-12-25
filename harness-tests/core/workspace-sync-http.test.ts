@@ -108,9 +108,9 @@ it('withholds a long-poll answer when chat access ends during the wait', async (
   expect(result.status).toBe(403)
   expect(await result.text()).not.toContain('private')
 })
-it('rejects a live mode that the stream server does not know', async () => {
+it.each(['true', ''])('rejects the unknown live mode "%s"', async (live) => {
   const result = await handleWorkspaceSync(
-    new Request(`${url}&live=true`),
+    new Request(`${url}&live=${live}`),
     'stream',
   )
   expect(result.status).toBe(400)

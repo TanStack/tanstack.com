@@ -420,11 +420,11 @@ export function createWorkspaceCollections({
     controller: AbortController,
     first: { resolve: () => void; reject: (error: unknown) => void },
   ) {
-    // Connections in a row that ended early.
+    // Connections in a row that ended early or stayed silent.
     let retry = 0
     while (!controller.signal.aborted && !disposed) {
-      const started = Date.now()
       const attempt = new AbortController()
+      const signal = AbortSignal.any([controller.signal, attempt.signal])
       try {
         const snapshot = (await request(
           'workspace-sync/snapshot',
@@ -443,14 +443,21 @@ export function createWorkspaceCollections({
         const stream = new DurableStream({
           url: url.href,
           contentType: 'application/json',
+          // The stream client can reconnect after an abort. Refuse that, or
+          // the new connection stays open with no reader.
+          fetch: async (input, init) =>
+            signal.aborted
+              ? new Response(null, { status: 499 })
+              : fetch(input, init),
         })
         const response = await stream.stream<WorkspaceCommit>({
           offset: snapshot.offset,
           // Some proxies do not let SSE through.
           live: retry < 3 ? 'sse' : 'long-poll',
           json: true,
-          signal: AbortSignal.any([controller.signal, attempt.signal]),
+          signal,
         })
+        const opened = Date.now()
         // The server sends a batch at least every 2 seconds, empty if nothing
         // changed. Silence means a dead connection, or a stream client that
         // stopped because the tab was hidden and shown again too quickly.
@@ -463,6 +470,7 @@ export function createWorkspaceCollections({
         }, 5000)
         const unsubscribe = response.subscribeJson(async (batch) => {
           quiet = 0
+          if (Date.now() - opened > 10_000) retry = 0
           controller.signal.throwIfAborted()
           for (const event of batch.items) await applyCommit(event)
         })
@@ -494,8 +502,6 @@ export function createWorkspaceCollections({
           return
         }
       }
-      // Longer than a connection that is silent from the start can last.
-      retry = Date.now() - started > 30_000 ? 0 : retry + 1
       await new Promise<void>((resolve) => {
         const finish = () => {
           clearTimeout(timer)
@@ -508,6 +514,7 @@ export function createWorkspaceCollections({
         )
         controller.signal.addEventListener('abort', finish, { once: true })
       })
+      retry++
     }
   }
   function refresh(): Promise<void> {

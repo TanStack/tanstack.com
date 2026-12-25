@@ -368,6 +368,100 @@ export class BotWorkspace extends WorkspaceSections {
     this.available(updated)
     return { bot: updated }
   }
+  /**
+   * Moves conversations to the end of a section, in the given order, and
+   * unpins them. The result is the same as one `organize` call for each id, but
+   * in one transaction with one sync message. Returns the ids that it moved.
+   * Missing and deleted conversations, and all of them when the section is
+   * missing, are left unchanged for `organize` to report.
+   */
+  async moveToSection(ids: string[], sectionId: string | null) {
+    await this.authorizeWorkspace()
+    const selected = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['chat-section-order', this.workspaceId, this.userId])},0))`,
+      )
+      const members = (
+        await tx.execute(
+          sql`SELECT 1 FROM chat_memberships WHERE workspace_id=${this.workspaceId} AND user_id=${this.userId} FOR SHARE`,
+        )
+      ).rows
+      if (!members.length) return []
+      if (sectionId) {
+        const sections = (
+          await tx.execute(
+            sql`SELECT id FROM chat_bot_sections WHERE id=${sectionId} AND workspace_id=${this.workspaceId} AND user_id=${this.userId} FOR SHARE`,
+          )
+        ).rows
+        if (!sections.length) return []
+      }
+      // Renumbering adds a viewer row for each conversation without one, and
+      // that locks the conversation. Lock those here too, in one order: a
+      // rename holds its conversation while it waits for the sync clock, which
+      // the first write below locks.
+      const requested = new Set(ids)
+      const bots = (
+        await tx.execute<{
+          id: string
+          parent_id: string | null
+          archived: boolean
+          pinned: boolean
+          section_id: string | null
+        }>(
+          sql`SELECT b.id,b.parent_id,b.archived_at IS NOT NULL AS archived,COALESCE(v.pinned,false) AS pinned,v.section_id
+          FROM chat_bots b LEFT JOIN chat_bot_viewer_state v ON v.bot_id=b.id AND v.user_id=${this.userId}
+          WHERE b.workspace_id=${this.workspaceId} AND b.deleted_at IS NULL AND (v.bot_id IS NULL OR b.id IN(SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)))
+          ORDER BY b.id FOR NO KEY UPDATE OF b`,
+        )
+      ).rows.filter((bot) => requested.has(bot.id))
+      if (!bots.length) return []
+      await tx.execute(
+        sql`INSERT INTO chat_bot_viewer_state(bot_id,user_id,section_id,pinned)
+        SELECT id,${this.userId}::uuid,${sectionId},false FROM jsonb_array_elements_text(${JSON.stringify(bots.map((bot) => bot.id))}::jsonb) AS id
+        ON CONFLICT(bot_id,user_id) DO UPDATE SET section_id=excluded.section_id,pinned=excluded.pinned`,
+      )
+      // Conversations that are already in the section keep their place.
+      const moved = bots.filter(
+        (bot) => bot.pinned || bot.section_id !== sectionId,
+      )
+      if (moved.length) {
+        // One pinned group, or one group for each section, below each parent.
+        const groups = moved.flatMap((bot) => [
+          [
+            bot.parent_id,
+            bot.archived,
+            bot.pinned,
+            bot.pinned ? null : bot.section_id,
+          ],
+          [bot.parent_id, bot.archived, false, sectionId],
+        ])
+        const movedIds = new Set(moved.map((bot) => bot.id))
+        const order = ids.filter((id) => movedIds.has(id))
+        await tx.execute(sql`WITH peers AS (
+          SELECT b.id,b.created_at,v.position,jsonb_build_array(b.parent_id,b.archived_at IS NOT NULL,COALESCE(v.pinned,false),CASE WHEN v.pinned THEN NULL ELSE v.section_id END) AS peer_group
+          FROM chat_bots b LEFT JOIN chat_bot_viewer_state v ON v.bot_id=b.id AND v.user_id=${this.userId}
+          WHERE b.workspace_id=${this.workspaceId} AND b.deleted_at IS NULL
+        ), ordered AS (
+          SELECT peers.id,peers.position,row_number() OVER(PARTITION BY peer_group ORDER BY moved.n NULLS FIRST,COALESCE(peers.position,0),peers.created_at,peers.id)-1 AS n
+          FROM peers LEFT JOIN jsonb_array_elements_text(${JSON.stringify(order)}::jsonb) WITH ORDINALITY AS moved(id,n) ON moved.id=peers.id
+          WHERE peer_group IN(SELECT jsonb_array_elements(${JSON.stringify(groups)}::jsonb))
+        ) INSERT INTO chat_bot_viewer_state(bot_id,user_id,position)
+          SELECT id,${this.userId}::uuid,n FROM ordered WHERE n IS DISTINCT FROM position ORDER BY id
+          ON CONFLICT(bot_id,user_id) DO UPDATE SET position=excluded.position`)
+        const previousSections = moved
+          .map((bot) => bot.section_id)
+          .filter((id) => id !== null && id !== sectionId)
+        await tx.execute(
+          sql`DELETE FROM chat_bot_sections s WHERE s.workspace_id=${this.workspaceId} AND s.user_id=${this.userId} AND s.id IN(SELECT jsonb_array_elements_text(${JSON.stringify(previousSections)}::jsonb)) AND NOT EXISTS(SELECT 1 FROM chat_bot_viewer_state v WHERE v.section_id=s.id AND v.user_id=s.user_id)`,
+        )
+      }
+      return bots.map((bot) => bot.id)
+    })
+    if (!selected.length) return selected
+    await wakeWorkspaceSync(this.env, this.workspaceId)
+    await this.authorizeWorkspace()
+    return selected
+  }
   private async reorderBots(
     tx: Transaction,
     group: WorkspaceBot,

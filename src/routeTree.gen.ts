@@ -184,6 +184,7 @@ import { Route as ApiMcpIndexRouteImport } from './routes/api/mcp/index'
 import { Route as ApiMcpSplatRouteImport } from './routes/api/mcp/$'
 import { Route as ApiOgChar123Char125DotpngRouteImport } from './routes/api/og/{$}[.]png'
 import { Route as ApiReadmeChar123Char125DotpngRouteImport } from './routes/api/readme/{$}[.]png'
+import { Route as ApiShowcaseImageKeyRouteImport } from './routes/api/showcase-image/$key'
 import { Route as AuthProviderStartRouteImport } from './routes/auth/$provider/start'
 import { Route as AuthMcpCallbackRouteImport } from './routes/auth/mcp/callback'
 import { Route as AuthMcpClientMetadataRouteImport } from './routes/auth/mcp/client-metadata'
@@ -1223,6 +1224,11 @@ const ApiReadmeChar123Char125DotpngRoute =
     path: '/api/readme/{$}.png',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiShowcaseImageKeyRoute = ApiShowcaseImageKeyRouteImport.update({
+  id: '/api/showcase-image/$key',
+  path: '/api/showcase-image/$key',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthProviderStartRoute = AuthProviderStartRouteImport.update({
   id: '/auth/$provider/start',
   path: '/auth/$provider/start',
@@ -2225,6 +2231,7 @@ export interface FileRoutesByFullPath {
   '/api/mcp/$': typeof ApiMcpSplatRoute
   '/api/og/{$}.png': typeof ApiOgChar123Char125DotpngRoute
   '/api/readme/{$}.png': typeof ApiReadmeChar123Char125DotpngRoute
+  '/api/showcase-image/$key': typeof ApiShowcaseImageKeyRoute
   '/auth/$provider/start': typeof AuthProviderStartRoute
   '/auth/mcp/callback': typeof AuthMcpCallbackRoute
   '/auth/mcp/client-metadata': typeof AuthMcpClientMetadataRoute
@@ -2538,6 +2545,7 @@ export interface FileRoutesByTo {
   '/api/mcp/$': typeof ApiMcpSplatRoute
   '/api/og/{$}.png': typeof ApiOgChar123Char125DotpngRoute
   '/api/readme/{$}.png': typeof ApiReadmeChar123Char125DotpngRoute
+  '/api/showcase-image/$key': typeof ApiShowcaseImageKeyRoute
   '/auth/$provider/start': typeof AuthProviderStartRoute
   '/auth/mcp/callback': typeof AuthMcpCallbackRoute
   '/auth/mcp/client-metadata': typeof AuthMcpClientMetadataRoute
@@ -2862,6 +2870,7 @@ export interface FileRoutesById {
   '/api/mcp/$': typeof ApiMcpSplatRoute
   '/api/og/{$}.png': typeof ApiOgChar123Char125DotpngRoute
   '/api/readme/{$}.png': typeof ApiReadmeChar123Char125DotpngRoute
+  '/api/showcase-image/$key': typeof ApiShowcaseImageKeyRoute
   '/auth/$provider/start': typeof AuthProviderStartRoute
   '/auth/mcp/callback': typeof AuthMcpCallbackRoute
   '/auth/mcp/client-metadata': typeof AuthMcpClientMetadataRoute
@@ -3188,6 +3197,7 @@ export interface FileRouteTypes {
     | '/api/mcp/$'
     | '/api/og/{$}.png'
     | '/api/readme/{$}.png'
+    | '/api/showcase-image/$key'
     | '/auth/$provider/start'
     | '/auth/mcp/callback'
     | '/auth/mcp/client-metadata'
@@ -3501,6 +3511,7 @@ export interface FileRouteTypes {
     | '/api/mcp/$'
     | '/api/og/{$}.png'
     | '/api/readme/{$}.png'
+    | '/api/showcase-image/$key'
     | '/auth/$provider/start'
     | '/auth/mcp/callback'
     | '/auth/mcp/client-metadata'
@@ -3824,6 +3835,7 @@ export interface FileRouteTypes {
     | '/api/mcp/$'
     | '/api/og/{$}.png'
     | '/api/readme/{$}.png'
+    | '/api/showcase-image/$key'
     | '/auth/$provider/start'
     | '/auth/mcp/callback'
     | '/auth/mcp/client-metadata'
@@ -4083,6 +4095,7 @@ export interface RootRouteChildren {
   ApiMcpSplatRoute: typeof ApiMcpSplatRoute
   ApiOgChar123Char125DotpngRoute: typeof ApiOgChar123Char125DotpngRoute
   ApiReadmeChar123Char125DotpngRoute: typeof ApiReadmeChar123Char125DotpngRoute
+  ApiShowcaseImageKeyRoute: typeof ApiShowcaseImageKeyRoute
   AuthProviderStartRoute: typeof AuthProviderStartRoute
   AuthMcpCallbackRoute: typeof AuthMcpCallbackRoute
   AuthMcpClientMetadataRoute: typeof AuthMcpClientMetadataRoute
@@ -5361,6 +5374,13 @@ declare module '@tanstack/react-router' {
       path: '/api/readme/{$}.png'
       fullPath: '/api/readme/{$}.png'
       preLoaderRoute: typeof ApiReadmeChar123Char125DotpngRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/showcase-image/$key': {
+      id: '/api/showcase-image/$key'
+      path: '/api/showcase-image/$key'
+      fullPath: '/api/showcase-image/$key'
+      preLoaderRoute: typeof ApiShowcaseImageKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/$provider/start': {
@@ -7351,6 +7371,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMcpSplatRoute: ApiMcpSplatRoute,
   ApiOgChar123Char125DotpngRoute: ApiOgChar123Char125DotpngRoute,
   ApiReadmeChar123Char125DotpngRoute: ApiReadmeChar123Char125DotpngRoute,
+  ApiShowcaseImageKeyRoute: ApiShowcaseImageKeyRoute,
   AuthProviderStartRoute: AuthProviderStartRoute,
   AuthMcpCallbackRoute: AuthMcpCallbackRoute,
   AuthMcpClientMetadataRoute: AuthMcpClientMetadataRoute,

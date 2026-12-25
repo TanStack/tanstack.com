@@ -1,9 +1,9 @@
 import {
   isLivePage,
-  liveActionSchema,
+  liveActions,
   LIVE_HEARTBEAT_MS,
   LIVE_RETENTION_MS,
-} from './live'
+} from './live-shared'
 import { hasVisitorChatHint } from '../visitor-chat/bootstrap'
 
 let report: ((action?: string) => void) | undefined
@@ -46,8 +46,7 @@ function trackingAllowed() {
 
 export function trackLiveAction(action: string) {
   if (action === 'page_view') pageViewTracked = true
-  const parsed = liveActionSchema.safeParse(action)
-  if (parsed.success) report?.(parsed.data)
+  if (Object.hasOwn(liveActions, action)) report?.(action)
 }
 
 export function startLivePresence() {
@@ -94,7 +93,6 @@ export function startLivePresence() {
       tabId = crypto.randomUUID()
       sequence = 0
     }
-    const parsedAction = liveActionSchema.safeParse(action)
     const payload = {
       sessionId,
       chatProof: saved?.split('.')[2],
@@ -103,7 +101,9 @@ export function startLivePresence() {
       page,
       visible: document.visibilityState === 'visible',
       kind,
-      ...(parsedAction.success ? { action: parsedAction.data } : {}),
+      ...(action !== undefined && Object.hasOwn(liveActions, action)
+        ? { action }
+        : {}),
     }
     lastPayload = payload
     wasOnPublicPage = kind !== 'leave'

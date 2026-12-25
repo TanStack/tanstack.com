@@ -4,7 +4,12 @@ import { randomUUID } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
 import { build } from 'esbuild'
 import { publicLibraries } from '../src/libraries/libraries'
-import { isLivePage, liveEventSchema } from '../src/utils/analytics/live.ts'
+import {
+  isLivePage,
+  liveActions,
+  liveActionSchema,
+  liveEventSchema,
+} from '../src/utils/analytics/live.ts'
 
 const browserBundle = build({
   entryPoints: ['src/utils/analytics/live-browser.ts'],
@@ -274,6 +279,20 @@ test('navigation and selected actions carry no event properties', async () => {
   )
   assert.equal(JSON.stringify(messages).includes('secret'), false)
   visitor.stop()
+})
+
+test('the browser reports exactly the actions the server accepts', async () => {
+  assert.deepEqual(Object.keys(liveActions), liveActionSchema.options)
+  const visitor = await browser()
+  for (const action of ['clipboard_text', 'constructor', 'toString', ''])
+    visitor.api.trackLiveAction(action)
+  assert.equal((await visitor.messages()).length, 0)
+  visitor.stop()
+})
+
+test('the browser bundle does not include zod', async () => {
+  const bundle = await browserBundle
+  assert.equal(/ZodError|safeParse/.test(bundle.outputFiles[0].text), false)
 })
 
 test('private navigation leaves the last public page and stops updates', async () => {

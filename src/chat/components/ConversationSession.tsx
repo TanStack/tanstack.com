@@ -468,7 +468,9 @@ export function ConversationSession({
   const connection = useMemo<SubscribeConnectionAdapter>(() => {
     const durable = durableStreamConnection({
       sendUrl: apiUrl(`${path}/send`),
-      readUrl: apiUrl(`${path}/stream`),
+      readUrl: apiUrl(
+        `${path}/stream?records=${encodeURIComponent(initialHistory.streamOffset)}`,
+      ),
       initialOffset: initialHistory.streamOffset,
       emitSnapshotOnSubscribe: false,
     })

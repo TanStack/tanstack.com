@@ -1,10 +1,12 @@
 import { EventType } from '@ag-ui/core'
 import type { DurableObjectState } from '@cloudflare/workers-types'
+import type { StreamChunk } from '@tanstack/ai'
 import type { DefaultAuthEnv } from '@durable-streams/server-cloudflare'
 import { createStreamsHandler } from '@durable-streams/server-cloudflare'
 import {
   changedRecords,
   type ConversationRecords,
+  type StateSnapshot,
 } from '../core/conversation-snapshot'
 import { confirmedAppendOffset } from './stream-append'
 import {
@@ -29,6 +31,51 @@ export function streamRequest(
     ),
     env,
   )
+}
+
+/** Put the full lists in snapshots that carry only the changed records. */
+function withFullRecords(
+  records: () => ConversationRecords,
+  firstOnly: boolean,
+) {
+  const decoder = new TextDecoder()
+  const encoder = new TextEncoder()
+  let line = ''
+  let done = false
+  const complete = (text: string) => {
+    if (done || !text.includes('"changedRecordsOnly":true')) return text
+    const start = text.indexOf('[')
+    const events: StreamChunk[] = JSON.parse(text.slice(start))
+    return (
+      text.slice(0, start) +
+      JSON.stringify(
+        events.map((event) => {
+          if (done || event.type !== EventType.STATE_SNAPSHOT) return event
+          const { changedRecordsOnly, ...snapshot }: StateSnapshot =
+            event.snapshot
+          if (!changedRecordsOnly) return event
+          done = firstOnly
+          return { ...event, snapshot: { ...snapshot, ...records() } }
+        }),
+      )
+    )
+  }
+  return new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      const lines = decoder.decode(chunk, { stream: true }).split('\n')
+      const rest = lines.pop() ?? ''
+      let output = ''
+      for (const text of lines) {
+        output += complete(line + text) + '\n'
+        line = ''
+      }
+      line += rest
+      if (output) controller.enqueue(encoder.encode(output))
+    },
+    flush(controller) {
+      if (line) controller.enqueue(encoder.encode(complete(line)))
+    },
+  })
 }
 
 export class ConversationStream<
@@ -153,6 +200,40 @@ export class ConversationStream<
         )
       })
     }
+  }
+  /** Pages name the offset their history came from in `records`, and can apply
+   * changed records on top of it. After a reconnect they may have missed some, so
+   * the first snapshot is full. Tabs from before this get only full snapshots. */
+  async read(query: string): Promise<Response> {
+    const params = new URLSearchParams(query)
+    const base = params.get('records')
+    params.delete('records')
+    const response = await streamRequest(
+      this.env,
+      this.ctx.id.toString(),
+      { method: 'GET' },
+      '?' + params.toString(),
+    )
+    if (!response.body || (base && base === params.get('offset')))
+      return response
+    const full = new Response(
+      response.body.pipeThrough(
+        withFullRecords(() => this.records(), base !== null),
+      ),
+      response,
+    )
+    full.headers.delete('Content-Length')
+    return full
+  }
+  private records(): ConversationRecords {
+    const row = this.ctx.storage.sql
+      .exec<{ queued: string }>(
+        'SELECT queued FROM stream_projection WHERE id=1',
+      )
+      .toArray()[0]
+    if (!row) return {}
+    const { usageSteps, traces, runs }: T = JSON.parse(row.queued)
+    return { usageSteps, traces, runs }
   }
   async snapshot(): Promise<(T & { streamOffset: string }) | undefined> {
     await this.flush()

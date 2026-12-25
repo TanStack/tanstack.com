@@ -10,7 +10,7 @@ export interface ConversationRecords {
   traces?: Trace[]
   runs?: ConversationRun[]
 }
-type StateSnapshot = ConversationRecords & { changedRecordsOnly?: true }
+export type StateSnapshot = ConversationRecords & { changedRecordsOnly?: true }
 
 function replaceById<T extends { id: string }>(
   old: T[] = [],
@@ -56,8 +56,7 @@ export function changedRecords(
   previous: ConversationRecords | undefined,
   next: ConversationRecords & { status: string },
 ): StateSnapshot | undefined {
-  // Tabs opened before this format existed replace their lists with what they
-  // receive. The full snapshot that ends each run gives them everything back.
+  // Every run ends with a full snapshot, so no difference can outlive it.
   if (!previous || next.status !== 'running') return undefined
   const changed = <T extends { id: string }>(
     old: T[] = [],
@@ -66,27 +65,15 @@ export function changedRecords(
     const before = new Map(old.map((item) => [item.id, JSON.stringify(item)]))
     return items.filter((item) => before.get(item.id) !== JSON.stringify(item))
   }
-  const steps = changed(previous.usageSteps, next.usageSteps)
-  const runs = changed(previous.runs, next.runs)
-  // Those tabs also show the last model step and the active run while it works.
-  const lastModelStep = next.usageSteps?.find((step) => step.kind === 'model')
   const records: StateSnapshot = {
     changedRecordsOnly: true,
-    usageSteps: next.usageSteps?.filter(
-      (step) => step === lastModelStep || steps.includes(step),
-    ),
+    usageSteps: changed(previous.usageSteps, next.usageSteps),
     traces: changed(previous.traces, next.traces),
-    runs: next.runs?.filter(
-      (run) => run.status === 'running' || runs.includes(run),
-    ),
+    runs: changed(previous.runs, next.runs),
   }
   // A cleared list, for example, cannot be described by its changed items.
-  const {
-    usageSteps,
-    traces,
-    runs: allRuns,
-  } = applyStateSnapshot(previous, records)
-  return JSON.stringify([usageSteps, traces, allRuns]) ===
+  const { usageSteps, traces, runs } = applyStateSnapshot(previous, records)
+  return JSON.stringify([usageSteps, traces, runs]) ===
     JSON.stringify([next.usageSteps, next.traces, next.runs])
     ? records
     : undefined

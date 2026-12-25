@@ -356,7 +356,7 @@ import { createMcpTaskHost } from './mcp-task-host'
 import { runSystemOneTask, type TaskState } from './system-one-loop'
 import { jevTaskInference, aggregateTaskUsage } from './jev-task-decisions'
 import type { CatalogEntry } from './mcp-catalog'
-import { ConversationStream, streamRequest } from './conversation-stream'
+import { ConversationStream } from './conversation-stream'
 import { discoveryIntegration } from './discovery-integrations'
 import { discoverRecursively, discoveryArguments } from './mcp-discovery'
 import { interpretDiscovery } from './discovery-model'
@@ -2582,12 +2582,7 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
   async readStream(query: string) {
     return this.runWithRuntime(async () => {
       await this.stream.flush()
-      return streamRequest(
-        this.env,
-        this.ctx.id.toString(),
-        { method: 'GET' },
-        query,
-      )
+      return this.stream.read(query)
     })
   }
   async snapshot() {

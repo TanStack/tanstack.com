@@ -1,8 +1,8 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import type { DurableObjectState } from '@cloudflare/workers-types'
 import type { DefaultAuthEnv } from '@durable-streams/server-cloudflare'
-import type { StreamChunk } from '@tanstack/ai'
-import { afterEach, expect, it, vi } from 'vitest'
+import type { StreamChunk, UIMessage } from '@tanstack/ai'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { sqliteDoTransactions } from './fixtures/sqlite-do-storage'
 
 const mocks = vi.hoisted(() => ({
@@ -12,7 +12,10 @@ vi.mock('@durable-streams/server-cloudflare', () => ({
   createStreamsHandler: () => mocks.fetch,
 }))
 import { ConversationStream } from '../../src/chat/server/conversation-stream'
-import type { ProjectableConversation } from '../../src/chat/server/conversation-events'
+import {
+  conversationEvents,
+  type ProjectableConversation,
+} from '../../src/chat/server/conversation-events'
 import { UsageLedger } from '../../src/chat/server/usage'
 import {
   applyStateSnapshot,
@@ -20,20 +23,83 @@ import {
 } from '../../src/chat/core/conversation-snapshot'
 
 type State = ProjectableConversation &
-  ConversationRecords & { revision: number; note?: string }
+  ConversationRecords & {
+    revision: number
+    note?: string
+    copyOrigin?: { retryAttemptId?: string }
+    resetRetry?: { attemptId: string }
+  }
 
+let seed = 1
+let now = 0
+let ids = 0
+const logs = new Map<string, StreamChunk[][]>()
+const random = () => {
+  seed = (seed * 48271) % 2147483647
+  return seed / 2147483647
+}
+const pick = (count: number) => Math.floor(random() * count)
+const encoder = new TextEncoder()
+
+beforeEach(() => {
+  now = 1_800_000_000_000
+  ids = 0
+  logs.clear()
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  // The append-only log of the real stream, with its server-sent event frames.
+  mocks.fetch.mockImplementation(async (request) => {
+    const url = new URL(request.url)
+    const log = logs.get(url.pathname) ?? []
+    logs.set(url.pathname, log)
+    if (request.method === 'POST') log.push(await request.json())
+    const headers = { 'Stream-Next-Offset': `${log.length}` }
+    if (request.method !== 'GET') return new Response(null, { headers })
+    expect(url.searchParams.has('records')).toBe(false)
+    const events = log.slice(Number(url.searchParams.get('offset'))).flat()
+    const bytes = encoder.encode(
+      (events.length ? `event: data\ndata:${JSON.stringify(events)}\n\n` : '') +
+        `event: control\ndata:{"streamNextOffset":"${log.length}"}\n\n`,
+    )
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (let at = 0; at < bytes.length; ) {
+            const size = 1 + pick(4000)
+            controller.enqueue(bytes.slice(at, at + size))
+            at += size
+          }
+          controller.close()
+        },
+      }),
+      { headers: { ...headers, 'Content-Length': `${bytes.length}` } },
+    )
+  })
+})
 afterEach(() => vi.restoreAllMocks())
 
-function conversation(seed = 1) {
-  const random = () => {
-    seed = (seed * 48271) % 2147483647
-    return seed / 2147483647
-  }
-  const pick = (count: number) => Math.floor(random() * count)
-  let now = 1_800_000_000_000
-  let ids = 0
-  vi.spyOn(Date, 'now').mockImplementation(() => now)
+const initial = (): State => ({
+  status: 'idle',
+  activeRun: null,
+  revision: 0,
+  messages: [],
+  traces: [],
+  runs: [],
+})
 
+const omitRecords = (event: StreamChunk) => {
+  if (event.type !== 'STATE_SNAPSHOT') return event
+  const {
+    usageSteps: _,
+    traces: __,
+    runs: ___,
+    changedRecordsOnly: ____,
+    ...rest
+  } = event.snapshot
+  return { ...event, snapshot: rest }
+}
+const json = <T>(value: T): T => JSON.parse(JSON.stringify(value))
+
+function conversation(name: string, state = initial()) {
   const db = new DatabaseSync(':memory:')
   const storage = {
     sql: {
@@ -48,127 +114,196 @@ function conversation(seed = 1) {
     ...sqliteDoTransactions(db),
   }
   const ctx = {
-    id: { toString: () => 'chat' },
+    id: { toString: () => name },
     storage,
   } as unknown as DurableObjectState
   const appends: StreamChunk[][] = []
-  mocks.fetch.mockImplementation(async (request) => {
-    if (request.method === 'POST') appends.push(await request.json())
-    return new Response(null, {
-      headers: { 'Stream-Next-Offset': `${appends.length}` },
-    })
-  })
+  logs.set(`/conversations/${name}`, appends)
   const stream = new ConversationStream<State>(ctx, {} as DefaultAuthEnv)
   const ledger = new UsageLedger(ctx.storage.sql)
   const steps: ReturnType<UsageLedger['start']>[] = []
-  const state: State = {
-    status: 'idle',
-    activeRun: null,
-    revision: 0,
-    messages: [],
-    traces: [],
-    runs: [],
-  }
-  const startStep = () => {
-    steps.push(
-      ledger.start(
-        {
-          turnId: state.activeRun ?? 'background',
-          workspaceId: 'workspace',
-          userId: 'user',
-        },
-        {
-          kind: pick(3) ? 'model' : 'kody',
-          provider: 'included',
-          operation: 'Model pass '.repeat(20),
-        },
-      ),
-    )
-  }
-  const trace = () => {
-    state.traces = [
-      ...(state.traces ?? []),
-      { id: `trace-${ids++}`, time: now, kind: 'model' as const, label: 'x' },
-    ].slice(-100)
-  }
-  const run = () => {
-    const id = `run-${ids++}`
-    state.status = 'running'
-    state.activeRun = id
-    state.runs = [
-      {
-        id,
-        identity: {
-          userId: 'user',
-          workspaceId: 'workspace',
-          botId: 'bot',
-          conversationId: 'chat',
-        },
-        mode: 'assistant' as const,
-        origin: { kind: 'user' as const, messageId: id },
-        status: 'running' as const,
-        createdAt: now,
-        updatedAt: now,
-      },
-      ...(state.runs ?? []),
-    ]
-      .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
-      .slice(0, 20)
-  }
-  const settle = () => {
-    state.runs = state.runs?.map((item) =>
-      item.id === state.activeRun
-        ? { ...item, status: 'completed' as const, completedAt: now }
-        : item,
-    )
-    state.status = pick(4) ? 'idle' : 'error'
-    state.activeRun = null
-  }
-  const save = async () => {
-    state.revision++
-    state.usageSteps = ledger.list()
-    storage.transactionSync(() => stream.enqueue(state))
-    await stream.flush()
-  }
-  return {
+  let saved: State | undefined
+  const chat = {
+    state,
     appends,
-    pick,
+    stream,
     ledger,
     steps,
-    state,
-    stream,
-    startStep,
-    trace,
-    run,
-    settle,
-    save,
-    tick: (ms: number) => (now += ms),
+    startStep() {
+      steps.push(
+        ledger.start(
+          {
+            turnId: chat.state.activeRun ?? 'background',
+            workspaceId: 'workspace',
+            userId: 'user',
+          },
+          {
+            kind: pick(3) ? 'model' : 'kody',
+            provider: 'included',
+            operation: 'Model pass '.repeat(20),
+          },
+        ),
+      )
+    },
+    trace() {
+      chat.state.traces = [
+        ...(chat.state.traces ?? []),
+        { id: `trace-${ids++}`, time: now, kind: 'model' as const, label: 'é' },
+      ].slice(-100)
+    },
+    token() {
+      const last = chat.state.messages.at(-1)
+      if (!last) return
+      const [part] = last.parts
+      const content = part?.type === 'text' ? part.content : ''
+      chat.state.messages = [
+        ...chat.state.messages.slice(0, -1),
+        {
+          ...last,
+          parts: [
+            {
+              type: 'text',
+              content: content + 'word "changedRecordsOnly":true ',
+            },
+          ],
+        },
+      ]
+    },
+    run() {
+      const id = `run-${ids++}`
+      const message = (role: UIMessage['role']): UIMessage => ({
+        id: `${role}-${id}`,
+        role,
+        parts: [{ type: 'text', content: id }],
+      })
+      chat.state.messages = [
+        ...chat.state.messages,
+        message('user'),
+        message('assistant'),
+      ].slice(-6)
+      chat.state.status = 'running'
+      chat.state.activeRun = id
+      chat.state.runs = [
+        {
+          id,
+          identity: {
+            userId: 'user',
+            workspaceId: 'workspace',
+            botId: 'bot',
+            conversationId: name,
+          },
+          mode: 'assistant' as const,
+          origin: { kind: 'user' as const, messageId: id },
+          status: 'running' as const,
+          createdAt: now,
+          updatedAt: now,
+        },
+        ...(chat.state.runs ?? []),
+      ]
+        .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
+        .slice(0, 20)
+    },
+    settle() {
+      chat.state.runs = chat.state.runs?.map((item) =>
+        item.id === chat.state.activeRun
+          ? { ...item, status: 'completed' as const, completedAt: now }
+          : item,
+      )
+      chat.state.status = pick(4) ? 'idle' : 'error'
+      chat.state.activeRun = null
+    },
+    // A reset clears everything except the usage and the runs.
+    reset() {
+      const attemptId = chat.state.copyOrigin?.retryAttemptId
+      chat.state = {
+        ...initial(),
+        revision: chat.state.revision,
+        runs: chat.state.runs,
+        ...(attemptId ? { resetRetry: { attemptId } } : {}),
+      }
+    },
+    async save() {
+      chat.state.revision++
+      chat.state.usageSteps = ledger.list()
+      storage.transactionSync(() => stream.enqueue(chat.state))
+      await stream.flush()
+      // Everything except the three lists is what the full format sends.
+      const expected = json(conversationEvents(saved, chat.state, name))
+      expect(appends.at(-1)?.map(omitRecords)).toEqual(
+        expected.map(omitRecords),
+      )
+      saved = json(chat.state)
+    },
   }
+  return chat
 }
+type Conversation = ReturnType<typeof conversation>
 
 const plain = (value: unknown) => {
   const {
     messages: _,
     toolStates: __,
     ...state
-  } = JSON.parse(JSON.stringify(value))
+  } = json(value) as State & {
+    toolStates?: unknown
+  }
   return state
 }
 
-function read(events: StreamChunk[], held: State, current = true) {
-  for (const event of events)
-    if (event.type === 'STATE_SNAPSHOT') {
-      // A tab from before this format replaces its state with the snapshot.
-      const snapshot = event.snapshot as State
-      held = current ? applyStateSnapshot(held, snapshot) : snapshot
-    }
-  return held
+/** A tab. Tabs from before this format do not send `records`, and replace their
+ * state with every snapshot. */
+class Tab {
+  offset = ''
+  base = ''
+  held = initial()
+  missed = false
+  constructor(
+    public chat: Conversation,
+    public current: boolean,
+  ) {}
+  async open() {
+    const history = await this.chat.stream.snapshot()
+    if (!history) throw new Error('Expected a published snapshot')
+    const { streamOffset, ...held } = history
+    this.held = held
+    this.offset = this.base = streamOffset
+    return this
+  }
+  apply(events: StreamChunk[]) {
+    for (const event of events)
+      if (event.type === 'STATE_SNAPSHOT') {
+        this.missed = false
+        this.held = this.current
+          ? applyStateSnapshot<State>(this.held, event.snapshot)
+          : event.snapshot
+      }
+  }
+  /** One connection, up to the end of the log. */
+  async connect(loseTail = false) {
+    const response = await this.chat.stream.read(
+      `?offset=${this.offset}&live=sse` +
+        (this.current ? `&records=${this.base}` : ''),
+    )
+    const text = await response.text()
+    const length = response.headers.get('Content-Length')
+    if (length) expect(encoder.encode(text)).toHaveLength(Number(length))
+    const data = text.match(/^event: data\ndata:(.*)$/m)?.[1]
+    const events: StreamChunk[] = data ? JSON.parse(data) : []
+    this.offset = response.headers.get('Stream-Next-Offset') ?? ''
+    // The stream client can move its offset and then drop the rest of a batch.
+    const kept = loseTail ? events.slice(0, pick(events.length + 1)) : events
+    this.apply(kept)
+    this.missed ||= events
+      .slice(kept.length)
+      .some((event) => event.type === 'STATE_SNAPSHOT')
+    return { events, bytes: text.length }
+  }
 }
 
-it('does not resend unchanged usage steps, traces and runs during a run', async () => {
-  const chat = conversation()
+async function longConversation() {
+  const chat = conversation('long')
   for (let i = 0; i < 100; i++) {
-    chat.tick(1000)
+    now += 1000
     chat.run()
     chat.trace()
     chat.startStep()
@@ -176,10 +311,16 @@ it('does not resend unchanged usage steps, traces and runs during a run', async 
     chat.settle()
   }
   await chat.save()
+  return chat
+}
+
+it('does not resend unchanged usage steps, traces and runs during a run', async () => {
+  const chat = await longConversation()
   const full = JSON.stringify(chat.state).length
   const from = chat.appends.length
+  const tab = await new Tab(chat, true).open()
 
-  chat.tick(1000)
+  now += 1000
   chat.run()
   await chat.save()
   for (let pass = 0; pass < 5; pass++) {
@@ -189,97 +330,120 @@ it('does not resend unchanged usage steps, traces and runs during a run', async 
     chat.steps.at(-1)?.finish('succeeded')
     await chat.save()
   }
-  const sent = chat.appends.slice(from)
-  expect(sent).toHaveLength(11)
-  for (const events of sent)
+  for (const events of chat.appends.slice(from))
     expect(JSON.stringify(events).length).toBeLessThan(full / 10)
+  // A page that just loaded its history receives them as they are.
+  expect((await tab.connect()).bytes).toBeLessThan(full)
+  expect(plain(tab.held)).toEqual(plain(chat.state))
 
-  // The end of the run is complete, also for tabs that replace their state.
+  // The end of a run is complete.
   chat.settle()
   await chat.save()
-  const last = chat.appends.at(-1) ?? []
-  const empty: State = {
-    status: 'running',
-    activeRun: null,
-    revision: 0,
-    messages: [],
-  }
-  expect(plain(read(last, empty, false))).toEqual(plain(chat.state))
+  const last = new Tab(chat, false)
+  last.apply(chat.appends.at(-1) ?? [])
+  expect(plain(last.held)).toEqual(plain(chat.state))
 })
 
-it('gives every reader the same state as the full list, from any offset', async () => {
-  for (let seed = 1; seed <= 3; seed++) {
-    const chat = conversation(seed)
-    await chat.save()
-    const published = [plain(chat.state)]
-    const readers: { at: number; held: State; missed: boolean }[] = []
-    const old: { at: number; held: State }[] = []
-    for (let change = 0; change < 300; change++) {
-      chat.tick(chat.pick(3))
-      const action = chat.pick(20)
-      if (chat.state.status !== 'running') {
-        if (action < 15) chat.run()
-        // A reset clears the traces but keeps the usage.
-        else if (action === 15) chat.state.traces = []
-        else chat.state.note = `note ${change}`
-      } else if (action < 6) chat.startStep()
-      else if (action < 11)
-        // Not always the newest one: background work overlaps the reply.
-        chat.steps.at(-1 - chat.pick(4))?.finish('succeeded')
-      else if (action < 15) chat.trace()
-      else if (action === 15) chat.ledger.interrupt()
-      else if (action === 16) chat.state.note = undefined
-      else if (action === 17) {
-        // A reset and the next run can reach the stream in one save.
-        chat.state.traces = []
-        chat.settle()
-        chat.run()
-      } else if (action === 18) chat.settle()
-      await chat.save()
-      published.push(plain(chat.state))
+it('sends only full lists to a tab from before this format', async () => {
+  const chat = await longConversation()
+  const tab = await new Tab(chat, false).open()
+  now += 1000
+  chat.run()
+  await chat.save()
+  await tab.connect()
+  chat.startStep()
+  await chat.save()
+  await tab.connect()
+  expect(tab.held.status).toBe('running')
+  expect(tab.held.usageSteps).toHaveLength(100)
+  expect(tab.held).not.toHaveProperty('changedRecordsOnly')
+  expect(plain(tab.held)).toEqual(plain(chat.state))
+})
 
-      if (chat.pick(10) === 0) {
-        const history = await chat.stream.snapshot()
-        if (!history) throw new Error('Expected a published snapshot')
-        const { streamOffset, ...held } = history
-        readers.push({ at: Number(streamOffset), held, missed: false })
-        old.push({ at: Number(streamOffset), held })
-        if (readers.length > 6) readers.splice(chat.pick(6), 1)
-        if (old.length > 3) old.shift()
+it('repairs lists with a missed update as soon as a tab reconnects', async () => {
+  const chat = await longConversation()
+  const tab = await new Tab(chat, true).open()
+  now += 1000
+  chat.run()
+  chat.startStep()
+  await chat.save()
+  tab.offset = `${chat.appends.length}` // Read, but never applied.
+  for (let i = 0; i < 2; i++) {
+    chat.trace()
+    await chat.save()
+  }
+  const { events } = await tab.connect()
+  expect(plain(tab.held)).toEqual(plain(chat.state))
+  // Only the first snapshot of the connection is full.
+  expect(
+    events.map((event) =>
+      event.type === 'STATE_SNAPSHOT' ? event.snapshot.usageSteps.length : 0,
+    ),
+  ).toEqual([100, 0])
+})
+
+it('gives every reader the same state as the full format, from any offset', async () => {
+  for (const start of [1, 2, 3]) {
+    seed = start
+    const chats = [conversation(`chat-${start}`)]
+    await chats[0].save()
+    const tabs: Tab[] = []
+    for (let change = 0; change < 400; change++) {
+      now += pick(3)
+      const chat = chats[pick(chats.length)]
+      const action = pick(24)
+      if (chat.state.status !== 'running') {
+        if (action < 16) chat.run()
+        else if (action === 16) chat.reset()
+        else if (action < 20 && chats.length < 4) {
+          // A copy, or the copy that a retry runs in, is a new conversation
+          // with the messages. The original stays open and keeps changing.
+          const copy = conversation(`copy-${start}-${chats.length}`, {
+            ...initial(),
+            messages: json(chat.state.messages),
+            copyOrigin: pick(2) ? { retryAttemptId: `retry-${ids++}` } : {},
+          })
+          chats.push(copy)
+          await copy.save()
+        } else chat.state.note = `note ${change}`
+      } else if (action < 5) chat.startStep()
+      else if (action < 10)
+        // Not always the newest one: background work overlaps the reply.
+        chat.steps.at(-1 - pick(4))?.finish('succeeded')
+      else if (action < 13) chat.trace()
+      else if (action < 18) chat.token()
+      else if (action === 18) chat.ledger.interrupt()
+      else if (action === 19) chat.state.note = undefined
+      else if (action === 20) {
+        // A reset and the next run can reach the stream in one save.
+        chat.settle()
+        chat.reset()
+        chat.run()
+      } else if (action === 21) chat.settle()
+      await chat.save()
+
+      if (pick(8) === 0) {
+        tabs.push(await new Tab(chat, pick(3) > 0).open())
+        if (tabs.length > 8) tabs.splice(pick(8), 1)
       }
-      for (const reader of readers) {
+      for (const tab of tabs) {
         // Connected, or offline for a while and then resumed.
-        if (chat.pick(3)) continue
-        const events = chat.appends.slice(reader.at)
-        const missed = events.length > 1 && chat.pick(10) === 0
-        // A connection that restarts inside a batch can lose the rest of it.
-        reader.held = read(
-          (missed ? events.slice(1) : events).flat(),
-          reader.held,
-        )
-        reader.at = chat.appends.length
-        reader.missed ||= missed
-        if (chat.state.status !== 'running') reader.missed = false
-        if (!reader.missed)
-          expect(plain(reader.held)).toEqual(published[reader.at - 1])
-      }
-      if (chat.state.status === 'running') continue
-      for (const reader of old) {
-        reader.held = read(
-          chat.appends.slice(reader.at).flat(),
-          reader.held,
-          false,
-        )
-        reader.at = chat.appends.length
-        expect(plain(reader.held)).toEqual(plain(chat.state))
+        if (pick(3)) continue
+        await tab.connect(pick(8) === 0)
+        if (!tab.missed) expect(plain(tab.held)).toEqual(plain(tab.chat.state))
       }
     }
-    // Reading the whole stream again, with or without the state already held.
-    chat.settle()
-    await chat.save()
-    for (const reader of [...readers, { held: readers[0].held }])
-      expect(plain(read(chat.appends.flat(), reader.held))).toEqual(
-        plain(chat.state),
-      )
+    for (const chat of chats) {
+      if (chat.state.status === 'running') chat.settle()
+      chat.state.note = 'done'
+      await chat.save()
+    }
+    // Every tab ends current, also when it reads its stream again from the start.
+    for (const again of [false, true])
+      for (const tab of tabs) {
+        if (again) tab.offset = '0'
+        await tab.connect()
+        expect(plain(tab.held)).toEqual(plain(tab.chat.state))
+      }
   }
 })

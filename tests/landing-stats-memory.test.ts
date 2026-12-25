@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { registerHooks } from 'node:module'
+import { register } from 'node:module'
 import { test, type TestContext } from 'node:test'
 import { createMockR2Bucket } from './github-cache-test-utils'
 import { runWithHostRuntimeEnv } from '../src/server/runtime/host.server'
@@ -9,16 +9,15 @@ import { measureBlobStorageOperations } from '../src/server/runtime/blob-storage
 process.env.DATABASE_URL = 'postgres://stub:stub@127.0.0.1:1/stub'
 
 // Setting response headers only works inside a TanStack Start request.
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    return specifier === '@tanstack/react-start/server'
-      ? {
-          shortCircuit: true,
-          url: 'data:text/javascript,export function setResponseHeaders() {}',
-        }
-      : nextResolve(specifier, context)
-  },
-})
+const stub = 'data:text/javascript,export function setResponseHeaders() {}'
+register(
+  `data:text/javascript,${encodeURIComponent(`
+    export const resolve = (specifier, context, nextResolve) =>
+      specifier === '@tanstack/react-start/server'
+        ? { shortCircuit: true, url: ${JSON.stringify(stub)} }
+        : nextResolve(specifier, context)
+  `)}`,
+)
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000
 const NOON = Date.parse('2026-06-15T12:00:00.000Z')

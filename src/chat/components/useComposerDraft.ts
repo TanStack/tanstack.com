@@ -42,7 +42,7 @@ export function useComposerDraft(
     userId,
     key,
     () => readDraft(key),
-    (value) => writeDraft(key, value),
+    writeDraft,
     visible,
   )
   const cloudChanged = cloud.changed

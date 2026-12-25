@@ -17,7 +17,11 @@ import * as kodyReferences from '../../src/chat/server/kody-reference-catalog'
 import * as kodyGuidance from '../../src/chat/server/kody-guidance'
 import * as mcpCatalog from '../../src/chat/server/mcp-catalog'
 import * as mcpTransport from '../../src/chat/server/mcp'
-import { refreshToolReferences } from '../../src/chat/server/tool-reference-catalog'
+import {
+  listToolReferences,
+  refreshToolReferences,
+} from '../../src/chat/server/tool-reference-catalog'
+import { listMessageReferences } from '../../src/chat/server/message-references'
 import * as connections from '../../src/chat/server/mcp-connections'
 
 afterEach(() => {
@@ -664,3 +668,132 @@ it.each(['approved', 'account-disabled', 'package-disabled'] as const)(
     expect(h.network).not.toHaveBeenCalled()
   },
 )
+
+const scope = {
+  workspaceId: 'w',
+  userId: '00000000-0000-4000-8000-000000000001',
+}
+type PackageConnection = Awaited<ReturnType<typeof packageConnectionSetup>>
+function refreshDuring(
+  h: PackageConnection,
+  change: () => Promise<unknown> = async () => {},
+) {
+  const serverId = `mcp:${h.accountId}`
+  return refreshToolReferences(
+    h.env,
+    scope,
+    { policy: h.policy, fixture: false },
+    serverId,
+    new AbortController().signal,
+    async () => {
+      await change()
+      return {
+        serverId,
+        complete: true,
+        fetchedAt: Date.now(),
+        scope: 'server-advertised',
+        warnings: [],
+        entries: [],
+      }
+    },
+  )
+}
+
+it.each<[string, (h: PackageConnection) => Promise<unknown>]>([
+  [
+    'policy',
+    (h) =>
+      h.db`UPDATE chat_workspaces SET policy=${h.db.json({ ...h.policy, allowKody: true })} WHERE id='w'`,
+  ],
+  [
+    'account',
+    (h) =>
+      h.db`UPDATE chat_mcp_accounts SET revision=revision+1 WHERE id=${h.accountId}`,
+  ],
+  [
+    'plugin',
+    (h) =>
+      h.db`UPDATE chat_plugin_installations SET revision=revision+1 WHERE id=${h.installation.id}`,
+  ],
+  [
+    'credential',
+    (h) =>
+      writeCredentials(h.env, scope.userId, {
+        connection: connectionSchema.parse({
+          provider: 'included',
+          model: h.env.INCLUDED_MODEL,
+        }),
+      }),
+  ],
+])(
+  'rejects a tool refresh when the %s changes during the fetch',
+  async (_, change) => {
+    const h = await packageConnectionSetup()
+    await expect(refreshDuring(h, () => change(h))).rejects.toMatchObject({
+      status: 409,
+      message: 'Connections or workspace policy changed. Try again.',
+    })
+  },
+)
+
+it('rejects a tool refresh when membership is removed during the fetch', async () => {
+  const h = await packageConnectionSetup()
+  await expect(
+    refreshDuring(
+      h,
+      () => h.db`DELETE FROM chat_memberships WHERE user_id=${scope.userId}`,
+    ),
+  ).rejects.toMatchObject({ status: 403 })
+})
+
+it('lists no tools for saved accounts when both connection policies are off', async () => {
+  const h = await packageConnectionSetup()
+  const policy = { ...h.policy, allowMcp: false }
+  await h.db`UPDATE chat_workspaces SET policy=${h.db.json(policy)} WHERE id='w'`
+  expect(
+    await listToolReferences(h.env, scope, {
+      policy,
+      fixture: false,
+      query: '',
+    }),
+  ).toEqual({ items: [], more: false, toolSources: [] })
+})
+
+it('loads saved accounts once per tool list and three times per refresh', async () => {
+  const h = await packageConnectionSetup()
+  const load = vi.spyOn(McpAccounts.prototype, 'configuredServers')
+  const options = { policy: h.policy, fixture: false, query: '' }
+  const listed = await listToolReferences(h.env, scope, options)
+  expect(listed.toolSources).toHaveLength(2)
+  expect(load).toHaveBeenCalledTimes(1)
+  load.mockClear()
+  await refreshDuring(h)
+  // The initial read, the live connection, and the read binding its credential.
+  expect(load).toHaveBeenCalledTimes(3)
+})
+
+it('rechecks saved accounts only when a package connection is listed', async () => {
+  const h = await packageConnectionSetup()
+  const load = vi.spyOn(McpAccounts.prototype, 'configuredServers')
+  const env = {
+    ...h.env,
+    CONVERSATIONS: {
+      getByName() {
+        throw Error('Unexpected conversation read.')
+      },
+    },
+  }
+  const list = () =>
+    listMessageReferences(env, scope, {
+      policy: h.policy,
+      fixture: false,
+      kind: 'connection',
+      query: '',
+    })
+  expect((await list()).items).toHaveLength(2)
+  expect(load).toHaveBeenCalledTimes(2)
+  load.mockClear()
+  await h.db`UPDATE chat_plugin_installations SET enabled=false WHERE id=${h.installation.id}`
+  expect((await list()).items).toHaveLength(1)
+  expect(load).toHaveBeenCalledTimes(1)
+})

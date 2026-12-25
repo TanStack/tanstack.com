@@ -295,7 +295,7 @@ async function connections(
     })
     // Resolving package aliases yields. Recheck account identity and enablement
     // without refreshing credentials or contacting any MCP endpoint.
-    const current = await accounts.configuredServers()
+    const current = aliases.length ? await accounts.configuredServers() : []
     for (const alias of aliases) {
       const account = current.find((server) => server.id === alias.accountId)
       if (

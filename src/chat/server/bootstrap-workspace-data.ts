@@ -14,6 +14,7 @@ import { SavedActions } from './saved-actions'
 export async function readBootstrapWorkspaceData(
   workspaceId: string,
   userId: string,
+  withList: boolean,
 ) {
   const policy = await readWorkspacePolicy(workspaceId, userId)
   const [workspace] = (
@@ -22,10 +23,8 @@ export async function readBootstrapWorkspaceData(
     )
   ).rows
   if (!workspace) throw new WorkspacePolicyError()
-  const [bots, sections, activity, recipes, workspaces] = await Promise.all([
-    readWorkspaceBots(workspaceId, userId),
-    readBotSections(workspaceId, userId),
-    workspaceActivity(workspaceId, userId),
+  const [list, recipes, workspaces] = await Promise.all([
+    withList ? readWorkspaceList(workspaceId, userId) : undefined,
     new SavedActions(workspaceId, userId).list(),
     db
       .execute<{ id: string; name: string } & Record<string, unknown>>(
@@ -36,12 +35,19 @@ export async function readBootstrapWorkspaceData(
   return {
     workspace,
     policy,
-    bots,
-    sections,
-    activity,
+    list,
     recipes,
     workspaces: Array.from(workspaces),
   }
+}
+
+async function readWorkspaceList(workspaceId: string, userId: string) {
+  const [bots, sections, activity] = await Promise.all([
+    readWorkspaceBots(workspaceId, userId),
+    readBotSections(workspaceId, userId),
+    workspaceActivity(workspaceId, userId),
+  ])
+  return { bots, sections, activity }
 }
 
 export async function workspaceActivity(

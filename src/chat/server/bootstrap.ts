@@ -1,7 +1,7 @@
 import { db } from '~/db/client'
 import { sql } from 'drizzle-orm'
 import type { AuthUser } from '~/auth/types'
-import type { Bootstrap } from '../components/App'
+import type { Bootstrap, BootstrapAccount } from '../components/App'
 import type { KodyEnvironment } from './kody'
 import type { McpEgressEnvironment } from './mcp-public-fetch'
 import type { BrowserExecutionEnvironment } from './browser-execution'
@@ -26,14 +26,33 @@ export interface BootstrapEnvironment
   UNLIMITED_USAGE_EMAILS?: string
 }
 
-/** Original bootstrap response fields, backed by shared account identity and native services. */
+/** Original bootstrap response fields, backed by shared account identity and native services.
+ * Without the list, it leaves out what the workspace stream already delivers. */
 export async function readBootstrap(
   request: Request,
   env: BootstrapEnvironment,
   user: AuthUser,
   workspaceId: string,
-): Promise<Bootstrap> {
-  const data = await readBootstrapWorkspaceData(workspaceId, user.userId)
+): Promise<Bootstrap>
+export async function readBootstrap(
+  request: Request,
+  env: BootstrapEnvironment,
+  user: AuthUser,
+  workspaceId: string,
+  withList: boolean,
+): Promise<Bootstrap | BootstrapAccount>
+export async function readBootstrap(
+  request: Request,
+  env: BootstrapEnvironment,
+  user: AuthUser,
+  workspaceId: string,
+  withList = true,
+): Promise<Bootstrap | BootstrapAccount> {
+  const { list, ...data } = await readBootstrapWorkspaceData(
+    workspaceId,
+    user.userId,
+    withList,
+  )
   const [onboarding, credentials, kodyLink, spend, usage, unlimited] =
     await Promise.all([
       readOnboarding(user.userId),
@@ -49,8 +68,8 @@ export async function readBootstrap(
     ])
   const assistantId = `assistant:${user.userId}`
   const personalAssistant =
-    workspaceId === `personal:${user.userId}`
-      ? data.bots.find((bot) => bot.id === assistantId)
+    list && workspaceId === `personal:${user.userId}`
+      ? list.bots.find((bot) => bot.id === assistantId)
       : await readWorkspaceBot(
           `personal:${user.userId}`,
           user.userId,
@@ -59,6 +78,7 @@ export async function readBootstrap(
   const c = credentials?.connection
   return {
     ...data,
+    ...list,
     user: {
       id: user.userId,
       username: user.displayUsername ?? user.name ?? user.email,

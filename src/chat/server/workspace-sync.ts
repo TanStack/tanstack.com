@@ -127,7 +127,9 @@ export class WorkspaceSyncPublisher {
       `UPDATE viewers SET snapshot=pending_snapshot,source_revision=pending_source,
       version=version+1,offset=?,bytes=bytes+?,pending=NULL,pending_snapshot=NULL,pending_source=NULL WHERE user_id=?`,
       offset,
-      new TextEncoder().encode(row.pending).length,
+      // Count changes only. The first event holds the whole workspace, and in a
+      // large one it alone would pass the limit and end the stream every time.
+      row.version < 0 ? 0 : new TextEncoder().encode(row.pending).length,
       row.user_id,
     )
   }

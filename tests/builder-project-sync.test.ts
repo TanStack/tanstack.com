@@ -829,19 +829,65 @@ test('stops a replay before emitting an event across a sequence gap', async () =
   }
 })
 
-test('bounds events buffered by one stream response', async () => {
+test('replays a long backlog in order in one stream response', async () => {
+  let time = 0
+  const requestedCursors: Array<number> = []
   const response = createBuilderProjectEventStreamResponse({
-    cursor: 0,
+    cursor: 3,
     signal: new AbortController().signal,
-    durationMs: 1_000,
-    maxEvents: 2,
-    listEvents: async () => [createEvent(1), createEvent(2), createEvent(3)],
+    durationMs: 1,
+    pollIntervalMs: 1,
+    now: () => time,
+    wait: async (milliseconds) => {
+      time += milliseconds
+    },
+    listEvents: async (afterSequence) => {
+      requestedCursors.push(afterSequence)
+      return createEventPage(afterSequence, 203)
+    },
   })
-  const body = await response.text()
-  assert.match(body, /id: 1/)
-  assert.match(body, /id: 2/)
-  assert.doesNotMatch(body, /id: 3/)
+  assert.deepEqual(
+    readEventIds(await response.text()),
+    Array.from({ length: 200 }, (_, index) => index + 4),
+  )
+  assert.deepEqual(requestedCursors, [3, 28, 53, 78, 103, 128, 153, 178, 203])
 })
+
+test('bounds bytes buffered by one stream response', async () => {
+  const eventBytes = encodeBuilderProjectSyncEvent(createEvent(1)).length
+  const readFrom = async (cursor: number, maxBytes: number) => {
+    const response = createBuilderProjectEventStreamResponse({
+      cursor,
+      signal: new AbortController().signal,
+      durationMs: 1_000,
+      maxBytes,
+      listEvents: async (afterSequence) => createEventPage(afterSequence, 500),
+    })
+    return readEventIds(await response.text())
+  }
+
+  // A page larger than the limit is still delivered whole.
+  const first = await readFrom(0, 1)
+  assert.equal(first.length, 25)
+  // The limit ends the stream on a page boundary, and the next stream resumes
+  // from the last delivered event.
+  const second = await readFrom(25, eventBytes * 40)
+  assert.deepEqual(
+    [...first, ...second],
+    Array.from({ length: 75 }, (_, index) => index + 1),
+  )
+})
+
+function createEventPage(afterSequence: number, lastSequence: number) {
+  return Array.from(
+    { length: Math.min(25, lastSequence - afterSequence) },
+    (_, index) => createEvent(afterSequence + index + 1),
+  )
+}
+
+function readEventIds(body: string) {
+  return Array.from(body.matchAll(/^id: (\d+)$/gm), (match) => Number(match[1]))
+}
 
 function createEvent(sequence: number): BuilderProjectSyncEvent {
   return {

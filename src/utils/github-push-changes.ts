@@ -6,6 +6,7 @@ export type PushChanges = {
 
 export type PushEventPayload = {
   after?: unknown
+  before?: unknown
   commits: Array<{
     added?: Array<string>
     id?: unknown

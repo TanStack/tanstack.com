@@ -14,8 +14,10 @@ import {
 } from '../src/utils/documents.server'
 import {
   getCachedDocsArtifact,
+  listDocsCacheRepoStats,
   markDocsArtifactsStale,
   markGitHubContentStale,
+  pruneStaleCacheRows,
   resetGitHubContentCacheForTest,
 } from '../src/utils/github-content-cache.server'
 import {
@@ -35,6 +37,7 @@ type Repo = Map<string, string>
 async function withRepo(
   files: Repo,
   run: (context: {
+    bucket: ReturnType<typeof createMockR2Bucket>['bucket']
     objects: ReturnType<typeof createMockR2Bucket>['objects']
     counts: { github: number; reads: number; writes: number }
   }) => Promise<void>,
@@ -91,7 +94,7 @@ async function withRepo(
           },
         },
       },
-      () => run({ counts, objects }),
+      () => run({ bucket, counts, objects }),
     )
   } finally {
     globalThis.fetch = previousFetch
@@ -104,13 +107,13 @@ const otherPages = Array.from({ length: 4 }, (_, index) => `docs/b/${index}.md`)
 const examples = ['one', 'two'].flatMap((name) =>
   ['package.json', 'src/main.tsx'].map((file) => `examples/${name}/${file}`),
 )
-const code = ['README.md', 'package.json', 'packages/core/src/index.ts']
+const otherFiles = ['README.md', 'package.json', 'packages/core/src/index.ts']
 const paths = [
   'docs/config.json',
   ...pages,
   ...otherPages,
   ...examples,
-  ...code,
+  ...otherFiles,
 ]
 
 /** Reads every kind of entry, including ones whose path does not exist. */
@@ -255,7 +258,7 @@ test('random pushes mark every entry whose content changed', async (t) => {
   assert.ok(unchangedKept > unchangedMarked * 5)
 })
 
-test('an entry with unknown sources, or invalidated before, is marked by any push', async () => {
+test('an entry with unknown sources is marked once by any push', async () => {
   const files: Repo = new Map([
     ['docs/a/0.md', 'zero'],
     ['docs/a/1.md', 'one'],
@@ -273,8 +276,10 @@ test('an entry with unknown sources, or invalidated before, is marked by any pus
         gitRef,
         changes: { addedOrRemoved: [], changed: [path] },
       })
-    assert.equal(await mark('docs/a/1.md'), 2)
-    assert.equal(await mark('src/index.ts'), 2)
+    assert.equal(await mark('src/index.ts'), 1)
+    assert.equal(await mark('src/index.ts'), 0)
+    // A refresh of the entry can be in progress when its own file changes.
+    assert.equal(await mark('docs/a/0.md'), 1)
   })
 })
 
@@ -345,7 +350,23 @@ async function postPush(payload: unknown) {
   return result
 }
 
-test('the webhook leaves entries that a push did not change', async () => {
+const headKey = `docs-invalidated-head/${repo}/${gitRef}`
+
+/** Pushes to the repo through the webhook, one commit after the other. */
+async function withWebhook(
+  run: (
+    context: Parameters<Parameters<typeof withRepo>[1]>[0] & {
+      files: Repo
+      push: (
+        before: string,
+        after: string,
+        modified: Array<string>,
+        forced?: boolean,
+      ) => Promise<unknown>
+      read: () => Promise<void>
+    },
+  ) => Promise<void>,
+) {
   const { env } = await import('../src/utils/env')
   const previousSecret = env.GITHUB_WEBHOOK_SECRET
   env.GITHUB_WEBHOOK_SECRET = 'secret'
@@ -354,40 +375,119 @@ test('the webhook leaves entries that a push did not change', async () => {
     ['docs/alias.md', '---\nref: docs/base.md\n---\n'],
     ['docs/other.md', 'other'],
   ])
-  const push = (modified: Array<string>, forced = false) => ({
-    ref: 'refs/heads/main',
-    repository: { full_name: 'TanStack/router' },
-    after: 'head',
-    created: false,
-    deleted: false,
-    forced,
-    commits: [{ id: 'head', added: [], modified, removed: [] }],
-  })
+  const push = (
+    before: string,
+    after: string,
+    modified: Array<string>,
+    forced = false,
+  ) =>
+    postPush({
+      ref: 'refs/heads/main',
+      repository: { full_name: 'TanStack/router' },
+      before,
+      after,
+      created: false,
+      deleted: false,
+      forced,
+      commits: [{ id: after, added: [], modified, removed: [] }],
+    })
   const read = async () => {
     for (const path of files.keys()) await fetchRepoFile(repo, gitRef, path)
   }
   try {
-    await withRepo(files, async ({ counts }) => {
+    await withRepo(files, async (context) => {
       await read()
-      Object.assign(counts, { github: 0, reads: 0, writes: 0 })
-      await postPush(push(['packages/router/src/index.ts']))
-      assert.deepEqual(counts, { github: 0, reads: 0, writes: 0 })
-
-      // The page that takes its text from the changed one is invalidated too.
-      files.set('docs/base.md', 'new base')
-      await postPush(push(['docs/base.md']))
-      assert.equal(counts.writes, 2)
-      assert.equal(
-        await fetchRepoFile(repo, gitRef, 'docs/alias.md'),
-        'new base',
-      )
-
-      await read()
-      counts.writes = 0
-      await postPush(push(['packages/router/src/index.ts'], true))
-      assert.equal(counts.writes, 3)
+      await run({ ...context, files, push, read })
     })
   } finally {
     env.GITHUB_WEBHOOK_SECRET = previousSecret
   }
+}
+
+const code = ['packages/router/src/index.ts']
+
+test('the webhook leaves entries that a push did not change', async () => {
+  await withWebhook(async ({ counts, files, push, read }) => {
+    // The first push has no record of the push before it.
+    await push('a', 'b', code)
+    await read()
+    const reset = () =>
+      Object.assign(counts, { github: 0, reads: 0, writes: 0 })
+
+    reset()
+    await push('b', 'c', code)
+    // Only the record of the last handled push.
+    assert.deepEqual(counts, { github: 0, reads: 1, writes: 1 })
+
+    // The page that takes its text from the changed one is invalidated too.
+    files.set('docs/base.md', 'new base')
+    reset()
+    await push('c', 'd', ['docs/base.md'])
+    assert.equal(counts.writes, 2 + 1)
+    assert.equal(await fetchRepoFile(repo, gitRef, 'docs/alias.md'), 'new base')
+
+    await read()
+    reset()
+    await push('d', 'e', code, true)
+    assert.equal(counts.writes, 3 + 1)
+  })
+})
+
+test('a push after a missed one refreshes the missed file', async () => {
+  await withWebhook(async ({ files, push, read }) => {
+    await push('a', 'b', code)
+    await read()
+    // The delivery of b..c is lost.
+    files.set('docs/other.md', 'missed')
+    await push('c', 'd', code)
+    assert.equal(await fetchRepoFile(repo, gitRef, 'docs/other.md'), 'missed')
+  })
+})
+
+test('a push whose invalidation failed is not recorded as handled', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  await withWebhook(async ({ bucket, files, objects, push, read }) => {
+    await push('a', 'b', code)
+    await read()
+    const { put } = bucket
+    bucket.put = async () => {
+      throw new Error('storage failed')
+    }
+    files.set('docs/other.md', 'missed')
+    await assert.rejects(push('b', 'c', ['docs/other.md']))
+    bucket.put = put
+    assert.equal(objects.get(headKey)?.value, 'b')
+
+    await push('c', 'd', code)
+    assert.equal(await fetchRepoFile(repo, gitRef, 'docs/other.md'), 'missed')
+  })
+})
+
+test('an old delivery that is recorded last causes one more full check', async () => {
+  await withWebhook(async ({ counts, objects, push, read }) => {
+    await push('a', 'b', code)
+    await push('b', 'c', code)
+    // GitHub sends a..b again, or its first delivery finishes after b..c.
+    await push('a', 'b', code)
+    assert.equal(objects.get(headKey)?.value, 'b')
+    await read()
+    counts.writes = 0
+    await push('c', 'd', code)
+    assert.equal(counts.writes, 3 + 1)
+    await read()
+    counts.writes = 0
+    await push('d', 'e', code)
+    assert.equal(counts.writes, 1)
+  })
+})
+
+test('the record of the last push is not a cache entry', async () => {
+  await withWebhook(async ({ objects, push }) => {
+    await push('a', 'b', code)
+    assert.equal(await markGitHubContentStale({ repo, gitRef }), 3)
+    assert.equal(await markDocsArtifactsStale({ repo, gitRef }), 0)
+    assert.equal((await listDocsCacheRepoStats())[0]?.totalEntries, 3)
+    await pruneStaleCacheRows({ maxAgeMs: -1000, negativeMaxAgeMs: -1000 })
+    assert.deepEqual(Array.from(objects.keys()), [headKey])
+  })
 })

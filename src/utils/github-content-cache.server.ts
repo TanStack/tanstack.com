@@ -119,6 +119,8 @@ type MemoryCacheEntry = {
 type InvalidationOptions = {
   /** What a push changed. Without it, every entry is invalidated. */
   changes?: PushChanges
+  /** An earlier push was missed, so any entry that is still fresh can be old. */
+  hasMissedPush?: boolean
   gitRef?: string
   repo?: string
 }
@@ -755,6 +757,12 @@ function metadataMatches(
     return false
   }
 
+  if (opts.hasMissedPush) {
+    // An expired entry refreshes on its next read, also without this.
+    const staleAt = readMetadataDate(metadata, 'staleAt')
+    if (!staleAt || isFresh(staleAt)) return true
+  }
+
   return !opts.changes || isAffectedByPush(metadata, opts.changes)
 }
 
@@ -786,17 +794,18 @@ function isAffectedByPush(
       return true
   }
 
-  // A refresh that read other sources can be in progress. Marking the entry
-  // again stops it from storing content from before this push.
-  const staleAt = readMetadataDate(metadata, 'staleAt')
-  if (!staleAt || isForciblyStale(staleAt)) return true
-
   if (metadata.contentKind === 'dir') {
     const directory = SENTINEL_PATHS.has(metadata.path) ? '' : metadata.path
     return addedOrRemoved.some((path) => isInside(path, directory))
   }
 
-  const sources = metadata.sources?.split(',')
+  // An entry that is invalidated already is marked again only when its own
+  // sources changed, to stop a refresh in progress from storing old content.
+  const staleAt = readMetadataDate(metadata, 'staleAt')
+  const isInvalidated = staleAt !== undefined && isForciblyStale(staleAt)
+  const sources =
+    metadata.sources?.split(',') ??
+    (isInvalidated ? [metadata.path] : undefined)
   return !sources || changed.some((path) => sources.includes(path))
 }
 
@@ -1656,6 +1665,26 @@ export async function getCachedDocsArtifact<T>(opts: {
 export async function listDocsCacheRepoStats() {
   const backend = await getCacheBackend()
   return backend.listRepoStats()
+}
+
+function getInvalidatedHeadKey(repo: string, gitRef: string) {
+  return `docs-invalidated-head/${repo}/${encodeKeySegment(gitRef)}`
+}
+
+/** The head commit of the last push whose invalidation finished. */
+export async function getInvalidatedHead(repo: string, gitRef: string) {
+  const storage = await getBlobStorage(GITHUB_CONTENT_BLOB_STORAGE)
+  const object = await storage?.get(getInvalidatedHeadKey(repo, gitRef))
+  return object?.text()
+}
+
+export async function setInvalidatedHead(
+  repo: string,
+  gitRef: string,
+  commit: string,
+) {
+  const storage = await getBlobStorage(GITHUB_CONTENT_BLOB_STORAGE)
+  await storage?.put(getInvalidatedHeadKey(repo, gitRef), commit)
 }
 
 export async function pruneStaleCacheRows(

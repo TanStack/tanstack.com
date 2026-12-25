@@ -67,7 +67,12 @@ export const Route = createFileRoute("/api/github/webhook")({
     handlers: {
       POST: async ({ request }: { request: Request }) => {
         const [
-          { markDocsArtifactsStale, markGitHubContentStale },
+          {
+            getInvalidatedHead,
+            markDocsArtifactsStale,
+            markGitHubContentStale,
+            setInvalidatedHead,
+          },
           { env },
           { libraries },
           { purgeHostingCacheTags },
@@ -163,14 +168,24 @@ export const Route = createFileRoute("/api/github/webhook")({
         ];
 
         const invalidate = async () => {
+          // Deliveries can be lost, fail, or arrive out of order. The changes of
+          // this push are enough only if every push before it was handled.
+          const head = await getInvalidatedHead(repo, gitRef).catch(
+            () => undefined,
+          );
+          const hasMissedPush = head === undefined || head !== payload.before;
+          const stale = { repo, gitRef, changes, hasMissedPush };
           const [staleContentCount, staleArtifactCount] =
             await measureBlobStorageOperations("github-webhook-invalidation", () =>
               Promise.all([
-                markGitHubContentStale({ repo, gitRef, changes }),
-                markDocsArtifactsStale({ repo, gitRef, changes }),
+                markGitHubContentStale(stale),
+                markDocsArtifactsStale(stale),
               ]),
             );
           const purge = await purgeHostingCacheTags(tags);
+          if (typeof payload.after === "string") {
+            await setInvalidatedHead(repo, gitRef, payload.after);
+          }
 
           return { purge, staleArtifactCount, staleContentCount };
         };

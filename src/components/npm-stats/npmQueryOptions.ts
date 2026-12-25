@@ -43,29 +43,65 @@ export function npmQueryOptions({
       })),
       range,
     ],
-    queryFn: async (): Promise<NpmQueryData> => {
+    queryFn: async ({ client, queryKey }): Promise<NpmQueryData> => {
       try {
-        // Make a single bulk request for all packages
-        const results = await fetchNpmDownloadsBulk({
-          data: {
-            packageGroups: packageGroups.map((pg) => ({
-              packages: pg.packages.map((p) => ({
-                name: p.name,
-                hidden: p.hidden,
-              })),
-            })),
-            startDate: formatNpmStatsDate(dateWindow.startDate),
-            endDate: formatNpmStatsDate(dateWindow.endDate),
-          },
-        })
+        const start = formatNpmStatsDate(dateWindow.startDate)
+        const end = formatNpmStatsDate(dateWindow.endDate)
+        const downloadsByName = new Map<
+          string,
+          NpmQueryData[number]['packages'][number]['downloads']
+        >()
 
-        // Process results to match the expected format
-        return results.map((result: any, groupIndex: number) => {
+        // A key that already has data is being refreshed, so fetch everything.
+        // Otherwise reuse the packages other comparisons already loaded.
+        if (!client.getQueryData(queryKey)) {
+          for (const [key, data] of client.getQueriesData<NpmQueryData>({
+            queryKey: ['npm-stats'],
+          })) {
+            if (key[2] !== range) continue
+            for (const group of data ?? []) {
+              if (group.error || group.end !== end) continue
+              for (const pkg of group.packages) {
+                if (pkg.name && pkg.downloads.length) {
+                  downloadsByName.set(pkg.name, pkg.downloads)
+                }
+              }
+            }
+          }
+        }
+
+        // The server doubles the numbers of a package it is asked for twice
+        const missingNames = new Set(
+          packageGroups
+            .flatMap((pg) => pg.packages.map((p) => p.name))
+            .filter((name) => !downloadsByName.has(name)),
+        )
+
+        if (missingNames.size) {
+          const results = await fetchNpmDownloadsBulk({
+            data: {
+              packageGroups: [
+                { packages: Array.from(missingNames, (name) => ({ name })) },
+              ],
+              startDate: start,
+              endDate: end,
+            },
+          })
+          for (const pkg of results.flatMap((result) => result.packages)) {
+            downloadsByName.set(pkg.name, pkg.downloads)
+          }
+        }
+
+        return packageGroups.map((packageGroup) => {
           let actualStartDate = dateWindow.startDate
+          const packages = packageGroup.packages.map((pkg) => ({
+            ...pkg,
+            downloads: downloadsByName.get(pkg.name) ?? [],
+          }))
 
           // Find the earliest non-zero download for this package group
-          for (const pkg of result.packages) {
-            const firstNonZero = pkg.downloads.find((d: any) => d.downloads > 0)
+          for (const pkg of packages) {
+            const firstNonZero = pkg.downloads.find((d) => d.downloads > 0)
             if (firstNonZero) {
               const firstNonZeroDate = getUtcDay(new Date(firstNonZero.day))
               if (firstNonZeroDate < actualStartDate) {
@@ -75,15 +111,9 @@ export function npmQueryOptions({
           }
 
           return {
-            packages: result.packages.map((pkg: any) => ({
-              ...packageGroups[groupIndex]?.packages.find(
-                (p) => p.name === pkg.name,
-              ),
-              downloads: pkg.downloads,
-            })),
+            packages,
             start: formatNpmStatsDate(actualStartDate),
-            end: formatNpmStatsDate(dateWindow.endDate),
-            error: result.error ?? undefined,
+            end,
             actualStartDate,
           }
         })

@@ -96,6 +96,23 @@ it('restores the alarm of a pending copy after a skipped check', async () => {
   expect(await h.getAlarm()).toBe(nextWakeAt)
 })
 
+it('keeps checking while a copy is registered but not visible yet', async () => {
+  const h = await setup()
+  const registerUntil = Date.now() + 10_000
+  await h.c.wakeCopies({ operationId: crypto.randomUUID(), registerUntil })
+  await h.fire()
+  const next = Number(await h.getAlarm())
+  expect(next).toBeGreaterThan(Date.now())
+  expect(next).toBeLessThan(registerUntil)
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(next)
+  await h.fire()
+  expect(resume).toHaveBeenCalledTimes(2)
+  clock.mockReturnValue(registerUntil)
+  await h.fire()
+  expect(resume).toHaveBeenCalledTimes(3)
+  expect(await h.getAlarm()).toBeNull()
+})
+
 it('keeps a retry alarm after a failed check', async () => {
   const h = await setup()
   resume.mockRejectedValueOnce(new Error('Database unavailable'))

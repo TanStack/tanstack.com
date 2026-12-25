@@ -13,6 +13,7 @@ import {
   shopifyProductVariantIdSchema,
 } from '~/utils/shopify-id'
 import { shopifyHandleSchema } from '~/utils/shopify-handle'
+import { NO_CART_COOKIE_NAME } from '~/utils/no-cart-cookie'
 import {
   CART_CREATE_MUTATION,
   CART_DISCOUNT_CODES_UPDATE_MUTATION,
@@ -62,6 +63,11 @@ const CART_COOKIE_OPTIONS = {
   sameSite: 'lax' as const,
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
+}
+const NO_CART_COOKIE_OPTIONS = {
+  ...CART_COOKIE_OPTIONS,
+  maxAge: 60 * 60, // 1 hour, then the browser asks again
+  httpOnly: false,
 }
 
 class CartUserErrorsError extends Error {
@@ -392,7 +398,11 @@ export const getCart = createServerFn({ method: 'GET' }).handler(
     )
       return null
     const cartId = getCookie(CART_COOKIE_NAME)
-    if (!cartId) return null
+    if (!cartId) {
+      setCookie(NO_CART_COOKIE_NAME, '1', NO_CART_COOKIE_OPTIONS)
+      return null
+    }
+    deleteCookie(NO_CART_COOKIE_NAME, { path: '/' })
 
     const cart = await fetchCartById(cartId)
     // If Shopify pruned the cart (expired/abandoned), clear the stale cookie.
@@ -410,6 +420,7 @@ export const addToCart = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }): Promise<CartDetail> => {
     setCartResponseHeaders()
+    deleteCookie(NO_CART_COOKIE_NAME, { path: '/' })
     const existingCartId = getCookie(CART_COOKIE_NAME)
 
     if (!existingCartId) {

@@ -349,8 +349,9 @@ export interface SkillSearchResult {
   lineCount: number
 }
 
-// Search skills in the latest synced version of each verified package by name,
-// description, or content. "Latest" matches getLatestIntentVersionSkillSummaries.
+// Search skills across every synced version of each verified package by name,
+// description, or content. Each skill is returned once, at the newest version
+// that matches.
 export async function searchSkills(
   query: string,
   limit = 50,
@@ -358,65 +359,93 @@ export async function searchSkills(
   if (process.env.NODE_ENV === 'development' && !(await isDatabaseConfigured()))
     return []
 
-  const latestVersionIds = db
-    .selectDistinctOn([intentPackageVersions.packageName], {
-      id: intentPackageVersions.id,
-    })
+  // Most versions repeat the same text. Keep one row per distinct text so that
+  // each body is read once.
+  const texts = db
+    .selectDistinctOn(
+      [intentSkills.name, intentSkills.contentHash, intentSkills.description],
+      {
+        skillId: intentSkills.id,
+        skillName: intentSkills.name,
+        description: intentSkills.description,
+        type: intentSkills.type,
+        framework: intentSkills.framework,
+        version: intentPackageVersions.version,
+        versionId: intentSkills.packageVersionId,
+        publishedAt: intentPackageVersions.publishedAt,
+        contentHash: intentSkills.contentHash,
+        lineCount: intentSkills.lineCount,
+      },
+    )
     .from(intentPackageVersions)
     .innerJoin(
-      intentPackages,
-      eq(intentPackageVersions.packageName, intentPackages.name),
+      intentSkills,
+      eq(intentSkills.packageVersionId, intentPackageVersions.id),
     )
     .where(
       and(
-        eq(intentPackages.verified, true),
+        eq(intentPackageVersions.packageName, intentPackages.name),
         eq(intentPackageVersions.syncStatus, 'synced'),
       ),
     )
     .orderBy(
-      intentPackageVersions.packageName,
+      intentSkills.name,
+      intentSkills.contentHash,
+      intentSkills.description,
       sql`${intentPackageVersions.publishedAt} desc nulls last`,
-      desc(intentPackageVersions.id),
+      desc(intentSkills.packageVersionId),
     )
+    .as('texts')
+
+  // A subquery, not a join: a join can scan the whole table for every package.
+  // The "C" collation halves the cost of ILIKE but only ignores ASCII case.
+  const isAscii = /^[\x20-\x7e]*$/.test(query)
+  const content = db
+    .select({
+      content: isAscii
+        ? sql`${intentSkillContent.content} collate "C"`
+        : intentSkillContent.content,
+    })
+    .from(intentSkillContent)
+    .where(eq(intentSkillContent.contentHash, texts.contentHash))
 
   const pattern = `%${query}%`
-  const rows = await db
-    .select({
-      skillId: intentSkills.id,
-      skillName: intentSkills.name,
-      description: intentSkills.description,
-      type: intentSkills.type,
-      framework: intentSkills.framework,
-      packageName: intentPackageVersions.packageName,
-      version: intentPackageVersions.version,
-      versionId: intentPackageVersions.id,
-      contentHash: intentSkills.contentHash,
-      lineCount: intentSkills.lineCount,
-    })
-    .from(intentSkills)
-    .innerJoin(
-      intentPackageVersions,
-      eq(intentSkills.packageVersionId, intentPackageVersions.id),
-    )
-    .innerJoin(
-      intentSkillContent,
-      eq(intentSkills.contentHash, intentSkillContent.contentHash),
-    )
+  const matches = db
+    .selectDistinctOn([texts.skillName])
+    .from(texts)
     .where(
-      and(
-        // array() is evaluated first. With a join or IN, Postgres may scan the
-        // text of every old version before it drops them.
-        sql`${intentSkills.packageVersionId} = any(array(${latestVersionIds}))`,
-        or(
-          ilike(intentSkills.name, pattern),
-          ilike(intentSkills.description, pattern),
-          ilike(intentSkillContent.content, pattern),
-        ),
+      or(
+        ilike(texts.skillName, pattern),
+        ilike(texts.description, pattern),
+        sql`${content} ilike ${pattern}`,
       ),
     )
-    .orderBy(intentPackageVersions.packageName, intentSkills.name)
+    .orderBy(
+      texts.skillName,
+      sql`${texts.publishedAt} desc nulls last`,
+      desc(texts.versionId),
+    )
+    .as('matches')
+
+  // Going package by package lets Postgres stop once the limit is reached.
+  return db
+    .select({
+      skillId: matches.skillId,
+      skillName: matches.skillName,
+      description: matches.description,
+      type: matches.type,
+      framework: matches.framework,
+      packageName: intentPackages.name,
+      version: matches.version,
+      versionId: matches.versionId,
+      contentHash: matches.contentHash,
+      lineCount: matches.lineCount,
+    })
+    .from(intentPackages)
+    .crossJoinLateral(matches)
+    .where(eq(intentPackages.verified, true))
+    .orderBy(intentPackages.name, matches.skillName)
     .limit(limit)
-  return rows
 }
 
 // ---------------------------------------------------------------------------

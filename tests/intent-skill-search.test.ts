@@ -6,7 +6,7 @@ import { assertBuilderTestDatabaseUrl } from './helpers/builder-test-database'
 const databaseUrl = process.env.BUILDER_SCHEMA_TEST_DATABASE_URL
 
 test(
-  'skill search only finds the latest synced version of verified packages',
+  'skill search finds every skill once, at its newest matching version',
   { skip: databaseUrl ? false : 'Set BUILDER_SCHEMA_TEST_DATABASE_URL' },
   async (t) => {
     assert.ok(databaseUrl)
@@ -17,8 +17,7 @@ test(
     process.env.DATABASE_URL = url.href
     const admin = postgres(databaseUrl, { max: 1, onnotice: () => {} })
     const { db } = await import('../src/db/client')
-    const { getLatestIntentVersionSkillSummaries, searchSkills } =
-      await import('../src/utils/intent-db.server')
+    const { searchSkills } = await import('../src/utils/intent-db.server')
 
     const find = async (query: string, limit?: number) =>
       (await searchSkills(query, limit)).map(
@@ -69,7 +68,7 @@ test(
           (60, 'unverified', '1.0.0', '2026-01-01', 'synced');
         insert into intent_skill_content values
           ('current', 'Shared BODY text, 50% done'),
-          ('removed', 'Retired body text');
+          ('removed', 'Retired body text, ÉCOLE');
         insert into intent_skills
           (package_version_id, name, description, content_hash)
         select id, 'setup', 'Set up ' || package_name,
@@ -82,7 +81,8 @@ test(
           (3, 'caching', null, 'current');
       `)
 
-      const latest = [
+      const newest = [
+        'emptied@1.0.0 setup',
         'history@1.2.0 caching',
         'history@1.2.0 setup',
         'prerelease@2.0.0-beta.1 setup',
@@ -91,42 +91,32 @@ test(
         'undated@1.0.0 setup',
       ]
 
-      await t.test(
-        'returns each skill once, from the latest version',
-        async () => assert.deepEqual(await find('shared body'), latest),
+      await t.test('returns each skill once, at its newest version', async () =>
+        assert.deepEqual(await find('shared body'), newest),
       )
-      await t.test(
-        'uses the same latest version as the directory',
-        async () => {
-          const summaries = await getLatestIntentVersionSkillSummaries()
-          assert.deepEqual(
-            summaries
-              .flatMap((summary) =>
-                summary.skillNames.map(
-                  (name) =>
-                    `${summary.packageName}@${summary.latestVersion} ${name}`,
-                ),
-              )
-              .sort(),
-            latest,
-          )
-        },
-      )
-      await t.test('ignores text and skills only in old versions', async () => {
-        assert.deepEqual(await find('retired'), [])
-        assert.deepEqual(await find('dropped_skill'), [])
+      await t.test('finds skills and text only in old versions', async () => {
+        assert.deepEqual(await find('dropped_skill'), [
+          'history@1.1.0 dropped_skill',
+        ])
+        assert.deepEqual(await find('retired'), [
+          'history@1.1.0 dropped_skill',
+          'history@1.1.0 setup',
+        ])
       })
       await t.test('matches names and descriptions', async () => {
         assert.deepEqual(await find('CACHING'), ['history@1.2.0 caching'])
         assert.deepEqual(await find('up tied'), ['tied@1.0.1 setup'])
       })
       await t.test('applies the limit after sorting', async () =>
-        assert.deepEqual(await find('body', 2), latest.slice(0, 2)),
+        assert.deepEqual(await find('shared', 2), newest.slice(0, 2)),
       )
       await t.test('keeps % and _ as wildcards', async () => {
-        assert.deepEqual(await find('50% done'), latest)
+        assert.deepEqual(await find('50% done'), newest)
         assert.deepEqual(await find('cach_ng'), ['history@1.2.0 caching'])
       })
+      await t.test('ignores case in non-ASCII text', async () =>
+        assert.deepEqual(await find('école'), await find('retired')),
+      )
     } finally {
       await db.$client.end()
       await admin.unsafe(

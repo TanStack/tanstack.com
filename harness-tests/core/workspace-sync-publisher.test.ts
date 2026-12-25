@@ -145,15 +145,12 @@ it('retires revoked membership and refuses its previous stream cursor after rejo
   const old = await publisher.snapshot('w', 'one')
   membership = undefined
   expect(await publisher.snapshot('w', 'one')).toBeUndefined()
-  expect(
-    (await publisher.read('w', 'one', old!.generation, '?offset=0')).status,
-  ).toBe(409)
+  expect(await publisher.canRead('w', 'one', old!.generation)).toBe(false)
   membership = 'member-2'
   const next = await publisher.snapshot('w', 'one')
   expect(next?.generation).not.toBe(old?.generation)
-  expect(
-    (await publisher.read('w', 'one', old!.generation, '?offset=0')).status,
-  ).toBe(409)
+  expect(await publisher.canRead('w', 'one', next!.generation)).toBe(true)
+  expect(await publisher.canRead('w', 'one', old!.generation)).toBe(false)
 })
 it('rotates a bounded generation without dropping its snapshot', async () => {
   const old = await publisher.snapshot('w', 'one')
@@ -191,4 +188,24 @@ it('withholds snapshots when membership changes during append', async () => {
     return response
   })
   expect(await publisher.snapshot('w', 'one')).toBeUndefined()
+})
+it('closes a retired stream so that its live readers do not wait for nothing', async () => {
+  const closed = () =>
+    mocks.fetch.mock.calls
+      .map(([request]) => request)
+      .filter((request) => request.headers.get('Stream-Closed') === 'true')
+      .map((request) => new URL(request.url).pathname)
+  const first = await publisher.snapshot('w', 'one')
+  expect(closed()).toEqual([])
+  durable.exec('UPDATE viewers SET version=255')
+  revision++
+  await publisher.publish('w')
+  expect(closed()).toEqual([`/workspaces/${first!.generation}`])
+  const second = await publisher.snapshot('w', 'one')
+  membership = undefined
+  await publisher.publish('w')
+  expect(closed()).toEqual([
+    `/workspaces/${first!.generation}`,
+    `/workspaces/${second!.generation}`,
+  ])
 })

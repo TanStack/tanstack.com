@@ -420,8 +420,11 @@ export function createWorkspaceCollections({
     controller: AbortController,
     first: { resolve: () => void; reject: (error: unknown) => void },
   ) {
+    // Connections in a row that ended early or stayed silent.
     let retry = 0
     while (!controller.signal.aborted && !disposed) {
+      const attempt = new AbortController()
+      const signal = AbortSignal.any([controller.signal, attempt.signal])
       try {
         const snapshot = (await request(
           'workspace-sync/snapshot',
@@ -432,7 +435,6 @@ export function createWorkspaceCollections({
         controller.signal.throwIfAborted()
         await applySnapshot(snapshot)
         first.resolve()
-        retry = 0
         const url = new URL(
           streamUrl,
           globalThis.location?.origin ?? 'http://localhost',
@@ -441,21 +443,43 @@ export function createWorkspaceCollections({
         const stream = new DurableStream({
           url: url.href,
           contentType: 'application/json',
+          // The stream client can reconnect after an abort. Refuse that, or
+          // the new connection stays open with no reader.
+          fetch: async (input, init) =>
+            signal.aborted
+              ? new Response(null, { status: 499 })
+              : fetch(input, init),
         })
         const response = await stream.stream<WorkspaceCommit>({
           offset: snapshot.offset,
-          live: 'long-poll',
+          // Some proxies do not let SSE through.
+          live: retry < 3 ? 'sse' : 'long-poll',
           json: true,
-          signal: controller.signal,
+          signal,
         })
+        const opened = Date.now()
+        // The server sends a batch at least every 2 seconds, empty if nothing
+        // changed. Silence means a dead connection, or a stream client that
+        // stopped because the tab was hidden and shown again too quickly.
+        let quiet = 0
+        let silent!: () => void
+        const silence = new Promise<void>((resolve) => (silent = resolve))
+        const watchdog = setInterval(() => {
+          quiet = globalThis.document?.hidden ? 0 : quiet + 1
+          if (quiet > 2) silent()
+        }, 5000)
         const unsubscribe = response.subscribeJson(async (batch) => {
+          quiet = 0
+          if (Date.now() - opened > 10_000) retry = 0
           controller.signal.throwIfAborted()
           for (const event of batch.items) await applyCommit(event)
         })
         try {
-          await response.closed
+          await Promise.race([response.closed, silence])
         } finally {
+          clearInterval(watchdog)
           unsubscribe()
+          attempt.abort()
         }
       } catch (error) {
         if (controller.signal.aborted || disposed) {
@@ -477,7 +501,6 @@ export function createWorkspaceCollections({
           await publish(new Map())
           return
         }
-        retry++
       }
       await new Promise<void>((resolve) => {
         const finish = () => {
@@ -491,6 +514,7 @@ export function createWorkspaceCollections({
         )
         controller.signal.addEventListener('abort', finish, { once: true })
       })
+      retry++
     }
   }
   function refresh(): Promise<void> {

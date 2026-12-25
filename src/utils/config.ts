@@ -100,14 +100,11 @@ export const getTanstackDocsConfig = createServerFn({ method: 'GET' })
       const { repo, branch, docsRoot } = data
 
       let config: string | null
-      let isOutdated: boolean
 
       try {
-        const result = await readForPage(() =>
+        config = await readForPage(() =>
           fetchRepoFile(repo, branch, `${docsRoot}/config.json`),
         )
-        config = result.value
-        isOutdated = result.isOutdated
       } catch (error) {
         if (!isRecoverableGitHubContentError(error)) {
           throw error
@@ -126,9 +123,8 @@ export const getTanstackDocsConfig = createServerFn({ method: 'GET' })
         setResponseHeaders(
           new Headers({
             'Cache-Control': 'public, max-age=0, must-revalidate',
-            'Cloudflare-CDN-Cache-Control': isOutdated
-              ? 'no-store'
-              : 'public, max-age=300, stale-while-revalidate=300',
+            'Cloudflare-CDN-Cache-Control':
+              'public, max-age=300, stale-while-revalidate=300',
             'Cache-Tag': [
               'docs-config:all',
               `docs-config:${repo}`,

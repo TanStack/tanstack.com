@@ -13,7 +13,6 @@ type PageView = { isOutdated: boolean; waitLimit?: Promise<void> }
 export type PageWait<T> = {
   copy?: { etag: string | undefined; value: T }
   isOver: boolean
-  view: PageView
 }
 
 const pageViews = new WeakMap<object, PageView>()
@@ -22,18 +21,35 @@ const pageReads = new AsyncLocalStorage<PageView | undefined>()
 /**
  * Reads content that is only shown. When a push invalidated a stored copy and
  * GitHub is slow or fails, `read` gets that copy and the refresh goes on in the
- * background. `isOutdated` is true when this page view got such a copy, which
- * no shared cache may keep: the push has already purged those caches.
+ * background. Do not use it for a result that the browser keeps until a reload.
  */
-export async function readForPage<T>(read: () => Promise<T>) {
+export function readForPage<T>(read: () => Promise<T>) {
   const context = getCurrentHostRuntimeContext()
   // Without a context, no refresh can go on in the background.
-  if (!context) return { value: await read(), isOutdated: false }
+  if (!context) return read()
 
   const view = pageViews.get(context) ?? { isOutdated: false }
   pageViews.set(context, view)
-  const value = await pageReads.run(view, read)
-  return { value, isOutdated: view.isOutdated }
+  return pageReads.run(view, read)
+}
+
+/**
+ * No shared cache may keep a response with an outdated copy: the push has
+ * already purged those caches. Called on the final response, so that no route or
+ * server function can overwrite it.
+ */
+export function preventOutdatedCaching(response: Response) {
+  const context = getCurrentHostRuntimeContext()
+  if (!context || !pageViews.get(context)?.isOutdated) return response
+
+  const headers = new Headers(response.headers)
+  headers.set('Cache-Control', 'private, no-store')
+  headers.set('Cloudflare-CDN-Cache-Control', 'no-store')
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
 }
 
 export function getPageView() {

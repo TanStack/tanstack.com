@@ -10,7 +10,10 @@ import {
   markGitHubContentStale,
   resetGitHubContentCacheForTest,
 } from '../src/utils/github-content-cache.server'
-import { readForPage } from '../src/utils/github-page-reads.server'
+import {
+  preventOutdatedCaching,
+  readForPage as readPage,
+} from '../src/utils/github-page-reads.server'
 import { createMockR2Bucket } from './github-cache-test-utils'
 
 const repo = 'tanstack/router'
@@ -72,6 +75,19 @@ function createSite() {
       }
     },
   }
+}
+
+function isOutdated() {
+  const response = preventOutdatedCaching(
+    new Response('page', {
+      headers: { 'Cloudflare-CDN-Cache-Control': 'public, max-age=3600' },
+    }),
+  )
+  return response.headers.get('Cloudflare-CDN-Cache-Control') === 'no-store'
+}
+
+async function readForPage<T>(read: () => Promise<T>) {
+  return { value: await readPage(read), isOutdated: isOutdated() }
 }
 
 function assertWaitedOnce(ms: number) {
@@ -148,11 +164,6 @@ test('a page that needs several files in series waits once', async () => {
       }
     })
   assertWaitedOnce((await viewAll()).ms)
-
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  const second = await viewAll()
-  assert.equal(second.originCalls, 0)
-  assertDidNotWait(second.ms)
 })
 
 test('a failed refresh is retried after the pause', async (t: TestContext) => {
@@ -236,4 +247,96 @@ test('an outdated copy is not used to refresh another entry', async () => {
     (await site.view(() => readForPage(() => readDirectory(fail)))).result,
     { value: 'new', isOutdated: false },
   )
+})
+
+test('an outdated copy keeps the whole response out of shared caches', async () => {
+  const site = createSite()
+  await site.store('old')
+  const publicPage = () =>
+    preventOutdatedCaching(
+      new Response('page', {
+        status: 203,
+        headers: {
+          'Cache-Control': 'public, max-age=60',
+          'Cloudflare-CDN-Cache-Control': 'public, max-age=3600',
+          'Cache-Tag': 'docs:all',
+        },
+      }),
+    )
+  const view = () =>
+    site.view(async () => {
+      await readPage(() => site.readFile(fail))
+      return publicPage()
+    })
+
+  const fresh = (await view()).result
+  assert.equal(fresh.headers.get('Cache-Control'), 'public, max-age=60')
+
+  await site.push()
+  const { headers, status } = (await view()).result
+  assert.equal(headers.get('Cache-Control'), 'private, no-store')
+  assert.equal(headers.get('Cloudflare-CDN-Cache-Control'), 'no-store')
+  assert.equal(headers.get('Cache-Tag'), 'docs:all')
+  assert.equal(status, 203)
+})
+
+test('a refresh that ends late leaves the one that replaced it registered', async () => {
+  const site = createSite()
+  await site.store('old')
+  await site.push()
+  const answers: Array<(value: string) => void> = []
+  const slow: Origin = () => new Promise((resolve) => answers.push(resolve))
+  const view = () => site.view(() => readForPage(() => site.readFile(slow)))
+
+  await view()
+  await site.push()
+  const second = view()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(answers.length, 2)
+
+  answers[0]('late')
+  await site.tasks[0]
+  const third = view()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(answers.length, 2)
+
+  answers[1]('new')
+  for (const { result } of await Promise.all([second, third])) {
+    assert.deepEqual(result, { value: 'new', isOutdated: false })
+  }
+})
+
+test('a wait that is over does not pause a push that it did not try', async () => {
+  const site = createSite()
+  await site.store('old', 'docs/a.md')
+  await site.store('old', 'docs/b.md')
+  await site.push()
+  await site.view(async () => {
+    await readPage(() => site.readFile(hang, 'docs/a.md'))
+    // No time is left for this file.
+    await readPage(() => site.readFile(hang, 'docs/b.md'))
+  })
+
+  const next = await site.view(() =>
+    readForPage(() => site.readFile(async () => 'new', 'docs/b.md')),
+  )
+  assert.deepEqual(next.result, { value: 'new', isOutdated: false })
+})
+
+test('a new push ends a pause without blob storage', async () => {
+  const site = createSite()
+  const view = (origin: Origin) =>
+    runWithHostRuntimeContext({ waitUntil: () => {} }, () =>
+      readForPage(() => site.readFile(origin)),
+    )
+  await view(async () => 'old')
+  await markGitHubContentStale({ repo, gitRef })
+  assert.deepEqual(await view(fail), outdated)
+  assert.deepEqual(await view(async () => 'new'), outdated)
+
+  await markGitHubContentStale({ repo, gitRef })
+  assert.deepEqual(await view(async () => 'new'), {
+    value: 'new',
+    isOutdated: false,
+  })
 })

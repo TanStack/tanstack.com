@@ -232,6 +232,11 @@ function assertValidDocsArtifactKey(opts: DocsArtifactKey) {
   assertValidArtifactId('artifactKey', opts.artifactKey, MAX_ARTIFACT_KEY_LEN)
 }
 
+// A page that stops waiting makes room for a new refresh, which must stay.
+function unregisterRefresh(key: string, pending: Promise<void> | undefined) {
+  if (pendingRefreshes.get(key) === pending) pendingRefreshes.delete(key)
+}
+
 async function withPendingRefresh<T>(key: string, fn: () => Promise<T>) {
   const pending = pendingRefreshes.get(key)
 
@@ -241,19 +246,17 @@ async function withPendingRefresh<T>(key: string, fn: () => Promise<T>) {
   }
 
   const promise = fn()
-
-  pendingRefreshes.set(
-    key,
-    promise.then(
-      () => undefined,
-      () => undefined,
-    ),
+  const registered = promise.then(
+    () => undefined,
+    () => undefined,
   )
+
+  pendingRefreshes.set(key, registered)
 
   try {
     return await promise
   } finally {
-    pendingRefreshes.delete(key)
+    unregisterRefresh(key, registered)
   }
 }
 
@@ -988,6 +991,7 @@ function createMemoryBackend(): CacheBackend {
 
         memoryGitHubContent.set(key, {
           ...record,
+          etag: crypto.randomUUID(),
           staleAt: new Date(0),
         })
         count += 1
@@ -1388,6 +1392,7 @@ async function getCachedGitHubContent<T>(opts: {
     }
   }
 
+  const view = getPageView()
   const refresh = (wait?: PageWait<T>) =>
     withPendingRefresh(opts.cacheKey, async () => {
       // Another location may already have refreshed the shared R2 object.
@@ -1415,10 +1420,9 @@ async function getCachedGitHubContent<T>(opts: {
         latestValue !== null
       ) {
         if (isRefreshPaused(opts.cacheKey, latestRow.etag)) {
-          wait.view.isOutdated = true
+          if (view) view.isOutdated = true
           return latestValue
         }
-        if (wait.isOver) pauseRefresh(opts.cacheKey, latestRow.etag)
         wait.copy = { etag: latestRow.etag, value: latestValue }
       }
 
@@ -1435,8 +1439,8 @@ async function getCachedGitHubContent<T>(opts: {
         if (latestValue !== undefined && latestValue !== null) {
           if (wait?.copy && !wait.isOver) {
             pauseRefresh(opts.cacheKey, wait.copy.etag)
-            wait.view.isOutdated = true
           }
+          if (view && latestForciblyStale) view.isOutdated = true
           console.warn(`[GitHub Cache] Serving stale value ${opts.cacheKey}`)
           return latestValue
         }
@@ -1460,15 +1464,15 @@ async function getCachedGitHubContent<T>(opts: {
     }
   }
 
-  const view = getPageView()
   if (
     view &&
     forciblyStale &&
     storedValue !== undefined &&
     storedValue !== null
   ) {
-    const wait: PageWait<T> = { isOver: false, view }
+    const wait: PageWait<T> = { isOver: false }
     const refreshed = refresh(wait)
+    const pending = pendingRefreshes.get(opts.cacheKey)
     const isRefreshed = await Promise.race([
       refreshed.then(() => true),
       getPageWaitLimit(view).then(() => false),
@@ -1489,7 +1493,7 @@ async function getCachedGitHubContent<T>(opts: {
       view.isOutdated = true
       // The runtime can stop a background task, whose promise then never
       // settles. The next attempt must not wait for this one.
-      pendingRefreshes.delete(opts.cacheKey)
+      unregisterRefresh(opts.cacheKey, pending)
       if (wait.copy) pauseRefresh(opts.cacheKey, wait.copy.etag)
       return wait.copy ? wait.copy.value : storedValue
     }

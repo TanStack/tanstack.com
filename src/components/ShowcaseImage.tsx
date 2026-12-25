@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { getOptimizedImageUrl } from '~/utils/optimizedImage'
 import { getShowcaseImagePath } from '~/utils/showcase-image'
 
@@ -23,12 +23,18 @@ export function ShowcaseImage({
   ...props
 }: ShowcaseImageProps) {
   const [failedSrc, setFailedSrc] = useState<string>()
+  const ref = useRef<HTMLImageElement>(null)
+  // The image can fail before hydration, when onError is not attached yet. Check
+  // in an effect: a state change in a ref callback makes hydration start over.
+  useEffect(() => {
+    if (ref.current?.complete && !ref.current.naturalWidth) setFailedSrc(src)
+  }, [src])
   const path = failedSrc === src ? undefined : getShowcaseImagePath(src)
 
-  // Keep `props` (with `loading`) before `src`: hydration copies the attributes
-  // to a detached image in this order, and an image without `loading="lazy"`
-  // starts its download as soon as it has a `src`.
-  if (!path) return <img {...props} key={src} src={src} alt={alt} />
+  if (!path)
+    return (
+      <img {...props} key={src} src={src} alt={alt} suppressHydrationWarning />
+    )
 
   const resize = (width: number) =>
     getOptimizedImageUrl(path, {
@@ -41,10 +47,10 @@ export function ShowcaseImage({
     <img
       {...props}
       key={path}
-      // The image can fail before hydration, when onError is not attached yet.
-      ref={(image) => {
-        if (image?.complete && !image.naturalWidth) setFailedSrc(src)
-      }}
+      // Without this, hydration compares the attributes on a detached image, and
+      // that image downloads `src` at once, without lazy loading.
+      suppressHydrationWarning
+      ref={ref}
       onError={() => setFailedSrc(src)}
       sizes={sizes}
       srcSet={widths.map((width) => `${resize(width)} ${width}w`).join(', ')}

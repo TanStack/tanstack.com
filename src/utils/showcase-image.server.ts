@@ -1,7 +1,11 @@
 import { isShowcaseImageKey, SHOWCASE_UPLOAD_BASE_URL } from './showcase-image'
 
-// Uploads are limited to 4 MB.
-const MAX_BYTES = 8 * 1024 * 1024
+// The upload limit.
+const MAX_BYTES = 4 * 1024 * 1024
+// A Worker has 128 MB. Above this, cards show the original image instead.
+const MAX_DOWNLOADING_BYTES = 48 * 1024 * 1024
+let downloadingBytes = 0
+
 const TIMEOUT_MS = 15_000
 // No SVG: it can run scripts when it is opened from our origin.
 const RASTER_TYPES = new Set([
@@ -43,16 +47,31 @@ export async function readShowcaseImage(key: string, fetchImage = fetch) {
           ? 415
           : length > MAX_BYTES
             ? 413
-            : 200
+            : downloadingBytes + length > MAX_DOWNLOADING_BYTES
+              ? 503
+              : 200
 
   if (status !== 200) {
     await upstream.body?.cancel()
     return refuse(status)
   }
 
-  return new Response(upstream.body, {
+  // Read the whole image first. The Worker runtime ends a wrapped stream normally
+  // when its source is cut, so half an image would look complete and be cached.
+  let image: ArrayBuffer
+  downloadingBytes += length
+  try {
+    image = await upstream.arrayBuffer()
+  } catch {
+    return refuse(502)
+  } finally {
+    downloadingBytes -= length
+  }
+
+  return new Response(image, {
     headers: {
-      'Cache-Control': 'public, max-age=31536000, immutable',
+      // The same lifetime as ufs.sh, so that a deleted upload disappears.
+      'Cache-Control': 'public, max-age=86400',
       'Content-Length': String(length),
       'Content-Type': type,
       'X-Content-Type-Options': 'nosniff',

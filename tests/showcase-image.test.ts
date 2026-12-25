@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { test } from 'node:test'
 import { getShowcaseImagePath } from '../src/utils/showcase-image'
 import { readShowcaseImage } from '../src/utils/showcase-image.server'
@@ -43,7 +45,7 @@ test('serves a raster upload with only its own headers', async () => {
   assert.equal(response.status, 200)
   assert.equal(await response.text(), 'bytes')
   assert.deepEqual(Object.fromEntries(response.headers), {
-    'cache-control': 'public, max-age=31536000, immutable',
+    'cache-control': 'public, max-age=86400',
     'content-length': '5',
     'content-type': 'image/gif',
     'x-content-type-options': 'nosniff',
@@ -65,7 +67,7 @@ test('refuses everything else without caching the answer', async () => {
     [415, image({ 'content-type': 'image/svg+xml', 'content-length': '5' })],
     [415, image({ 'content-type': 'text/html', 'content-length': '5' })],
     [415, image({ 'content-length': '5' })],
-    [413, image({ ...png, 'content-length': '8388609' })],
+    [413, image({ ...png, 'content-length': '4194305' })],
     [502, image(png)],
     [502, image({ ...png, location: 'https://example.com/a.png' }, 302)],
     [502, image(png, 500)],
@@ -77,4 +79,41 @@ test('refuses everything else without caching the answer', async () => {
     assert.equal(response.status, status)
     assert.equal(response.headers.get('cache-control'), 'no-store')
   }
+})
+
+test('refuses an image whose download is cut, and limits parallel downloads', async () => {
+  const size = 4 * 1024 * 1024
+  const server = createServer((_request, response) => {
+    response.writeHead(200, {
+      'content-type': 'image/png',
+      'content-length': String(size),
+    })
+    response.write('partial')
+  })
+  await once(server.listen(0, '127.0.0.1'), 'listening')
+  try {
+    const address = server.address()
+    assert.ok(address && typeof address === 'object')
+    const fetchImage: typeof fetch = (_url, init) =>
+      fetch(`http://127.0.0.1:${address.port}`, init)
+    const statuses: Array<number> = []
+    const all = Array.from({ length: 14 }, async () => {
+      const response = await readShowcaseImage(key, fetchImage)
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+      statuses.push(response.status)
+      // Two refusals mean that the other twelve downloads are waiting.
+      if (statuses.length === 2) server.closeAllConnections()
+    })
+    await Promise.all(all)
+    assert.deepEqual(statuses, [503, 503, ...Array(12).fill(502)])
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+  // The failed downloads gave their share back.
+  const ok = await readShowcaseImage(
+    key,
+    image({ 'content-type': 'image/png', 'content-length': String(size) }),
+  )
+  assert.equal(ok.status, 200)
 })

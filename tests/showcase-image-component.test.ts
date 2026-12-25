@@ -11,8 +11,8 @@ beforeEach(() => {
   })
 })
 
-function render(src: string) {
-  const props: ComponentProps<typeof ShowcaseImage> = {
+function imageProps(src: string): ComponentProps<typeof ShowcaseImage> {
+  return {
     src,
     alt: '',
     loading: 'lazy',
@@ -20,7 +20,10 @@ function render(src: string) {
     widths: [80, 160],
     aspectRatio: 1,
   }
-  return renderToStaticMarkup(createElement(ShowcaseImage, props))
+}
+
+function render(src: string) {
+  return renderToStaticMarkup(createElement(ShowcaseImage, imageProps(src)))
 }
 
 test('asks for a resized copy of our own uploads', () => {
@@ -38,13 +41,19 @@ test('keeps the raw URL of every other image', () => {
   assert.ok(!/srcset|sizes|cdn-cgi/i.test(markup), markup)
 })
 
-test('sets loading before src so hydration does not download lazy images', () => {
+test('hydration neither downloads lazy images nor starts over', () => {
   for (const src of [
     'https://9hzqfznh4u.ufs.sh/f/abc',
     'https://example.com/logo.png',
   ]) {
-    const markup = render(src)
-    assert.match(markup, / loading="lazy"/)
-    assert.doesNotMatch(markup, / src(set)?=.* loading=/i)
+    let image: ReturnType<typeof ShowcaseImage> | undefined
+    function Probe() {
+      image = ShowcaseImage(imageProps(src))
+      return image
+    }
+    renderToStaticMarkup(createElement(Probe))
+    assert.equal(image?.props.suppressHydrationWarning, true)
+    // A callback ref could change state while the page hydrates.
+    assert.notEqual(typeof image?.props.ref, 'function')
   }
 })

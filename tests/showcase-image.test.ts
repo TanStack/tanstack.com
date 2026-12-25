@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
+import { runWithHostRuntimeContext } from '../src/server/runtime/host.server'
 import { getShowcaseImagePath } from '../src/utils/showcase-image'
 import { readShowcaseImage } from '../src/utils/showcase-image.server'
 
@@ -116,4 +117,19 @@ test('refuses an image whose download is cut, and limits parallel downloads', as
     image({ 'content-type': 'image/png', 'content-length': String(size) }),
   )
   assert.equal(ok.status, 200)
+})
+
+test('a visitor who leaves does not stop the download from giving its share back', async () => {
+  const tasks: Array<Promise<unknown>> = []
+  const response = await runWithHostRuntimeContext(
+    { waitUntil: (task: Promise<unknown>) => tasks.push(task) },
+    () =>
+      readShowcaseImage(
+        key,
+        image({ 'content-type': 'image/png', 'content-length': '5' }),
+      ),
+  )
+  assert.equal(response.status, 200)
+  assert.equal(tasks.length, 1, 'the Worker must stay alive for the download')
+  await Promise.all(tasks)
 })

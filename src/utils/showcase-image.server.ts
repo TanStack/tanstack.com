@@ -1,3 +1,4 @@
+import { scheduleHostRuntimeTask } from '~/server/runtime/host.server'
 import { isShowcaseImageKey, SHOWCASE_UPLOAD_BASE_URL } from './showcase-image'
 
 // The upload limit.
@@ -58,15 +59,18 @@ export async function readShowcaseImage(key: string, fetchImage = fetch) {
 
   // Read the whole image first. The Worker runtime ends a wrapped stream normally
   // when its source is cut, so half an image would look complete and be cached.
-  let image: ArrayBuffer
   downloadingBytes += length
-  try {
-    image = await upstream.arrayBuffer()
-  } catch {
-    return refuse(502)
-  } finally {
-    downloadingBytes -= length
-  }
+  const download = upstream
+    .arrayBuffer()
+    .catch(() => undefined)
+    .finally(() => {
+      downloadingBytes -= length
+    })
+  // When the visitor leaves, the runtime drops the request. Without this, the
+  // bytes above would then count as downloading for as long as the isolate lives.
+  scheduleHostRuntimeTask(() => download)
+  const image = await download
+  if (!image) return refuse(502)
 
   return new Response(image, {
     headers: {

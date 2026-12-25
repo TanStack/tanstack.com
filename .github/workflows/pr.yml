@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 # Each job gets its own runner, so a PR waits for the slowest check, not the sum.
-# bundle-size.yml builds the same merge commit, so there is no build job here.
+# bundle-size.yml builds every PR into main, so Build only covers other targets.
 jobs:
   types:
     name: Types
@@ -127,3 +127,18 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f harness-tests/postgres/cascade-lifecycle.sql
       - name: Run conversation runtime tests
         run: pnpm test:chat-runtime
+
+  build:
+    name: Build
+    if: github.base_ref != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Setup Tools
+        uses: tanstack/config/.github/setup@e4b48f16568324f76f467aa4c2aac2f05db632c3 # main
+      - name: Build
+        run: pnpm build

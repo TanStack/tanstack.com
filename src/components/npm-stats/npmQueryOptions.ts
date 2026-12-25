@@ -118,7 +118,7 @@ export function npmQueryOptions({
             start: formatNpmStatsDate(actualStartDate),
             end,
             error: packages.some((pkg) => incompleteNames.has(pkg.name))
-              ? 'Some npm data is missing. Try again in a minute.'
+              ? 'Some npm data is missing. Reload to try again.'
               : undefined,
             actualStartDate,
           }

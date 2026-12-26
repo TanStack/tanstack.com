@@ -294,6 +294,97 @@ test('failed discovery package does not prevent later packages from running', as
   })
 })
 
+test('a fully unchanged page skips its packages without ending pagination', async () => {
+  const discovered: Array<string> = []
+  const { discoverWorkflow, runtime } = createTestDiscoverRuntime({
+    operations: {
+      ...noopOperations,
+      searchIntentNpmPackagesPage: async ({ from }) =>
+        from === 0
+          ? {
+              packageNames: ['@example/one', '@example/two'],
+              unchangedPackageNames: ['@example/one', '@example/two'],
+              total: 251,
+            }
+          : {
+              // npm lists two again, now with a change
+              packageNames: ['@example/two', '@example/three'],
+              unchangedPackageNames: [],
+              total: 251,
+            },
+      discoverIntentNpmPackage: async (packageName) => {
+        discovered.push(packageName)
+        return 1
+      },
+    },
+  })
+
+  const result = await runtime.startRun({
+    workflowId: discoverWorkflow.id,
+    runId: 'intent-discover:unchanged-page',
+    input: { source: 'schedule' },
+    includeEvents: false,
+  })
+
+  assert.equal(result.kind, 'completed')
+  assert.deepEqual(discovered, ['@example/two', '@example/three'])
+  assert.deepEqual(result.run?.output, {
+    packagesDiscovered: 3,
+    githubCandidates: 0,
+    packagesVerified: 3,
+    versionsEnqueued: 2,
+    errors: [],
+  })
+})
+
+test('a paused run replays a stored search result without unchangedPackageNames', async () => {
+  let wallNow = 1_000
+  mock.method(Date, 'now', () => wallNow)
+
+  try {
+    let searches = 0
+    const discovered: Array<string> = []
+    const { discoverWorkflow, runtime } = createTestDiscoverRuntime({
+      operations: {
+        ...noopOperations,
+        searchIntentNpmPackagesPage: async () => {
+          searches++
+          wallNow += 600
+          return { packageNames: ['@example/one'], total: 1 }
+        },
+        discoverIntentNpmPackage: async (packageName) => {
+          discovered.push(packageName)
+          return 1
+        },
+      },
+    })
+
+    const first = await runtime.startRun({
+      workflowId: discoverWorkflow.id,
+      runId: 'intent-discover:old-search-result',
+      input: { source: 'schedule' },
+      now: 100,
+      deadline: 2_000,
+      minYieldRemainingMs: 500,
+      includeEvents: false,
+    })
+    assert.equal(first.kind, 'paused')
+    assert.deepEqual(discovered, [])
+
+    const resumed = await runtime.sweep({
+      now: 101,
+      deadline: 10_000,
+      minYieldRemainingMs: 500,
+      includeEvents: false,
+    })
+    assert.equal(resumed.timers[0]?.kind, 'completed')
+    assert.equal(searches, 1)
+    assert.deepEqual(discovered, ['@example/one'])
+  } finally {
+    mock.restoreAll()
+  }
+})
+
 const noopOperations: IntentSyncOperations = {
   searchIntentNpmPackagesPage: async () => ({
     packageNames: [],

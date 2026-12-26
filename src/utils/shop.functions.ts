@@ -7,9 +7,17 @@ import {
   setResponseHeaders,
 } from '@tanstack/react-start/server'
 import * as v from 'valibot'
+import {
+  clearFreeStickerDecline,
+  declineFreeSticker,
+  reconcileFreeSticker,
+  reconcileFreeStickerResult,
+  removedLineWasFreeSticker,
+} from '~/server/shopify/free-sticker'
 import { shopifyServerFetch } from '~/server/shopify/fetch'
 import {
   shopifyCartLineIdSchema,
+  shopifyProductIdSchema,
   shopifyProductVariantIdSchema,
 } from '~/utils/shopify-id'
 import { shopifyHandleSchema } from '~/utils/shopify-handle'
@@ -20,6 +28,7 @@ import {
   CART_LINES_REMOVE_MUTATION,
   CART_LINES_UPDATE_MUTATION,
   CART_QUERY,
+  PRODUCT_RECOMMENDATIONS_QUERY,
   COLLECTION_QUERY,
   COLLECTIONS_QUERY,
   PAGE_QUERY,
@@ -27,8 +36,10 @@ import {
   PRODUCT_QUERY,
   SEARCH_QUERY,
   SHOP_QUERY,
+  type AddonRecommendation,
   type CartCreateResult,
   type CartDetail,
+  type ProductRecommendationsQueryResult,
   type CartDiscountCodesUpdateResult,
   type CartLinesAddResult,
   type CartLinesRemoveResult,
@@ -204,6 +215,36 @@ export const getProduct = createServerFn({ method: 'POST' })
     })
     return result.product
   })
+
+export const getProductRecommendations = createServerFn({ method: 'POST' })
+  .validator(v.object({ productId: shopifyProductIdSchema }))
+  .handler(
+    async ({
+      data,
+    }): Promise<{
+      complementary: Array<AddonRecommendation>
+      related: Array<AddonRecommendation>
+    }> => {
+      if (
+        process.env.NODE_ENV === 'development' &&
+        !env.SHOPIFY_PRIVATE_STOREFRONT_TOKEN
+      ) {
+        return { complementary: [], related: [] }
+      }
+      setBrowseCacheHeaders()
+      const result = await shopifyServerFetch<
+        ProductRecommendationsQueryResult,
+        { productId: string }
+      >({
+        query: PRODUCT_RECOMMENDATIONS_QUERY,
+        variables: { productId: data.productId },
+      })
+      return {
+        complementary: result.complementary ?? [],
+        related: result.related ?? [],
+      }
+    },
+  )
 
 const collectionSortKeys = [
   'BEST_SELLING',
@@ -396,10 +437,70 @@ export const getCart = createServerFn({ method: 'GET' }).handler(
 
     const cart = await fetchCartById(cartId)
     // If Shopify pruned the cart (expired/abandoned), clear the stale cookie.
-    if (!cart) deleteCookie(CART_COOKIE_NAME, { path: '/' })
+    // Reads stay reads. Free-pack changes go through the POST sync below so a
+    // cross-site navigation cannot mutate the cart by loading /shop.
+    if (!cart) {
+      forgetCartIfUnchanged(cartId)
+      return null
+    }
     return cart
   },
 )
+
+export const syncFreeSticker = createServerFn({ method: 'POST' }).handler(
+  async (): Promise<CartDetail | null> => {
+    setCartResponseHeaders()
+    if (
+      process.env.NODE_ENV === 'development' &&
+      !env.SHOPIFY_PRIVATE_STOREFRONT_TOKEN
+    )
+      return null
+    const cartId = getCookie(CART_COOKIE_NAME)
+    if (!cartId) return null
+    const cart = await fetchCartById(cartId)
+    if (!cart) return null
+    const result = await reconcileFreeStickerResult(cart)
+    if (!result.ok) throw new Error('Free sticker sync did not finish.')
+    return result.cart
+  },
+)
+
+async function persistFreeStickerDecline(cart: CartDetail) {
+  let current = cart
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const result = await declineFreeSticker(current)
+    if (result.persisted) return result.cart
+    current = result.cart
+  }
+  throw new Error('Could not save the free sticker decline.')
+}
+
+function forgetCartIfUnchanged(cartId: string) {
+  if (getCookie(CART_COOKIE_NAME) === cartId) {
+    deleteCookie(CART_COOKIE_NAME, { path: '/' })
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number) {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error('Cart lookup timed out.')),
+      ms,
+    )
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(
+          error instanceof Error ? error : new Error('Cart lookup failed.'),
+        )
+      },
+    )
+  })
+}
 
 export const addToCart = createServerFn({ method: 'POST' })
   .validator(
@@ -430,7 +531,7 @@ export const addToCart = createServerFn({ method: 'POST' })
       const cart = result.cartCreate.cart
       if (!cart) throw new Error('Shopify returned no cart after create.')
       setCookie(CART_COOKIE_NAME, cart.id, CART_COOKIE_OPTIONS)
-      return cart
+      return reconcileFreeSticker(cart)
     }
 
     const result = await shopifyServerFetch<CartLinesAddResult>({
@@ -459,9 +560,9 @@ export const addToCart = createServerFn({ method: 'POST' })
       if (!newCart)
         throw new Error('Shopify returned no cart after recovery create.')
       setCookie(CART_COOKIE_NAME, newCart.id, CART_COOKIE_OPTIONS)
-      return newCart
+      return reconcileFreeSticker(newCart)
     }
-    return cart
+    return reconcileFreeSticker(cart)
   })
 
 export const updateCartLine = createServerFn({ method: 'POST' })
@@ -486,24 +587,61 @@ export const updateCartLine = createServerFn({ method: 'POST' })
     throwIfUserErrors(result.cartLinesUpdate.userErrors)
     const cart = result.cartLinesUpdate.cart
     if (!cart) throw new Error('Shopify returned no cart after update.')
-    return cart
+    return reconcileFreeSticker(cart)
   })
 
 export const removeCartLine = createServerFn({ method: 'POST' })
-  .validator(v.object({ lineId: shopifyCartLineIdSchema }))
+  .validator(
+    v.object({
+      lineId: shopifyCartLineIdSchema,
+      declineFreePack: v.optional(v.boolean(), false),
+    }),
+  )
   .handler(async ({ data }): Promise<CartDetail> => {
     setCartResponseHeaders()
     const cartId = getCookie(CART_COOKIE_NAME)
     if (!cartId) throw new Error('No cart exists to remove from.')
 
-    const result = await shopifyServerFetch<CartLinesRemoveResult>({
-      query: CART_LINES_REMOVE_MUTATION,
-      variables: { cartId, lineIds: [data.lineId] },
-    })
-    throwIfUserErrors(result.cartLinesRemove.userErrors)
-    const cart = result.cartLinesRemove.cart
-    if (!cart) throw new Error('Shopify returned no cart after remove.')
-    return cart
+    let before: CartDetail | null = null
+    let lookupFailed = false
+    try {
+      before = await withTimeout(fetchCartById(cartId), 4_000)
+    } catch {
+      lookupFailed = true
+      before = null
+    }
+    const removingGift = before
+      ? removedLineWasFreeSticker(before, data.lineId)
+      : lookupFailed && data.declineFreePack
+    let markedEarly = false
+    if (before && removingGift) {
+      markedEarly = (await declineFreeSticker(before)).wrote
+    }
+
+    let removed = false
+    try {
+      const result = await shopifyServerFetch<CartLinesRemoveResult>({
+        query: CART_LINES_REMOVE_MUTATION,
+        variables: { cartId, lineIds: [data.lineId] },
+      })
+      throwIfUserErrors(result.cartLinesRemove.userErrors)
+      const cart = result.cartLinesRemove.cart
+      if (!cart) throw new Error('Shopify returned no cart after remove.')
+      removed = true
+      if (removingGift) {
+        const declined = await persistFreeStickerDecline(cart)
+        return reconcileFreeSticker(declined)
+      }
+      return reconcileFreeSticker(cart)
+    } catch (error) {
+      if (!removed && markedEarly) {
+        const latest = await fetchCartById(cartId).catch(() => null)
+        const lineStillThere =
+          latest?.lines.nodes.some((line) => line.id === data.lineId) ?? false
+        if (lineStillThere && latest) await clearFreeStickerDecline(latest)
+      }
+      throw error
+    }
   })
 
 export const applyDiscountCode = createServerFn({ method: 'POST' })

@@ -272,25 +272,30 @@ async function configuration(
     throw error
   }
 }
+/** Re-read only the state markers `configuration()` stored, with access last. */
 async function stillCurrent(
   env: ToolReferenceEnvironment,
   scope: Scope,
   options: Options,
   previous: Configuration,
 ) {
-  const current = await configuration(env, scope, options)
-  if (
-    current.pluginsState !== previous.pluginsState ||
-    current.accountsState !== previous.accountsState ||
-    current.ciphertext !== previous.ciphertext ||
-    current.kodySubject !== previous.kodySubject ||
-    current.policyText !== previous.policyText
-  )
+  let changed = false
+  // With both policies off, `configuration()` stores placeholders for these.
+  if (previous.policy.allowMcp || previous.policy.allowKody) {
+    const pluginsState = await pluginState(env, scope)
+    const credentials = await credentialState(env, scope.userId)
+    changed =
+      pluginsState !== previous.pluginsState ||
+      credentials.accountsState !== previous.accountsState ||
+      credentials.ciphertext !== previous.ciphertext ||
+      credentials.kodySubject !== previous.kodySubject
+  }
+  const { policyText } = await access(env, scope, options)
+  if (changed || policyText !== previous.policyText)
     throw new ToolReferenceError(
       'Connections or workspace policy changed. Try again.',
       409,
     )
-  return current
 }
 function readSnapshot(row: Snapshot | undefined, source: Source) {
   if (
@@ -475,7 +480,7 @@ export async function refreshToolReferences(
   serverId: string,
   signal: AbortSignal,
   fetchCatalog = fetchMcpCatalog,
-): Promise<ReferenceCatalog> {
+): Promise<void> {
   options = { ...options, serverId }
   const startedAt = Date.now()
   const initial = await configuration(env, scope, options)
@@ -562,9 +567,4 @@ export async function refreshToolReferences(
   await db.execute(
     sql`DELETE FROM chat_mcp_reference_catalog WHERE workspace_id=${scope.workspaceId} AND user_id=${scope.userId}::uuid AND server_id IN(SELECT server_id FROM chat_mcp_reference_catalog WHERE workspace_id=${scope.workspaceId} AND user_id=${scope.userId}::uuid ORDER BY fetched_at DESC,server_id OFFSET ${maxCachedSources}) AND ${guard}`,
   )
-  return listToolReferences(env, scope, {
-    ...options,
-    serverId: undefined,
-    query: '',
-  })
 }

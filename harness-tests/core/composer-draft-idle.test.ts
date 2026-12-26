@@ -187,3 +187,16 @@ it('shows the other draft when full storage never held the local text', async ()
   sync.resolve(true)
   expect(page.shown).toEqual({ key, value: '' })
 })
+
+it('shows the newest other draft when it changed just before the choice', async () => {
+  const { key, setDraft } = await open()
+  setDraft('Typed here')
+  remote = { value: 'From the phone', revision: 2 }
+  await polls(1)
+  const [, , , sync] = Composer(key.slice('gum.draft:'.length))
+  remote = { value: 'From the phone, longer', revision: 3 }
+  await polls(1)
+  sync.resolve(true)
+  expect(page.shown).toEqual({ key, value: 'From the phone, longer' })
+  expect(stored.get(key)).toBe('From the phone, longer')
+})

@@ -285,6 +285,7 @@ export function useCloudDraft(
       entry.apply(entry.key, entry.state.value)
       publish(entry)
       schedule(entry)
+      return entry.state.value
     },
   }
 }

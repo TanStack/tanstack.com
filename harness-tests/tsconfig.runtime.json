@@ -7,8 +7,6 @@
   ],
   "exclude": [],
   "compilerOptions": {
-    "tsBuildInfoFile": "../node_modules/.cache/tanchat-runtime-tests.tsbuildinfo",
-    "incremental": false,
     "lib": ["DOM", "DOM.Iterable", "ES2024"]
   }
 }

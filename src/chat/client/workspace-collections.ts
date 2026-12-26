@@ -287,7 +287,7 @@ export function createWorkspaceCollections({
     for (const listener of listeners) listener()
   }
   // One normalized collection is the atomic boundary across all entity types.
-  const entities = db.collection(
+  const entities = db.collection<WorkspaceEntity, string>(
     collectionOptions({
       id: `workspace:${JSON.stringify([workspaceId, userId])}`,
       getKey: (row: WorkspaceEntity) => row.id,

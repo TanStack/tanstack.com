@@ -90,13 +90,18 @@ export function MarkdownContent({
     setCanLoadCopyControls(true)
   }, [])
 
-  const renderedMarkdown = (
-    <Markdown
-      document={markdown}
-      chartEmbedSource={libraryId === 'charts' ? 'collapsed' : undefined}
-      preserveTabPanels={preserveTabPanels}
-      eagerFirstImage={eagerFirstImage}
-    />
+  // DocFeedbackProvider rescans every block when this element changes, and the
+  // docs page re-renders each time the reader scrolls past a heading.
+  const renderedMarkdown = React.useMemo(
+    () => (
+      <Markdown
+        document={markdown}
+        chartEmbedSource={libraryId === 'charts' ? 'collapsed' : undefined}
+        preserveTabPanels={preserveTabPanels}
+        eagerFirstImage={eagerFirstImage}
+      />
+    ),
+    [markdown, libraryId, preserveTabPanels, eagerFirstImage],
   )
 
   const contentNode =
@@ -105,6 +110,7 @@ export function MarkdownContent({
         pagePath={pagePath}
         libraryId={libraryId}
         libraryVersion={libraryVersion}
+        currentFramework={currentFramework}
       >
         {renderedMarkdown}
       </DocFeedbackProvider>

@@ -356,7 +356,7 @@ import { createMcpTaskHost } from './mcp-task-host'
 import { runSystemOneTask, type TaskState } from './system-one-loop'
 import { jevTaskInference, aggregateTaskUsage } from './jev-task-decisions'
 import type { CatalogEntry } from './mcp-catalog'
-import { ConversationStream, streamRequest } from './conversation-stream'
+import { ConversationStream } from './conversation-stream'
 import { discoveryIntegration } from './discovery-integrations'
 import { discoverRecursively, discoveryArguments } from './mcp-discovery'
 import { interpretDiscovery } from './discovery-model'
@@ -517,6 +517,8 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
   private workflowLaunches!: WorkflowLaunches
   private processingWorkflowLaunches = false
   private workflowRuns!: WorkflowRuns
+  /** Steps this instance already admitted. A rebuilt owner admits them again. */
+  private admittedWorkflowSteps = new Set<string>()
   private workflowAdmissions!: WorkflowAdmissions
   private workflowResults!: WorkflowResults
   private delegations!: Delegations
@@ -557,6 +559,9 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
   private usageContext!: UsageContext
   private transcriptFingerprint = ''
   private copyWorking = false
+  private copyPending = false
+  // Zero makes the next alarm check, including the first one of an instance.
+  private nextCopyCheck = 0
   private queuedSettings = new Map<string, string>()
   private executions = 0
   private drainingQueue = false
@@ -2034,11 +2039,19 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
           registration.registerUntil,
         )
       }
+      this.nextCopyCheck = 0
       await this.scheduleWake(Date.now() + 1)
     })
   }
   private async resumeCopies() {
     if (this.copyWorking || !this.state.identity) return
+    if (Date.now() < this.nextCopyCheck) {
+      // This alarm may have replaced the one for a pending copy.
+      if (this.copyPending) await this.scheduleWake(this.nextCopyCheck)
+      return
+    }
+    // Set before the query so that wakeCopies can still reset it meanwhile.
+    this.nextCopyCheck = Date.now() + 30_000
     this.copyWorking = true
     try {
       const result = await resumeConversationCopies(
@@ -2055,14 +2068,17 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
           'SELECT min(until_time) AS until_time FROM copy_wakes',
         )
         .toArray()[0]?.until_time
-      if (result.pending || registration)
-        await this.scheduleWake(
-          Math.min(
-            result.nextWakeAt ?? Date.now() + 1000,
-            registration ?? Infinity,
-          ),
+      this.copyPending = result.pending || !!registration
+      if (this.copyPending) {
+        const wake = Math.min(
+          result.nextWakeAt ?? Date.now() + 1000,
+          registration ?? Infinity,
         )
+        this.nextCopyCheck = Math.min(this.nextCopyCheck, wake)
+        await this.scheduleWake(wake)
+      }
     } catch {
+      this.copyPending = true
       await this.scheduleWake(Date.now() + 30000)
     } finally {
       this.copyWorking = false
@@ -2582,12 +2598,7 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
   async readStream(query: string) {
     return this.runWithRuntime(async () => {
       await this.stream.flush()
-      return streamRequest(
-        this.env,
-        this.ctx.id.toString(),
-        { method: 'GET' },
-        query,
-      )
+      return this.stream.read(query)
     })
   }
   async snapshot() {
@@ -3853,6 +3864,7 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
         if (step.status !== 'dispatched' || !step.admission) continue
         const entry = step.admission
         this.workflowRuns.activeAdmission(entry, Date.now())
+        if (this.admittedWorkflowSteps.has(entry.id)) continue
         await publishWorkflowChild(this.env, entry)
         this.workflowRuns.activeAdmission(entry, Date.now())
         const child = this.env.CONVERSATIONS.getByName(
@@ -3863,6 +3875,7 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
           conversationId: entry.childConversationId,
         })
         await child.admitWorkflowRun(entry)
+        this.admittedWorkflowSteps.add(entry.id)
       }
       return this.workflowRuns.get(runId)!
     })
@@ -3941,7 +3954,11 @@ export class Conversation extends DurableObject<ConversationEnvironment> {
         botId: owner.botId,
         userId: owner.userId,
       })
-      if (!published) return this.workflowRuns.get(runId)
+      if (!published) {
+        // The next dispatch must publish a missing child again.
+        this.admittedWorkflowSteps.delete(admission.id)
+        return this.workflowRuns.get(runId)
+      }
       const raw = await this.env.CONVERSATIONS.getByName(
         admission.childConversationId,
       ).workflowRunResult(admission)

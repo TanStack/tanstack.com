@@ -292,13 +292,19 @@ function RouteComponent() {
     latestBucketBounds.minOffset,
     Math.min(bucketOffsetParam, latestBucketBounds.maxOffset),
   )
-  const queryPackageGroupEntries = packageGroups
-    .map((packageGroup, index) => ({ packageGroup, index }))
-    .filter(
-      ({ packageGroup }) => viewMode === 'history' || !packageGroup.baseline,
-    )
-  const queryPackageGroups = queryPackageGroupEntries.map(
-    ({ packageGroup }) => packageGroup,
+  const queryPackageGroupEntries = React.useMemo(
+    () =>
+      packageGroups
+        .map((packageGroup, index) => ({ packageGroup, index }))
+        .filter(
+          ({ packageGroup }) =>
+            viewMode === 'history' || !packageGroup.baseline,
+        ),
+    [packageGroups, viewMode],
+  )
+  const queryPackageGroups = React.useMemo(
+    () => queryPackageGroupEntries.map(({ packageGroup }) => packageGroup),
+    [queryPackageGroupEntries],
   )
   const queryPackageGroupIndexes = queryPackageGroupEntries.map(
     ({ index }) => index,

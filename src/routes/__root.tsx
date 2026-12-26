@@ -64,6 +64,7 @@ import { createPartnerPlacementSessionSeed } from '~/utils/partner-placement'
 import { twMerge } from 'tailwind-merge'
 import { TRAFFIC_QUALITY_BOOTSTRAP } from '~/utils/analytics/traffic-quality'
 import { DOCS_WIDTH_BOOTSTRAP } from '~/utils/docs-width'
+import { appBuildId } from '~/utils/app-build'
 
 const GOOGLE_ANALYTICS_ID = 'G-JMT1Z50SPS'
 const GOOGLE_ANALYTICS_PROXY_PREFIX = '/_a'
@@ -384,7 +385,12 @@ function ShellComponent({ children }: { children: React.ReactNode }) {
   )
 
   return (
-    <html lang="en" className={htmlClass} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={htmlClass}
+      data-app-build={appBuildId}
+      suppressHydrationWarning
+    >
       <head>
         <script
           dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }}

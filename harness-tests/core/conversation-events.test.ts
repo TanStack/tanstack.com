@@ -352,4 +352,57 @@ describe('conversation AG-UI projection', () => {
       messages: [],
     })
   })
+  it('resends state only when it changed, and never appends nothing', () => {
+    const before = {
+      ...initial(),
+      status: 'running',
+      activeRun: 'run',
+      transcriptRevision: 1,
+      usageSteps: [{ id: 'step', status: 'running' }],
+      messages: [
+        {
+          id: 'a',
+          role: 'assistant' as const,
+          parts: [
+            {
+              type: 'tool-call' as const,
+              id: 't',
+              name: 'search',
+              arguments: '{}',
+              state: 'input-complete' as const,
+            },
+            { type: 'text' as const, content: 'Hello' },
+          ],
+        },
+      ],
+    }
+    const types = (next: ProjectableConversation) =>
+      conversationEvents(before, next, 'chat').map((event) => event.type)
+
+    const token = structuredClone(before)
+    token.transcriptRevision = 2
+    token.messages[0].parts[1].content = 'Hello world'
+    expect(types(token)).toEqual(['TEXT_MESSAGE_CONTENT'])
+
+    expect(types({ ...before, transcriptRevision: 2 })).toEqual([
+      'STATE_SNAPSHOT',
+    ])
+
+    const usage = structuredClone(token)
+    usage.usageSteps[0].status = 'completed'
+    expect(types(usage)).toEqual(['TEXT_MESSAGE_CONTENT', 'STATE_SNAPSHOT'])
+
+    const [call, answer] = token.messages[0].parts
+    const parts = [{ ...call, state: 'approval-requested' as const }, answer]
+    expect(
+      types({ ...token, messages: [{ ...token.messages[0], parts }] }),
+    ).toEqual(['TEXT_MESSAGE_CONTENT', 'STATE_SNAPSHOT'])
+
+    expect(types({ ...token, status: 'idle', activeRun: null })).toEqual([
+      'TEXT_MESSAGE_CONTENT',
+      'TEXT_MESSAGE_END',
+      'STATE_SNAPSHOT',
+      'RUN_FINISHED',
+    ])
+  })
 })

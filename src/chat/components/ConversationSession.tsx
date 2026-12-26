@@ -1,4 +1,7 @@
-import { retainArchivedMessages } from '../core/conversation-snapshot'
+import {
+  applyStateSnapshot,
+  retainArchivedMessages,
+} from '../core/conversation-snapshot'
 import { workspacePreviewsEnabled } from '../core/workspace-panels'
 import { useQueryClient } from '@tanstack/react-query'
 import { projectSavedEvent } from '../core/project-events'
@@ -464,7 +467,9 @@ export function ConversationSession({
   const displayedMessages = useRef(initialHistory.messages)
   const connection = useMemo<SubscribeConnectionAdapter>(() => {
     const subscribe = conversationSubscription({
-      url: apiUrl(`${path}/stream`),
+      url: apiUrl(
+        `${path}/stream?records=${encodeURIComponent(initialHistory.streamOffset)}`,
+      ),
       initialOffset: initialHistory.streamOffset,
       readHistory: (signal) =>
         api<History>(`${path}/history`, undefined, 'GET', { signal }),
@@ -523,7 +528,7 @@ export function ConversationSession({
       if (chunk.type === 'STATE_SNAPSHOT') {
         const snapshot = chunk.snapshot as History
         setMetadata((previous) => ({
-          ...snapshot,
+          ...applyStateSnapshot(previous, snapshot),
           queue: newestQueue(previous.queue, snapshot.queue),
         }))
       }

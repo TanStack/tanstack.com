@@ -163,3 +163,82 @@ it('does not read unrelated Kody credentials when resolving a selected MCP accou
     { id: 'fixture-account' },
   )
 })
+
+it('resolves a selected account without loading the other accounts', async () => {
+  mocks.accounts.mockRejectedValue(new Error('Synthetic unrelated account'))
+  mocks.runtimeAccounts.mockResolvedValue([
+    {
+      id: 'fixture-account',
+      label: 'Fixture',
+      url: 'https://example.com/mcp',
+      enabled: true,
+      accessToken: 'fresh-runtime-token',
+      credentialId: 'fixture-grant',
+    },
+  ])
+  const result = await connectedMcpServers(
+    env,
+    'fixture-user',
+    defaultPolicy,
+    'mcp:fixture-account',
+    scope,
+  )
+  expect(result).toMatchObject([
+    {
+      id: 'mcp:fixture-account',
+      accountId: 'fixture-account',
+      accessToken: 'fresh-runtime-token',
+      credentialId: 'fixture-grant',
+    },
+  ])
+  expect(mocks.accounts).not.toHaveBeenCalled()
+})
+
+it('returns nothing for a selected account with an empty id', async () => {
+  await expect(
+    connectedMcpServers(env, 'fixture-user', defaultPolicy, 'mcp:', scope),
+  ).resolves.toEqual([])
+  expect(mocks.runtimeAccounts).not.toHaveBeenCalled()
+})
+
+it('reports a runtime failure for the selected account', async () => {
+  mocks.runtimeAccounts.mockRejectedValue(
+    new Error('Synthetic runtime failure'),
+  )
+  await expect(
+    connectedMcpServers(
+      env,
+      'fixture-user',
+      defaultPolicy,
+      'mcp:fixture-account',
+      scope,
+    ),
+  ).rejects.toThrow('Synthetic runtime failure')
+})
+
+it('still loads the accounts to resolve a selected plugin connection', async () => {
+  const accounts = [
+    {
+      id: 'fixture-account',
+      label: 'Fixture',
+      url: 'https://example.com/mcp',
+      enabled: true,
+    },
+  ]
+  mocks.accounts.mockResolvedValue(accounts)
+  await connectedMcpServers(
+    env,
+    'fixture-user',
+    defaultPolicy,
+    'plugin:fixture',
+    scope,
+  )
+  expect(mocks.accounts).toHaveBeenCalledOnce()
+  expect(mocks.plugins).toHaveBeenNthCalledWith(
+    1,
+    env,
+    { workspaceId: 'fixture', userId: 'fixture-user' },
+    accounts,
+    { serverId: 'plugin:fixture', versions: undefined },
+  )
+})

@@ -24,6 +24,7 @@ import type { Maintainer } from '~/libraries/maintainers'
 import { categoryOf } from '~/libraries/categories'
 import { Tooltip } from '~/ui/Tooltip'
 import { MaintainerAvatarImage } from './MaintainerAvatarImage'
+import { getGitHubAvatarUrl } from '~/utils/githubAvatar'
 import { getVisitorLocation } from '~/utils/visitor-location.functions'
 import { createChartsGlobe, globeHaloScale } from './maintainersChartsGlobe'
 import { initialMaintainersView, initialView } from './maintainersGlobeView'
@@ -655,7 +656,7 @@ function GlobeAvatar({
       style={{ borderColor: color }}
     >
       <MaintainerAvatarImage
-        src={member.avatar}
+        src={getGitHubAvatarUrl(member.avatar, 28)}
         alt={compact ? '' : member.name}
         width={compact ? 12 : 28}
         height={compact ? 12 : 28}
@@ -1385,7 +1386,7 @@ export function MaintainersMap({ maintainers }: MaintainersMapProps) {
                     >
                       <span className="relative block size-9 shrink-0 overflow-hidden rounded-full">
                         <MaintainerAvatarImage
-                          src={member.avatar}
+                          src={getGitHubAvatarUrl(member.avatar, 36)}
                           alt=""
                           width={36}
                           height={36}

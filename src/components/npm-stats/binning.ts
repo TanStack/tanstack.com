@@ -1,6 +1,6 @@
 import * as d3 from 'd3'
 
-import type { BinType, TimeRange } from './shared'
+import type { BinType, NpmQueryData, TimeRange } from './shared'
 
 export const NPM_STATS_START_DATE = d3.utcDay(new Date('2015-01-10'))
 
@@ -195,4 +195,43 @@ export function getLatestBucketOffsetOptions({
   }
 
   return options
+}
+
+type DailyDownloads = NpmQueryData[number]['packages'][number]['downloads']
+type DownloadBin = { time: number; downloads: number }
+
+const binnedDownloadsCache = new WeakMap<
+  DailyDownloads,
+  Map<BinType, ReadonlyArray<Readonly<DownloadBin>>>
+>()
+
+/**
+ * Sums daily downloads into sorted bins. Cached per array, so query results
+ * must not be mutated in place.
+ */
+export function getBinnedDownloads(
+  downloads: DailyDownloads,
+  binType: BinType,
+) {
+  let binsByType = binnedDownloadsCache.get(downloads)
+  if (!binsByType) {
+    binsByType = new Map()
+    binnedDownloadsCache.set(downloads, binsByType)
+  }
+
+  const cached = binsByType.get(binType)
+  if (cached) return cached
+
+  const binUnit = binningOptionsByType[binType].bin
+  const totals = new Map<number, number>()
+  downloads.forEach((d) => {
+    const time = binUnit.floor(new Date(d.day)).getTime()
+    totals.set(time, (totals.get(time) ?? 0) + d.downloads)
+  })
+  const bins = [...totals]
+    .sort((a, b) => a[0] - b[0])
+    .map(([time, downloads]) => ({ time, downloads }))
+
+  binsByType.set(binType, bins)
+  return bins
 }

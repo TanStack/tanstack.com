@@ -11,6 +11,18 @@ assert.equal(
 )
 
 assert.equal(
+  isValidRepoPath('examples/react/fixed);'),
+  false,
+  'malformed example slugs from broken links are rejected',
+)
+
+assert.equal(
+  isValidRepoPath('examples/react/fixed'),
+  true,
+  'plain example slugs are valid',
+)
+
+assert.equal(
   isValidRepoPath('examples/react/start-clerk-basic/src/routes/__root.tsx'),
   true,
   'underscores remain valid repo path segments',

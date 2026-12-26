@@ -18,6 +18,7 @@ import { useToast } from '~/components/ToastProvider'
 import { useInView } from '~/hooks/useInView'
 import { usePrefersReducedMotion } from '~/utils/usePrefersReducedMotion'
 import { LibraryLanding, type LibraryLandingConfig } from './LibraryLanding'
+import { queryHeroFreshness, queryHeroGaugeKeyframes } from './queryHeroGauge'
 
 type QueryHeroIssue = {
   priority: number
@@ -63,9 +64,6 @@ const queryHeroRows = [
 ] satisfies readonly [QueryHeroRow, ...QueryHeroRow[]]
 
 const queryHeroKey = (id: string) => ['issues', id] as const
-
-// How long a written row takes to sweep back up to its freshness value.
-const queryHeroRefillMs = 500
 
 // Shared so the optimistic write and the server-side one cannot drift apart.
 // Wraps instead of clamping so repeated bumps always visibly move.
@@ -224,9 +222,6 @@ function QueryCachePanel() {
     Object.fromEntries(queryHeroRows.map((row) => [row.id, { ...row.seed }])),
   )
   const bumpAttemptRef = React.useRef(0)
-  const gaugeRef = React.useRef<
-    Record<string, { from: number; shown: number; writtenAt: number }>
-  >({})
   // Starts paused so the server render matches the first client render; the
   // effect below turns it on unless the visitor asked for reduced motion.
   const [isLive, setIsLive] = React.useState(false)
@@ -307,26 +302,6 @@ function QueryCachePanel() {
 
   const rows = queryHeroRows.map((row, index) => {
     const query = rowQueries[index]
-    const elapsed = Math.max(0, now - query.dataUpdatedAt)
-    const drained = Math.max(
-      0,
-      Math.min(100, (1 - elapsed / row.staleTime) * 100),
-    )
-    // A cache write sweeps the bar from wherever it stood up to the freshness
-    // the entry actually has. Anchoring the sweep to the last painted value
-    // keeps a mid-drain write from collapsing the bar before it climbs again.
-    const gauge = (gaugeRef.current[row.id] ??= {
-      from: 0,
-      shown: 0,
-      writtenAt: query.dataUpdatedAt,
-    })
-    if (gauge.writtenAt !== query.dataUpdatedAt) {
-      gauge.from = gauge.shown
-      gauge.writtenAt = query.dataUpdatedAt
-    }
-    const sweep = Math.min(1, elapsed / queryHeroRefillMs)
-    const freshness = gauge.from + (drained - gauge.from) * sweep
-    gauge.shown = freshness
     return {
       ...row,
       query,
@@ -337,20 +312,18 @@ function QueryCachePanel() {
           .getQueryCache()
           .find({ queryKey: queryHeroKey(row.id) })
           ?.getObserversCount() ?? 0,
-      // Kept fractional so per-frame movement is not rounded away.
-      freshness:
-        query.dataUpdatedAt > 0 ? Math.round(freshness * 10) / 10 : 100,
     }
   })
   const selected = rows.find((row) => row.id === selectedId) ?? rows[0]
   const freshCount = rows.filter((row) => row.state === 'fresh').length
   const cacheState =
     fetchingCount > 0 ? 'fetching' : freshCount > 0 ? 'fresh' : 'stale'
-  // Under reduced motion `now` only ticks once a second, so it can trail a
-  // just-refetched `dataUpdatedAt`; clamping keeps the readout non-negative.
+  const selectedUpdatedAt = selected.query.dataUpdatedAt
+  // `now` only ticks once a second, so it can trail a just-refetched
+  // `dataUpdatedAt`; clamping keeps the readout non-negative.
   const fetchedLabel =
-    selected.query.dataUpdatedAt > 0
-      ? `${Math.max(0, Math.round((now - selected.query.dataUpdatedAt) / 1000))}s ago`
+    selectedUpdatedAt > 0
+      ? `${Math.max(0, Math.round((now - selectedUpdatedAt) / 1000))}s ago`
       : 'primed'
 
   React.useEffect(() => {
@@ -359,26 +332,33 @@ function QueryCachePanel() {
     setIsLive(prefersReducedMotion === false)
   }, [prefersReducedMotion])
 
-  // Per-frame rather than per-second: the gauges interpolate here instead of
-  // through a CSS transition, so their drain rate tracks elapsed time exactly.
   React.useEffect(() => {
-    if (!inView) return
+    if (!inView || prefersReducedMotion !== true) return
 
-    if (prefersReducedMotion === true) {
-      setNow(Date.now())
-      const id = setInterval(() => setNow(Date.now()), 1000)
-      return () => clearInterval(id)
-    }
+    setNow(Date.now())
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [inView, prefersReducedMotion])
 
-    let frame = 0
+  // The gauges move on their own, and Query re-renders the panel when an entry is
+  // written or goes stale. Only the "Ns ago" readout needs a clock, so tick just
+  // when its rounded value changes: half a second past each whole one.
+  React.useEffect(() => {
+    if (!inView || prefersReducedMotion === true) return
+
+    let timeout: ReturnType<typeof setTimeout>
     const tick = () => {
-      setNow(Date.now())
-      frame = requestAnimationFrame(tick)
+      const current = Date.now()
+      setNow(current)
+      timeout = setTimeout(
+        tick,
+        1000 - ((current - selectedUpdatedAt + 500) % 1000),
+      )
     }
 
     tick()
-    return () => cancelAnimationFrame(frame)
-  }, [inView, prefersReducedMotion])
+    return () => clearTimeout(timeout)
+  }, [inView, prefersReducedMotion, selectedUpdatedAt])
 
   return (
     <div
@@ -439,9 +419,11 @@ function QueryCachePanel() {
               </span>
               <span className="mt-4 flex items-center gap-3">
                 <span className="h-1 flex-1 overflow-hidden rounded-full bg-text-primary/5">
-                  <span
-                    className="block h-full rounded-full bg-[var(--landing-accent)]"
-                    style={{ width: `${row.freshness}%` }}
+                  <QueryHeroGauge
+                    now={now}
+                    staleTime={row.staleTime}
+                    stepped={prefersReducedMotion === true}
+                    updatedAt={row.query.dataUpdatedAt}
                   />
                 </span>
                 <span className="font-ds-mono text-ds-mono-caps-xs uppercase text-text-primary/35">
@@ -533,5 +515,75 @@ function QueryCachePanel() {
         </div>
       </div>
     </div>
+  )
+}
+
+// Runs as a transform animation so the bar moves every frame without React,
+// layout, or paint. `stepped` (reduced motion) holds it at `now` instead.
+function QueryHeroGauge({
+  now,
+  staleTime,
+  stepped,
+  updatedAt,
+}: {
+  now: number
+  staleTime: number
+  stepped: boolean
+  updatedAt: number
+}) {
+  const barRef = React.useRef<HTMLSpanElement>(null)
+  const animationRef = React.useRef<Animation>(null)
+  const fromRef = React.useRef(0)
+
+  React.useLayoutEffect(() => {
+    const bar = barRef.current
+    // Until the first write the bar rests at its full CSS width.
+    if (!bar || updatedAt === 0) return
+
+    const from = fromRef.current
+    const animation = bar.animate(queryHeroGaugeKeyframes(from, staleTime), {
+      duration: staleTime,
+      fill: 'both',
+    })
+    animationRef.current = animation
+
+    return () => {
+      // The next write sweeps up from the last painted value.
+      fromRef.current = queryHeroFreshness(
+        from,
+        staleTime,
+        Math.max(0, Number(animation.currentTime)),
+      )
+      animationRef.current = null
+      animation.cancel()
+    }
+  }, [staleTime, updatedAt])
+
+  React.useLayoutEffect(() => {
+    const animation = animationRef.current
+    if (!animation) return
+
+    if (stepped) {
+      animation.pause()
+      animation.currentTime = Math.max(0, now - updatedAt)
+      return
+    }
+
+    // Anchor to the write itself. Checked again on every tick because the
+    // animation clock stops while the machine sleeps and `Date.now()` does not.
+    const startTime = performance.now() - (Date.now() - updatedAt)
+    if (
+      animation.startTime === null ||
+      Math.abs(Number(animation.startTime) - startTime) > 50
+    ) {
+      animation.startTime = startTime
+    }
+  }, [now, staleTime, stepped, updatedAt])
+
+  return (
+    <span
+      ref={barRef}
+      className="block h-full rounded-full bg-[var(--landing-accent)]"
+    />
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { appBuildId, availableAppBuild } from '../core/app-version'
+import { appBuildId } from '~/utils/app-build'
+import { availableAppBuild } from '../core/app-version'
 import { useDesktopBrowserHost } from '../client/desktop-host'
 import { DesktopUpdateControls } from './DesktopUpdateControls'
 import './app-updates.css'

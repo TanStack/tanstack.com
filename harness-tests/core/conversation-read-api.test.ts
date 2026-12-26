@@ -20,13 +20,13 @@ it('passes a live stream through without buffering or losing protocol headers', 
   }
   const result = await conversationReadApi(
     new Request(
-      'https://tanstack.com/api/chat/stream?offset=12&live=sse&cursor=opaque&ignored=value',
+      'https://tanstack.com/api/chat/stream?offset=12&live=sse&cursor=opaque&records=12&ignored=value',
     ),
     'stream',
     stub,
   )
   expect(stub.readStream).toHaveBeenCalledWith(
-    '?offset=12&live=sse&cursor=opaque',
+    '?offset=12&live=sse&cursor=opaque&records=12',
   )
   expect(result).toBe(response)
   expect(result?.bodyUsed).toBe(false)

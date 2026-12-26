@@ -28,6 +28,10 @@ function writeDraft(key: string, value: string) {
   }
 }
 
+function applyDraft(key: string, value: string) {
+  if (readDraft(key) !== value) writeDraft(key, value)
+}
+
 export function useComposerDraft(
   scope: string,
   userId: string,
@@ -38,15 +42,15 @@ export function useComposerDraft(
     key: string
     value: string
   } | null>(null)
+  const current = useRef(draft)
   const cloud = useCloudDraft(
     userId,
     key,
     () => readDraft(key),
-    writeDraft,
+    applyDraft,
     visible,
   )
   const cloudChanged = cloud.changed
-  const current = useRef(draft)
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true

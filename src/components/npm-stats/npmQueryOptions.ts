@@ -150,20 +150,22 @@ export function selectLatestBucketQueryData({
   if (!queryData) return undefined
 
   const dateWindow = getLatestBucketWindow({ binType, bucketOffset, now })
-  const startTime = dateWindow.startDate.getTime()
-  const endTime = dateWindow.endDate.getTime()
+  const start = formatNpmStatsDate(dateWindow.startDate)
+  const end = formatNpmStatsDate(dateWindow.endDate)
 
   return queryData.map((packageGroup) => ({
     ...packageGroup,
     packages: packageGroup.packages.map((pkg) => ({
       ...pkg,
       downloads: pkg.downloads.filter((download) => {
-        const dayTime = getUtcDay(new Date(download.day)).getTime()
-        return dayTime >= startTime && dayTime <= endTime
+        // ISO days sort as strings. Animated exports run this for every frame,
+        // so avoid parsing a date per row.
+        const day = download.day.slice(0, 10)
+        return day >= start && day <= end
       }),
     })),
-    start: formatNpmStatsDate(dateWindow.startDate),
-    end: formatNpmStatsDate(dateWindow.endDate),
+    start,
+    end,
     actualStartDate: dateWindow.startDate,
   }))
 }

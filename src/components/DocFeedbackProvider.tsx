@@ -20,6 +20,7 @@ interface DocFeedbackProviderProps {
   pagePath: string
   libraryId: string
   libraryVersion: string
+  currentFramework?: string
 }
 
 export function DocFeedbackProvider({
@@ -27,6 +28,7 @@ export function DocFeedbackProvider({
   pagePath,
   libraryId,
   libraryVersion,
+  currentFramework,
 }: DocFeedbackProviderProps) {
   const user = useCurrentUser()
   const { openLoginModal } = useLoginModal()
@@ -54,6 +56,11 @@ export function DocFeedbackProvider({
   )
   const [openMenuBlockId, setOpenMenuBlockId] = React.useState<string | null>(
     null,
+  )
+
+  const [blocksVersion, rescanBlocks] = React.useReducer(
+    (version: number) => version + 1,
+    0,
   )
 
   // Fetch feedback for this page
@@ -92,6 +99,7 @@ export function DocFeedbackProvider({
     const hashMap = new Map<string, string>()
     const markdownMap = new Map<string, string>()
     const elementMap = new Map<string, HTMLElement>()
+    let cancelled = false
     const listeners = new Map<
       HTMLElement,
       { enter: (e: MouseEvent) => void; leave: (e: MouseEvent) => void }
@@ -115,6 +123,8 @@ export function DocFeedbackProvider({
         elementMap.set(blockId, block)
 
         const identifier = await getBlockIdentifier(block)
+        if (cancelled) return
+
         selectorMap.set(blockId, identifier.selector)
         hashMap.set(blockId, identifier.contentHash)
         markdownMap.set(blockId, block.textContent?.trim() || '')
@@ -168,6 +178,8 @@ export function DocFeedbackProvider({
         }
       }),
     ).then(() => {
+      if (cancelled) return
+
       setBlockSelectors(new Map(selectorMap))
       setBlockContentHashes(new Map(hashMap))
       setBlockMarkdowns(new Map(markdownMap))
@@ -176,7 +188,21 @@ export function DocFeedbackProvider({
       // Visual indicators will be updated by the separate effect below
     })
 
+    // Diagrams and live examples replace their blocks after the page renders
+    const observer = new MutationObserver(() => {
+      const current = findReferenceableBlocks(container)
+      if (
+        current.length !== blocks.length ||
+        current.some((block, index) => block !== blocks[index])
+      ) {
+        rescanBlocks()
+      }
+    })
+    observer.observe(container, { childList: true, subtree: true })
+
     return () => {
+      cancelled = true
+      observer.disconnect()
       setBlockElements(new Map())
       blocks.forEach((block) => {
         block.style.backgroundColor = ''
@@ -191,7 +217,8 @@ export function DocFeedbackProvider({
         }
       })
     }
-  }, [children])
+    // Switching framework changes the text of blocks that stay in place
+  }, [children, currentFramework, user?.lastUsedFramework, blocksVersion])
 
   // Update block indicators when notes or improvements change
   React.useEffect(() => {

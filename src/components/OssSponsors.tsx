@@ -2,6 +2,7 @@ import * as React from 'react'
 import { ParentSize } from './ParentSize'
 import type { OssSponsor } from '~/utils/sponsors.functions'
 import { Tooltip } from '~/ui/Tooltip'
+import { getGitHubAvatarUrl } from '~/utils/githubAvatar'
 
 const minimumSponsorWeight = 0.05
 const maximumSponsorSize = 0.65
@@ -352,10 +353,11 @@ export default function OssSponsors({
                       }}
                     >
                       <img
-                        src={
+                        src={getGitHubAvatarUrl(
                           sponsor.imageUrl ||
-                          `https://avatars.githubusercontent.com/${sponsor.login}`
-                        }
+                            `https://avatars.githubusercontent.com/${sponsor.login}`,
+                          size,
+                        )}
                         alt=""
                         loading="lazy"
                         decoding="async"

@@ -2,6 +2,7 @@ import { SHOWCASE_LINK_REL } from '~/utils/showcase.shared'
 import { Link } from '@tanstack/react-router'
 import { twMerge } from 'tailwind-merge'
 import { ArrowSquareOutIcon, CodeIcon } from '@phosphor-icons/react'
+import { ShowcaseImage } from '~/components/ShowcaseImage'
 import { findLibrary } from '~/libraries'
 import type { PublicShowcase } from '~/db/types'
 
@@ -26,8 +27,11 @@ export function ShowcaseCard({ showcase, className }: ShowcaseCardProps) {
       >
         {/* Screenshot */}
         <div className="relative aspect-video overflow-hidden bg-gray-100 dark:bg-gray-900">
-          <img
+          <ShowcaseImage
             src={showcase.screenshotUrl}
+            sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw"
+            widths={[400, 800, 1200]}
+            aspectRatio={16 / 9}
             alt=""
             loading="lazy"
             decoding="async"
@@ -37,8 +41,11 @@ export function ShowcaseCard({ showcase, className }: ShowcaseCardProps) {
           {/* Logo overlay */}
           {showcase.logoUrl && (
             <div className="absolute bottom-3 left-3 w-10 h-10 rounded-lg bg-white dark:bg-gray-800 shadow-md overflow-hidden">
-              <img
+              <ShowcaseImage
                 src={showcase.logoUrl}
+                sizes="40px"
+                widths={[80, 160]}
+                aspectRatio={1}
                 alt=""
                 loading="lazy"
                 decoding="async"

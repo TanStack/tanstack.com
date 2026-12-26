@@ -13,6 +13,7 @@ import { Button } from '~/ui'
 import { twMerge } from 'tailwind-merge'
 import { findLibrary } from '~/libraries'
 import { ShowcaseCard } from './ShowcaseCard'
+import { ShowcaseImage } from './ShowcaseImage'
 import type { PublicShowcase, ShowcaseUseCase } from '~/db/types'
 
 interface ShowcaseDetailProps {
@@ -46,8 +47,11 @@ export function ShowcaseDetail({ showcase, related }: ShowcaseDetailProps) {
 
         {/* Hero Screenshot */}
         <div className="relative rounded-xl overflow-hidden bg-white dark:bg-gray-900 shadow-lg mb-8">
-          <img
+          <ShowcaseImage
             src={showcase.screenshotUrl}
+            sizes="(min-width: 896px) 864px, 100vw"
+            widths={[800, 1200, 1800]}
+            aspectRatio={16 / 9}
             alt={`${showcase.name} screenshot`}
             className="w-full aspect-video object-cover"
           />
@@ -57,8 +61,11 @@ export function ShowcaseDetail({ showcase, related }: ShowcaseDetailProps) {
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-6">
           <div className="flex items-start gap-4">
             {showcase.logoUrl && (
-              <img
+              <ShowcaseImage
                 src={showcase.logoUrl}
+                sizes="56px"
+                widths={[80, 160]}
+                aspectRatio={1}
                 alt=""
                 className="w-14 h-14 rounded-xl object-cover shadow-md shrink-0"
               />

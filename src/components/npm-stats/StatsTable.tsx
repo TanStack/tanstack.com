@@ -2,7 +2,7 @@ import * as React from 'react'
 import * as d3 from 'd3'
 import { XIcon, EyeSlashIcon } from '@phosphor-icons/react'
 import { Tooltip } from '~/components/Tooltip'
-import { binningOptionsByType } from './binning'
+import { binningOptionsByType, getBinnedDownloads } from './binning'
 import {
   type PackageGroup,
   type TransformMode,
@@ -81,33 +81,21 @@ function calculateStats(
         return (i === 0 && shouldAlwaysIncludeFirstPackage) || !hiddenState
       })
 
-      const sortedDownloads = visiblePackages
-        .flatMap((p) => p.downloads)
-        .sort(
-          (a, b) =>
-            d3.utcDay(new Date(a.day)).getTime() -
-            d3.utcDay(new Date(b.day)).getTime(),
-        )
+      const partialBinEnd = binOption.bin.floor(d3.utcDay(new Date())).getTime()
+      const downloadsByTime = new Map<number, number>()
 
-      const binUnit = binOption.bin
-      const now = d3.utcDay(new Date())
-      const partialBinEnd = binUnit.floor(now)
+      visiblePackages.forEach((pkg) => {
+        getBinnedDownloads(pkg.downloads, binType).forEach((bin) => {
+          if (viewMode !== 'latest' && bin.time >= partialBinEnd) return
 
-      const filteredDownloads =
-        viewMode === 'latest'
-          ? sortedDownloads
-          : sortedDownloads.filter(
-              (d) => d3.utcDay(new Date(d.day)) < partialBinEnd,
-            )
+          downloadsByTime.set(
+            bin.time,
+            (downloadsByTime.get(bin.time) ?? 0) + bin.downloads,
+          )
+        })
+      })
 
-      const binnedDownloads = d3.sort(
-        d3.rollup(
-          filteredDownloads,
-          (v) => d3.sum(v, (d) => d.downloads),
-          (d) => binUnit.floor(new Date(d.day)),
-        ),
-        (d) => d[0],
-      )
+      const binnedDownloads = [...downloadsByTime].sort((a, b) => a[0] - b[0])
 
       const color = getPackageColor(firstPackage.name, packageGroups)
 

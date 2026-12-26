@@ -279,6 +279,7 @@ export function createWorkspaceCollections({
   let writes: Promise<unknown> = Promise.resolve()
   let connection: AbortController | undefined
   const listeners = new Set<() => void>()
+  let lastBatch = 0
   let status = { error: null as Error | null, isPending: true, isError: false }
   const setStatus = (error: Error | null, isPending = false) => {
     if (disposed || (status.error === error && status.isPending === isPending))
@@ -451,6 +452,7 @@ export function createWorkspaceCollections({
         const unsubscribe = response.subscribeJson(async (batch) => {
           controller.signal.throwIfAborted()
           for (const event of batch.items) await applyCommit(event)
+          lastBatch = Date.now()
         })
         try {
           await response.closed
@@ -500,6 +502,18 @@ export function createWorkspaceCollections({
     return new Promise<void>((resolve, reject) => {
       void follow(connection!, { resolve, reject }).catch(reject)
     })
+  }
+  // The stream sends a batch at least every 2 seconds, empty if nothing changed.
+  const isLive = () => !status.error && Date.now() - lastBatch < 5000
+  /** Load the workspace again, unless the stream is live now and stays live. */
+  async function refreshUnlessLive() {
+    const start = Date.now()
+    if (isLive()) {
+      await new Promise((resolve) => setTimeout(resolve, 5000))
+      // This batch came after every change that was published before the call.
+      if (lastBatch > start) return
+    }
+    await refresh()
   }
   const undoStack: WorkspaceHistoryChange[] = []
   const redoStack: WorkspaceHistoryChange[] = []
@@ -671,6 +685,8 @@ export function createWorkspaceCollections({
     applySnapshot,
     applyCommit,
     getStatus: () => status,
+    isLive,
+    refreshUnlessLive,
     subscribeStatus: (listener: () => void) => {
       listeners.add(listener)
       return () => {
@@ -694,3 +710,5 @@ export function createWorkspaceCollections({
     },
   }
 }
+
+export type WorkspaceCollections = ReturnType<typeof createWorkspaceCollections>

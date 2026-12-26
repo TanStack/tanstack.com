@@ -25,6 +25,7 @@ const changed = 'gum:cloud-draft'
 type Entry = {
   state: DraftSyncState
   error: boolean
+  published?: string
   retryDelay?: number
   retryAllowed?: boolean
   timer?: ReturnType<typeof setTimeout>
@@ -62,11 +63,20 @@ export function applyCloudSelection(key: string, value: string) {
 }
 
 function publish(entry: Entry) {
+  const state = JSON.stringify(entry.state)
+  const published = `${entry.error}${state}`
   try {
-    localStorage.setItem(`gum.cloud:${entry.key}`, JSON.stringify(entry.state))
+    // An unchanged poll must not write or render, but cleared storage is restored.
+    if (
+      entry.published === published &&
+      localStorage.getItem(`gum.cloud:${entry.key}`) === state
+    )
+      return
+    localStorage.setItem(`gum.cloud:${entry.key}`, state)
   } catch {
     /* The current page still keeps the draft. */
   }
+  entry.published = published
   window.dispatchEvent(new CustomEvent(changed, { detail: entry.key }))
 }
 async function exchange(entry: Entry, body?: unknown) {
@@ -213,6 +223,8 @@ export function useCloudDraft(
     refetchOnWindowFocus: 'always',
     refetchOnReconnect: 'always',
     staleTime: 0,
+    // publish() renders draft changes; the poll itself has nothing to show.
+    notifyOnChangeProps: [],
   })
   useEffect(() => {
     if (!entry) return

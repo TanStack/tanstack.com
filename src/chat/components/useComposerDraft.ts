@@ -38,15 +38,22 @@ export function useComposerDraft(
     key: string
     value: string
   } | null>(null)
+  const current = useRef(draft)
   const cloud = useCloudDraft(
     userId,
     key,
     () => readDraft(key),
-    (value) => writeDraft(key, value),
+    (value) => {
+      if (
+        current.current?.key !== key ||
+        current.current.value !== value ||
+        readDraft(key) !== value
+      )
+        writeDraft(key, value)
+    },
     visible,
   )
   const cloudChanged = cloud.changed
-  const current = useRef(draft)
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true

@@ -8,6 +8,7 @@ const store = vi.hoisted(() => ({
   scopes: [] as FileScope[],
   revoked: false,
   reads: 0,
+  loading: async (_id: string) => {},
 }))
 vi.mock('../../src/chat/server/saved-files', () => ({
   SavedFiles: class {
@@ -22,6 +23,7 @@ vi.mock('../../src/chat/server/saved-files', () => ({
     }
     async content(id: string) {
       store.reads++
+      await store.loading(id)
       const row = store.rows.get(id)!
       return {
         file: row.file,
@@ -94,6 +96,7 @@ beforeEach(() => {
   store.scopes = []
   store.revoked = false
   store.reads = 0
+  store.loading = async () => {}
 })
 describe('model attachment boundary', () => {
   it('reads exact same-bot, other-bot and legacy sources independently of the receiving conversation scope', async () => {
@@ -287,6 +290,85 @@ describe('model attachment boundary', () => {
         connection: connection('gemini', 'gemini-2.5-flash'),
       }),
     ).rejects.toThrow(/does not contain a supported PDF/)
+  })
+})
+
+describe('loading several attachments', () => {
+  const prepare = (messages: UIMessage[]) =>
+    prepareAttachmentMessages(messages, {
+      env,
+      scope,
+      connection: connection(),
+    })
+
+  it('loads up to four files at once and keeps message order', async () => {
+    const files = await Promise.all(
+      Array.from({ length: 8 }, (_, index) => file(`source ${index}`)),
+    )
+    const pending = new Map<string, () => void>()
+    let most = 0
+    store.loading = (id) =>
+      new Promise((resolve) => {
+        pending.set(id, resolve)
+        most = Math.max(most, pending.size)
+      })
+    const plain: UIMessage = {
+      id: 'plain',
+      role: 'assistant',
+      parts: [{ type: 'text', content: 'No files here' }],
+    }
+    const result = prepare([
+      message(files.slice(0, 5)),
+      plain,
+      message(files.slice(5)),
+    ])
+    for (let done = 0; done < files.length; done++) {
+      await vi.waitFor(() =>
+        expect(pending.size).toBe(Math.min(4, files.length - done)),
+      )
+      // Finish the newest read first, so completion order differs from input order.
+      const [id, finish] = [...pending].at(-1)!
+      pending.delete(id)
+      finish()
+    }
+    const prepared = await result
+    expect(most).toBe(4)
+    expect(prepared[1]).toBe(plain)
+    expect(
+      prepared.map(
+        ({ parts }) => JSON.stringify(parts).match(/source \d/g) ?? [],
+      ),
+    ).toEqual([
+      ['source 0', 'source 1', 'source 2', 'source 3', 'source 4'],
+      [],
+      ['source 5', 'source 6', 'source 7'],
+    ])
+  })
+
+  it('reports the first failure in message order and starts no more files', async () => {
+    const files = await Promise.all(
+      Array.from({ length: 8 }, (_, index) => file(`source ${index}`)),
+    )
+    const failures = new Map<string, (error: Error) => void>()
+    const finish = new Map<string, () => void>()
+    store.loading = (id) =>
+      new Promise((resolve, reject) => {
+        finish.set(id, resolve)
+        failures.set(id, reject)
+      })
+    const result = prepare([
+      message(files.slice(0, 5)),
+      message(files.slice(5)),
+    ])
+    const rejected = expect(result).rejects.toThrow('Second file failed')
+    await vi.waitFor(() => expect(store.reads).toBe(4))
+    failures.get(files[3].id)!(Error('Fourth file failed'))
+    await new Promise((resolve) => setTimeout(resolve))
+    finish.get(files[0].id)!()
+    failures.get(files[1].id)!(Error('Second file failed'))
+    finish.get(files[2].id)!()
+    await rejected
+    expect(store.reads).toBe(4)
   })
 })
 

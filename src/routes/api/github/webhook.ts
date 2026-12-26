@@ -7,7 +7,11 @@ import {
   readTextBody,
 } from "~/utils/api-boundary.server";
 
-const MAX_GITHUB_WEBHOOK_BYTES = 256 * 1024;
+// A push of many commits lists every changed file and is well over 256 KB.
+const MAX_GITHUB_WEBHOOK_BYTES = 5 * 1024 * 1024;
+// Cloudflare stops background work 30 seconds after the response. This leaves
+// time to purge the hosting cache.
+const INVALIDATION_BUDGET_MS = 24_000;
 const GITHUB_SIGNATURE_PATTERN = /^sha256=[a-f0-9]{64}$/i;
 
 type PushEventPayload = {
@@ -169,11 +173,12 @@ export const Route = createFileRoute("/api/github/webhook")({
         ];
 
         const invalidate = async () => {
+          const deadline = Date.now() + INVALIDATION_BUDGET_MS;
           const [staleContentCount, staleArtifactCount] =
             await measureBlobStorageOperations("github-webhook-invalidation", () =>
               Promise.all([
-                markGitHubContentStale({ repo, gitRef }),
-                markDocsArtifactsStale({ repo, gitRef }),
+                markGitHubContentStale({ repo, gitRef, deadline }),
+                markDocsArtifactsStale({ repo, gitRef, deadline }),
               ]),
             );
           const purge = await purgeHostingCacheTags(tags);
@@ -183,6 +188,7 @@ export const Route = createFileRoute("/api/github/webhook")({
 
         if (
           scheduleHostRuntimeTask(async () => {
+            const Sentry = await import("@sentry/node");
             try {
               await invalidate();
             } catch (error) {
@@ -191,6 +197,14 @@ export const Route = createFileRoute("/api/github/webhook")({
                 gitRef,
                 repo,
               });
+              Sentry.captureException(error, {
+                extra: { gitRef, repo },
+                tags: { context: "github-webhook", runtime: "server" },
+              });
+            } finally {
+              // This task ends with no request that sends the events. A failed
+              // purge reports its own error and does not throw.
+              await Sentry.flush(2_000);
             }
           })
         ) {

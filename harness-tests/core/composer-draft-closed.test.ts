@@ -93,6 +93,7 @@ let stored: Map<string, string>
 let server: Map<string, Draft>
 let online: boolean
 let hold: Array<() => void> | undefined
+let holdMethod: string | undefined
 let conversations = 0
 let open: Array<() => void>
 
@@ -105,6 +106,7 @@ beforeEach(() => {
   server = new Map()
   online = true
   hold = undefined
+  holdMethod = undefined
   open = []
   page.effects.length = 0
   page.kept.length = 0
@@ -127,7 +129,8 @@ beforeEach(() => {
   })
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (!url.startsWith('/api/')) return new Promise(() => {})
-    if (hold) await new Promise<void>((release) => hold?.push(release))
+    if (hold && (!holdMethod || holdMethod === init.method))
+      await new Promise<void>((release) => hold?.push(release))
     if (!online) throw new TypeError('Failed to fetch')
     const key = decodeURIComponent(url.split('/').at(-1) ?? '')
     const draft = onServer(key)
@@ -201,22 +204,27 @@ it('saves a draft typed just before switching to another conversation', async ()
   expect(stored.get(textKey(b))).toBeUndefined()
 })
 
-it('saves text typed during a save that finishes after closing', async () => {
-  const [a, b] = [newId(), newId()]
-  const first = show(a)
-  await wait(100)
-  first.setDraft('First')
-  hold = []
-  await wait(700)
-  first.setDraft('First and second')
-  first.close()
-  show(b)
-  release()
-  await wait(3000)
-  expect(onServer(textKey(a)).value).toBe('First and second')
-  expect(stored.get(textKey(a))).toBe('First and second')
-  expect(stored.get(textKey(b))).toBeUndefined()
-})
+it.each(['GET', 'POST'])(
+  'saves text typed while a %s finishes after closing',
+  async (method) => {
+    const [a, b] = [newId(), newId()]
+    const first = show(a)
+    await wait(100)
+    first.setDraft('First')
+    hold = []
+    holdMethod = method
+    await wait(700)
+    expect(hold).toHaveLength(1)
+    first.setDraft('First and second')
+    first.close()
+    show(b)
+    release()
+    await wait(3000)
+    expect(onServer(textKey(a)).value).toBe('First and second')
+    expect(stored.get(textKey(a))).toBe('First and second')
+    expect(stored.get(textKey(b))).toBeUndefined()
+  },
+)
 
 it('retries a failed save after the conversation closed', async () => {
   const id = newId()

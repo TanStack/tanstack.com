@@ -110,11 +110,19 @@ export function useComposerDraft(
     },
     [key, cloudChanged],
   )
+  const resolve = (useRemote: boolean) => {
+    const remote = cloud.conflict
+    cloud.resolve(useRemote)
+    if (!useRemote || !remote) return
+    // Show the chosen draft even when full storage never held the local text.
+    current.current = { key, value: remote.value }
+    setDraftState(current.current)
+  }
   return [
     draft?.key === key ? draft.value : '',
     setDraft,
     clearSubmitted,
-    cloud,
+    { ...cloud, resolve },
   ] as const
 }
 

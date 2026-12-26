@@ -33,6 +33,22 @@ describe('explicit first-send composer focus handoff', () => {
     handoff.focus(target)
     expect(target.focus).toHaveBeenCalledTimes(1)
   })
+  it('stops listening without an error that keeps the closed page in memory', () => {
+    for (const end of ['focus', 'cancel'] as const) {
+      const { document, source, target } = documentFixture()
+      const listen = vi.spyOn(document, 'addEventListener')
+      composerFocusHandoff(source)[end](target)
+      const signals = listen.mock.calls.map(([, , options]) =>
+        typeof options === 'object' ? options.signal : undefined,
+      )
+      expect(signals).toHaveLength(2)
+      for (const signal of signals) {
+        expect(signal?.aborted).toBe(true)
+        // An error records the functions that were running, and what they hold.
+        expect(signal?.reason).not.toHaveProperty('stack')
+      }
+    }
+  })
   it('does not steal focus after another control was used, even if that control later unmounts', () => {
     for (const type of ['focusin', 'pointerdown']) {
       const { document, source, target } = documentFixture()

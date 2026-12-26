@@ -28,6 +28,10 @@ function writeDraft(key: string, value: string) {
   }
 }
 
+function applyDraft(key: string, value: string) {
+  if (readDraft(key) !== value) writeDraft(key, value)
+}
+
 export function useComposerDraft(
   scope: string,
   userId: string,
@@ -43,14 +47,7 @@ export function useComposerDraft(
     userId,
     key,
     () => readDraft(key),
-    (value) => {
-      if (
-        current.current?.key !== key ||
-        current.current.value !== value ||
-        readDraft(key) !== value
-      )
-        writeDraft(key, value)
-    },
+    applyDraft,
     visible,
   )
   const cloudChanged = cloud.changed
@@ -113,11 +110,20 @@ export function useComposerDraft(
     },
     [key, cloudChanged],
   )
+  const resolve = (useRemote: boolean) => {
+    const value = cloud.resolve(useRemote)
+    if (value !== undefined) {
+      // Show the chosen draft even when full storage never held the local text.
+      current.current = { key, value }
+      setDraftState(current.current)
+    }
+    return value
+  }
   return [
     draft?.key === key ? draft.value : '',
     setDraft,
     clearSubmitted,
-    cloud,
+    { ...cloud, resolve },
   ] as const
 }
 

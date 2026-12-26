@@ -1,5 +1,7 @@
 /** One explicit composer transition, cancelled by an intervening user action. */
 export function composerFocusHandoff(source: HTMLElement) {
+  // Always abort with a reason. The default is an error, and its stack trace can
+  // keep the conversation that was closing in memory.
   const controller = new AbortController()
   let cancelled = false
   let consumed = false
@@ -11,12 +13,12 @@ export function composerFocusHandoff(source: HTMLElement) {
   return {
     cancel() {
       cancelled = true
-      controller.abort()
+      controller.abort('done')
     },
     focus(target: HTMLTextAreaElement) {
       if (consumed) return
       consumed = true
-      controller.abort()
+      controller.abort('done')
       if (
         !cancelled &&
         document.hasFocus() &&

@@ -45,6 +45,7 @@ let stored: Map<string, string>
 let writes: number
 let remote: { value: string; revision: number }
 let online: boolean
+let full: boolean
 let requests: string[]
 let cleanups: Array<() => void>
 let conversation = 0
@@ -55,6 +56,7 @@ beforeEach(() => {
   writes = 0
   remote = { value: 'Saved idea', revision: 1 }
   online = true
+  full = false
   requests = []
   cleanups = []
   page.effects.length = 0
@@ -63,6 +65,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => {
+      if (full) throw new Error('QuotaExceededError')
       writes++
       stored.set(key, value)
     },
@@ -169,4 +172,31 @@ it('restores a draft when another tab clears browser storage', async () => {
   await polls(1)
   expect(page.shown).toEqual({ key, value: 'Saved idea' })
   expect(stored).toEqual(before)
+})
+
+it('shows the other draft when full storage never held the local text', async () => {
+  full = true
+  remote = { value: '', revision: 1 }
+  const { key, setDraft } = await open()
+  setDraft('Typed here')
+  remote = { value: '', revision: 2 }
+  await polls(1)
+  const [, , , sync] = Composer(key.slice('gum.draft:'.length))
+  expect(sync.conflict).toEqual({ value: '', revision: 2 })
+  expect(page.shown).toEqual({ key, value: 'Typed here' })
+  sync.resolve(true)
+  expect(page.shown).toEqual({ key, value: '' })
+})
+
+it('shows the newest other draft when it changed just before the choice', async () => {
+  const { key, setDraft } = await open()
+  setDraft('Typed here')
+  remote = { value: 'From the phone', revision: 2 }
+  await polls(1)
+  const [, , , sync] = Composer(key.slice('gum.draft:'.length))
+  remote = { value: 'From the phone, longer', revision: 3 }
+  await polls(1)
+  sync.resolve(true)
+  expect(page.shown).toEqual({ key, value: 'From the phone, longer' })
+  expect(stored.get(key)).toBe('From the phone, longer')
 })

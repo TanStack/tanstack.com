@@ -32,7 +32,7 @@ type Entry = {
   running?: Promise<void>
   url: string
   key: string
-  apply: (value: string) => void
+  apply: (key: string, value: string) => void
 }
 const entries = new Map<string, Entry>()
 let listening = false
@@ -109,7 +109,7 @@ function sync(entry: Entry): Promise<void> {
       const remote = versionSchema.parse(await exchange(entry))
       reload()
       entry.state = receiveDraft(entry.state, remote)
-      if (!entry.state.dirty) entry.apply(entry.state.value)
+      if (!entry.state.dirty) entry.apply(entry.key, entry.state.value)
       if (entry.state.dirty && !entry.state.conflict) {
         const sent = entry.state.value
         entry.state = {
@@ -174,7 +174,7 @@ export function useCloudDraft(
   userId: string,
   key: string,
   read: () => string,
-  apply: (value: string) => void,
+  apply: (key: string, value: string) => void,
   visible = true,
 ) {
   const [, render] = useState(0)
@@ -232,7 +232,7 @@ export function useCloudDraft(
     try {
       const stored = localStorage.getItem(`gum.cloud:${key}`)
       if (stored) entry.state = stateSchema.parse(JSON.parse(stored))
-      entry.apply(entry.state.value)
+      entry.apply(entry.key, entry.state.value)
     } catch {
       entry.error = true
     }
@@ -250,7 +250,7 @@ export function useCloudDraft(
             localStorage.getItem(`gum.cloud:${key}`) ?? event.newValue,
           ),
         )
-        entry.apply(entry.state.value)
+        entry.apply(entry.key, entry.state.value)
         render((n) => n + 1)
       } catch {
         /* Ignore incomplete browser storage. */
@@ -282,9 +282,10 @@ export function useCloudDraft(
         value: useRemote ? remote.value : entry.state.value,
         dirty: !useRemote,
       }
-      entry.apply(entry.state.value)
+      entry.apply(entry.key, entry.state.value)
       publish(entry)
       schedule(entry)
+      return entry.state.value
     },
   }
 }

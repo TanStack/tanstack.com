@@ -425,8 +425,10 @@ it('does not bring back records that left the list when a tab catches up', async
   expect(plain(tab.held)).toEqual(plain(chat.state))
 })
 
-it('gives every reader the same state as the full format, from any offset', async () => {
-  for (const start of [1, 2, 3]) {
+// One test per seed, so each has the full time limit on a slow CI machine.
+it.each([1, 2, 3])(
+  'gives every reader the same state as the full format, from any offset (seed %i)',
+  async (start) => {
     seed = start
     const chats = [conversation(`chat-${start}`)]
     await chats[0].save()
@@ -488,5 +490,5 @@ it('gives every reader the same state as the full format, from any offset', asyn
         await tab.connect()
         expect(plain(tab.held)).toEqual(plain(tab.chat.state))
       }
-  }
-})
+  },
+)

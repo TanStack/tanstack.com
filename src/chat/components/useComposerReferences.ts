@@ -320,6 +320,10 @@ type State = {
   ready: boolean
   error: string
 }
+function applyReferences(key: string, value: string) {
+  if (value) storedReferencesSchema.parse(JSON.parse(value))
+  applyCloudSelection(key, value)
+}
 export function useComposerReferences({
   userId,
   resourcePath,
@@ -337,10 +341,7 @@ export function useComposerReferences({
     userId,
     key,
     () => localStorage.getItem(key) ?? '',
-    (value) => {
-      if (value) storedReferencesSchema.parse(JSON.parse(value))
-      applyCloudSelection(key, value)
-    },
+    applyReferences,
     visible,
   )
   const [state, setState] = useState<State>({

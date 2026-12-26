@@ -72,9 +72,6 @@ importers:
       '@durable-streams/server-cloudflare':
         specifier: ^0.1.1
         version: 0.1.1
-      '@durable-streams/tanstack-ai-transport':
-        specifier: ^0.0.10
-        version: 0.0.10
       '@js-temporal/polyfill':
         specifier: ^0.5.1
         version: 0.5.1
@@ -916,11 +913,6 @@ packages:
 
   '@durable-streams/server-cloudflare@0.1.1':
     resolution: {integrity: sha512-zWH8d/YVrJWqqtWFsnJJInAVxi4NseC1k5AYyEftALydGtA3S7wPFI8dEPoMHJ1Fg3I04M7iSYPiSZk7uzCYMw==}
-
-  '@durable-streams/tanstack-ai-transport@0.0.10':
-    resolution: {integrity: sha512-6ZTRHEF3la8XLdkxX0UjJJlqZm021MJwfwCogp4Z8TQD5Ifs/cACQItrbJbFRPuvsQE1NyJ6bTaiGPERa3x2jA==}
-    engines: {node: '>=18.0.0'}
-    hasBin: true
 
   '@effect/platform@0.90.3':
     resolution: {integrity: sha512-XvQ37yzWQKih4Du2CYladd1i/MzqtgkTPNCaN6Ku6No4CK83hDtXIV/rP03nEoBg2R3Pqgz6gGWmE2id2G81HA==}
@@ -9140,10 +9132,6 @@ snapshots:
       '@microsoft/fetch-event-source': 2.0.1
 
   '@durable-streams/server-cloudflare@0.1.1': {}
-
-  '@durable-streams/tanstack-ai-transport@0.0.10':
-    dependencies:
-      '@durable-streams/client': 0.2.7
 
   '@effect/platform@0.90.3(effect@3.17.7)':
     dependencies:

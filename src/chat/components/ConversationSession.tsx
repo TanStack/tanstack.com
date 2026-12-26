@@ -33,7 +33,7 @@ import {
 } from 'react'
 import { useChat, type SubscribeConnectionAdapter } from '@tanstack/ai-react'
 import { Popover } from '@base-ui/react/popover'
-import { durableStreamConnection } from '@durable-streams/tanstack-ai-transport'
+import { conversationSubscription } from '../client/conversation-subscription'
 import {
   ArrowCounterClockwiseIcon,
   ArrowUpIcon,
@@ -466,16 +466,14 @@ export function ConversationSession({
     : undefined
   const displayedMessages = useRef(initialHistory.messages)
   const connection = useMemo<SubscribeConnectionAdapter>(() => {
-    const durable = durableStreamConnection({
-      sendUrl: apiUrl(`${path}/send`),
-      readUrl: apiUrl(
+    const subscribe = conversationSubscription({
+      url: apiUrl(
         `${path}/stream?records=${encodeURIComponent(initialHistory.streamOffset)}`,
       ),
       initialOffset: initialHistory.streamOffset,
-      emitSnapshotOnSubscribe: false,
+      readHistory: (signal) =>
+        api<History>(`${path}/history`, undefined, 'GET', { signal }),
     })
-    const subscribe =
-      durable.subscribe as SubscribeConnectionAdapter['subscribe']
     return {
       subscribe: async function* (signal) {
         for await (const chunk of subscribe(signal))
@@ -1539,6 +1537,12 @@ export function ConversationSession({
                 : `${names[selection.provider] ?? selection.provider} / ${selection.model}`
             }}
           />
+          {chat.connectionStatus === 'error' && (
+            <div className="error" role="alert">
+              <WarningCircleIcon aria-hidden size={17} />
+              Live updates stopped. Reload the page to continue.
+            </div>
+          )}
           {((!retryEditing && pendingSend.error) ||
             error ||
             (!turns.length && (h?.error || chat.error))) && (

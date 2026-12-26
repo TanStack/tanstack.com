@@ -2,9 +2,10 @@ import { env } from '~/utils/env'
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseHeaders } from '@tanstack/react-start/server'
 import { extent, scaleLinear } from 'd3'
+import * as v from 'valibot'
 import { graphqlWithAuth } from '~/server/github'
 import sponsorMetaData from '~/utils/gh-sponsor-meta.json'
-import { fetchCached } from '~/utils/cache.server'
+import { getCachedDocsArtifact } from '~/utils/github-content-cache.server'
 
 export type SponsorMeta = {
   login: string
@@ -34,15 +35,14 @@ export type OssSponsor = {
 }
 
 const sponsorMaintainerLogin = 'tannerlinsley'
+const MEMORY_TTL_MS = 60 * 1000
+
+let memorySponsors: { sponsors: Array<Sponsor>; expiresAt: number } | undefined
 
 export const getOssSponsors = createServerFn({
   method: 'GET',
 }).handler(async (): Promise<Array<OssSponsor>> => {
-  const sponsors = await fetchCached({
-    key: 'sponsors',
-    ttl: 60 * 1000,
-    fn: getSponsors,
-  })
+  const sponsors = await getSponsors()
 
   setResponseHeaders(
     new Headers({
@@ -72,10 +72,12 @@ export const getOssSponsors = createServerFn({
 })
 
 async function getSponsors() {
-  const [sponsors, sponsorsMeta] = await Promise.all([
+  const [githubSponsors, sponsorsMeta] = await Promise.all([
     getGithubSponsors(),
     getSponsorsMeta(),
   ])
+  // The list is cached, so change copies only.
+  const sponsors = githubSponsors.map((sponsor) => ({ ...sponsor }))
 
   sponsorsMeta.forEach((sponsorMeta: SponsorMeta) => {
     const matchingSponsor = sponsors.find((d) => d.login == sponsorMeta.login)
@@ -108,14 +110,73 @@ async function getSponsors() {
   return sponsors
 }
 
+// Also remembers a failure, so GitHub is not asked again on every request.
 async function getGithubSponsors() {
+  if (memorySponsors && memorySponsors.expiresAt > Date.now()) {
+    return memorySponsors.sponsors
+  }
+
+  const sponsors = await loadGithubSponsors()
+  memorySponsors = { sponsors, expiresAt: Date.now() + MEMORY_TTL_MS }
+  return sponsors
+}
+
+async function loadGithubSponsors() {
   if (
     !env.GITHUB_AUTH_TOKEN ||
     env.GITHUB_AUTH_TOKEN === 'USE_A_REAL_KEY_IN_PRODUCTION'
   )
     return []
-  let sponsors: Array<Sponsor> = []
 
+  const fetched: Array<Sponsor> = []
+  let askedGithub = false
+
+  try {
+    return await getCachedDocsArtifact({
+      repo: 'tanstack/tanstack.com',
+      gitRef: 'main',
+      docsRoot: 'sponsors',
+      artifactType: 'github-sponsors',
+      artifactKey: sponsorMaintainerLogin,
+      isValue: isSponsorList,
+      build: () => {
+        askedGithub = true
+        return fetchGithubSponsors(fetched)
+      },
+    })
+  } catch (error) {
+    // No stored list to serve. Show what was fetched, but do not store it.
+    console.error('No stored GitHub sponsors to fall back to', error)
+    if (!askedGithub) {
+      // The store itself failed, so ask GitHub directly.
+      await fetchGithubSponsors(fetched).catch(() => undefined)
+    }
+    return fetched
+  }
+}
+
+function isSponsorList(value: unknown): value is Array<Sponsor> {
+  return v.is(
+    v.pipe(
+      v.array(
+        v.object({
+          login: v.string(),
+          name: v.string(),
+          imageUrl: v.string(),
+          linkUrl: v.string(),
+          private: v.boolean(),
+          amount: v.number(),
+          createdAt: v.string(),
+        }),
+      ),
+      v.minLength(1),
+    ),
+    value,
+  )
+}
+
+// Throws unless every page loads, so a partial or empty list is never stored.
+async function fetchGithubSponsors(sponsors: Array<Sponsor>) {
   try {
     const fetchPage = async (cursor = '') => {
       type SponsorshipEdge = {
@@ -183,7 +244,7 @@ async function getGithubSponsors() {
       const sponsorships = res.user?.sponsorshipsAsMaintainer
 
       if (!sponsorships) {
-        return
+        throw new Error('GitHub returned no sponsorships')
       }
 
       const {
@@ -215,7 +276,7 @@ async function getGithubSponsors() {
         })
         .filter((d): d is Sponsor => d !== null)
 
-      sponsors = [...sponsors, ...mapped]
+      sponsors.push(...mapped)
 
       if (hasNextPage) {
         return fetchPage(endCursor)
@@ -223,20 +284,21 @@ async function getGithubSponsors() {
     }
 
     await fetchPage()
-  } catch (err) {
-    const error = err as { status?: number }
 
-    if (error.status === 401) {
-      console.error('GitHub sponsor credentials were rejected.')
-      return []
+    if (!sponsors.length) {
+      throw new Error('GitHub returned no sponsors')
+    }
+  } catch (error) {
+    const status =
+      error instanceof Error && 'status' in error ? error.status : undefined
+
+    if (status === 401 || status === 403) {
+      sponsors.length = 0
     }
 
-    if (error.status === 403) {
-      console.error('GitHub rate limit exceeded, returning empty sponsors.')
-      return []
-    }
-
-    console.error('Failed to fetch GitHub sponsors', err)
+    // Logged here because a stored list hides this error from the caller.
+    console.error('Failed to fetch GitHub sponsors', error)
+    throw error
   }
 
   return sponsors

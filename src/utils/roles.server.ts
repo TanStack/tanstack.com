@@ -2,12 +2,12 @@
 // Imports .server modules to avoid client bundle
 export async function requireAdmin() {
   const { getAuthenticatedUser } = await import('./auth.server-helpers')
-  const { getEffectiveCapabilities } = await import('./capabilities.server')
 
+  // The user already carries effective (direct + role) capabilities, read from
+  // the database for this request.
   const user = await getAuthenticatedUser()
-  const effectiveCapabilities = await getEffectiveCapabilities(user.userId)
 
-  if (!effectiveCapabilities.includes('admin')) {
+  if (!user.capabilities.includes('admin')) {
     throw new Error('admin capability required')
   }
 

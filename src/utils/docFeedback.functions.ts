@@ -7,6 +7,7 @@ import {
   type DocFeedbackType,
   type DocFeedbackStatus,
 } from '~/db/schema'
+import { hasCapability } from '~/db/types'
 import { eq, and, sql, desc, gte, inArray } from 'drizzle-orm'
 import { getAuthenticatedUser } from './auth.server-helpers'
 import {
@@ -14,7 +15,6 @@ import {
   requireModerateFeedback,
   getUserFeedbackStats,
   validateFeedbackOwnership,
-  canModerateFeedback,
   checkRateLimit,
 } from './docFeedback.server'
 import { notifyModerators, formatFeedbackSubmittedEmail } from './email.server'
@@ -610,7 +610,9 @@ export const getDocFeedbackForPage = createServerFn({ method: 'POST' })
     }
 
     // Check if user can moderate
-    const isModerator = user ? await canModerateFeedback(user.userId) : false
+    const isModerator = user
+      ? hasCapability(user.capabilities, 'moderate-feedback')
+      : false
 
     // If moderator, also get detached feedback for this page
     let detachedFeedback: any[] = []

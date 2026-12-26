@@ -1985,8 +1985,17 @@ button {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .library-status-badge-rc {
-    animation: library-badge-rc-glow 2.4s ease-in-out infinite;
+  /* The shadow stays constant and only its opacity moves, so the compositor
+     runs the glow without a repaint on every frame. The easing is fitted to
+     look like a shadow that grows from 0 and shrinks back. */
+  .library-status-badge-rc::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    box-shadow: 0 0 14px 2px rgb(var(--landing-glow, 195 80 43) / 0.4);
+    pointer-events: none;
+    animation: library-badge-rc-glow 2.4s infinite;
   }
   .library-status-badge-rc::after {
     animation: library-badge-rc-ring 2.4s cubic-bezier(0.2, 0, 0, 1) infinite;
@@ -1995,10 +2004,12 @@ button {
 @keyframes library-badge-rc-glow {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgb(var(--landing-glow, 195 80 43) / 0.45);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.4, 0.05, 0.3, 1);
   }
   50% {
-    box-shadow: 0 0 14px 2px rgb(var(--landing-glow, 195 80 43) / 0.4);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.7, 0, 0.6, 0.95);
   }
 }
 @keyframes library-badge-rc-ring {

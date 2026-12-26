@@ -1,6 +1,7 @@
 import type { Format } from '@number-flow/react'
 import { useHydrated } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useInView } from '~/hooks/useInView'
 import { HomeStatNumber } from './HomeStatNumber'
 
 export function LiveDownloadCount({
@@ -19,7 +20,11 @@ export function LiveDownloadCount({
   // so it does not fall back to the fetched total until the first tick.
   const hydrated = useHydrated()
   const [sampledAt, setSampledAt] = useState(() => (hydrated ? Date.now() : 0))
-  const isLive = ratePerDay > 0 && fetchedAt > 0
+  // The number swaps elements when it hydrates, so observe a span that stays.
+  // The margin updates a returning count just before it can be seen.
+  const rootRef = useRef<HTMLSpanElement>(null)
+  const inView = useInView(rootRef, { rootMargin: '100px' })
+  const isLive = inView && ratePerDay > 0 && fetchedAt > 0
 
   useEffect(() => {
     if (!isLive) return
@@ -29,6 +34,7 @@ export function LiveDownloadCount({
         setSampledAt(Date.now())
       }
     }
+    tick()
     const timer = window.setInterval(tick, 1000)
     document.addEventListener('visibilitychange', tick)
 
@@ -41,10 +47,12 @@ export function LiveDownloadCount({
   const elapsedSeconds = Math.max(0, Math.floor((sampledAt - fetchedAt) / 1000))
 
   return (
-    <HomeStatNumber
-      value={Math.round(value + (ratePerDay * elapsedSeconds) / 86_400)}
-      format={format}
-      transformTiming={{ duration: 450, easing: 'ease-out' }}
-    />
+    <span ref={rootRef}>
+      <HomeStatNumber
+        value={Math.round(value + (ratePerDay * elapsedSeconds) / 86_400)}
+        format={format}
+        transformTiming={{ duration: 450, easing: 'ease-out' }}
+      />
+    </span>
   )
 }

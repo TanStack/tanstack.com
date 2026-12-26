@@ -597,12 +597,27 @@ export function ConversationSession({
     ),
   )
   const busy = h.status === 'running' || !!h.delegationWait
+  // Continuing a paused task adds a user message but keeps the task, so anchor on
+  // the task's own message. If it is not loaded, this scans every loaded message.
+  const taskMessageIndex = h.messages.findIndex(
+    (message) => message.id === h.assistantTask?.messageId,
+  )
+  const delegating =
+    !!h.delegationWait ||
+    h.messages
+      .slice(taskMessageIndex + 1)
+      .some((message) =>
+        message.parts.some(
+          (part) => part.type === 'tool-call' && part.name === 'delegate_task',
+        ),
+      )
   // One observer and one stop state serve the transcript and Details card.
   const delegatedTasks = useDelegatedTasks({
     destination,
     taskId: destination.isMainConversation ? h.assistantTask?.id : undefined,
     visible: visible && !!onOpenThread,
     active: busy,
+    delegating,
   })
   const renderDelegatedTasks = (fromDetails = false) =>
     destination.isMainConversation && h.assistantTask && onOpenThread ? (

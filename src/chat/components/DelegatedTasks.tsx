@@ -19,11 +19,13 @@ export function useDelegatedTasks({
   taskId,
   visible,
   active,
+  delegating,
 }: {
   destination: ConversationDestination
   taskId?: string
   visible: boolean
   active: boolean
+  delegating: boolean
 }) {
   const { request } = useWorkspaceApi()
   const path = `${destination.apiPath}/delegations`
@@ -52,7 +54,7 @@ export function useDelegatedTasks({
     refetchInterval: (query) =>
       visible &&
       !!taskId &&
-      (active ||
+      ((active && (delegating || query.state.status === 'error')) ||
         query.state.data?.items.some(
           (item) => !['settled', 'cancelled'].includes(item.status),
         ))

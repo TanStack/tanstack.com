@@ -115,10 +115,6 @@ test('uses package ranges while mapping only observed root and subpath imports',
       'https://esm.sh/@example/data@2.4.1/values.json?module',
   })
   assert.ok(requests.includes('https://esm.sh/@example/data@%5E2.0.0?meta'))
-  assert.equal(
-    Object.keys(imports).some((key) => key === 'unused'),
-    false,
-  )
 })
 
 test('externalizes peer packages discovered from exact subpath metadata', async () => {

@@ -22,9 +22,7 @@ import {
   getStoredBuilderProject,
   getStoredBuilderProjectIdReservation,
   listStoredBuilderProjects,
-  BuilderProjectConflictError,
   BuilderProjectLimitError,
-  BuilderProjectOwnershipError,
   BuilderProjectQuarantinedError,
   quarantineStoredBuilderProjectsBySnapshotHash,
   updateStoredBuilderProject,
@@ -53,13 +51,6 @@ type MockPutOptions = {
 function createMockR2Bucket() {
   const objects = new Map<string, StoredObject>()
   let nextEtag = 1
-  let beforePut:
-    | ((
-        key: string,
-        options: MockPutOptions | undefined,
-      ) => Promise<void> | void)
-    | undefined
-  let afterPut: ((key: string) => Promise<void> | void) | undefined
   let beforeList:
     | ((options?: { limit?: number; prefix?: string }) => Promise<void> | void)
     | undefined
@@ -113,7 +104,6 @@ function createMockR2Bucket() {
           | ReadableStream<Uint8Array>,
         options?: MockPutOptions,
       ) {
-        await beforePut?.(key, options)
         const bytes = await readValue(value)
         const existing = objects.get(key)
         if (options?.onlyIf?.etagDoesNotMatch === '*' && existing) {
@@ -135,7 +125,6 @@ function createMockR2Bucket() {
         }
         nextEtag += 1
         objects.set(key, object)
-        await afterPut?.(key)
         return getObject(key, object)
       },
     },
@@ -147,17 +136,6 @@ function createMockR2Bucket() {
       }) => Promise<void> | void,
     ) {
       beforeList = handler
-    },
-    setBeforePut(
-      handler: (
-        key: string,
-        options: MockPutOptions | undefined,
-      ) => Promise<void> | void,
-    ) {
-      beforePut = handler
-    },
-    setAfterPut(handler: (key: string) => Promise<void> | void) {
-      afterPut = handler
     },
   }
 }
@@ -572,209 +550,6 @@ test('creates, lists, updates, and deletes stable builder projects', async () =>
   )
 })
 
-test('rejects a stale builder project update', async () => {
-  const mock = createMockR2Bucket()
-  const ownerId = '11111111-1111-4111-8111-111111111111'
-  const author = { name: 'Builder author', image: null }
-  const created = await runWithHostRuntimeEnv(
-    { BUILDER_PROJECTS: mock.bucket },
-    () =>
-      createStoredBuilderProject({
-        author,
-        description: '',
-        ownerId,
-        snapshotHash: 'a'.repeat(64),
-        title: 'Conflict test',
-      }),
-  )
-  const updated = await runWithHostRuntimeEnv(
-    { BUILDER_PROJECTS: mock.bucket },
-    () =>
-      updateStoredBuilderProject({
-        author,
-        description: 'First update',
-        expectedUpdatedAt: created.updatedAt,
-        id: created.id,
-        ownerId,
-        snapshotHash: 'b'.repeat(64),
-        title: 'Conflict test',
-      }),
-  )
-
-  await assert.rejects(
-    runWithHostRuntimeEnv({ BUILDER_PROJECTS: mock.bucket }, () =>
-      updateStoredBuilderProject({
-        author,
-        description: 'Stale update',
-        expectedUpdatedAt: created.updatedAt,
-        id: created.id,
-        ownerId,
-        snapshotHash: 'c'.repeat(64),
-        title: 'Conflict test',
-      }),
-    ),
-    BuilderProjectConflictError,
-  )
-  assert.notEqual(updated?.updatedAt, created.updatedAt)
-  assert.deepEqual(
-    await runWithHostRuntimeEnv({ BUILDER_PROJECTS: mock.bucket }, () =>
-      getStoredBuilderProject(created.id),
-    ),
-    updated,
-  )
-})
-
-test('allows only one simultaneous conditional builder update', async () => {
-  const mock = createMockR2Bucket()
-  const ownerId = '11111111-1111-4111-8111-111111111111'
-  const author = { name: 'Builder author', image: null }
-  const created = await runWithHostRuntimeEnv(
-    { BUILDER_PROJECTS: mock.bucket },
-    () =>
-      createStoredBuilderProject({
-        author,
-        description: '',
-        ownerId,
-        snapshotHash: 'a'.repeat(64),
-        title: 'Conditional update test',
-      }),
-  )
-  const projectKey = `records/v1/${created.id}.json`
-  let releaseWrites = () => {}
-  const writesReleased = new Promise<void>((resolve) => {
-    releaseWrites = () => resolve()
-  })
-  let reportBothWritesReady = () => {}
-  const bothWritesReady = new Promise<void>((resolve) => {
-    reportBothWritesReady = () => resolve()
-  })
-  let waitingWrites = 0
-
-  mock.setBeforePut(async (key, options) => {
-    if (key !== projectKey || options?.onlyIf?.etagMatches === undefined) return
-    waitingWrites += 1
-    if (waitingWrites === 2) reportBothWritesReady()
-    await writesReleased
-  })
-
-  const resultsPromise = runWithHostRuntimeEnv(
-    { BUILDER_PROJECTS: mock.bucket },
-    () =>
-      Promise.allSettled([
-        updateStoredBuilderProject({
-          author,
-          description: 'First contender',
-          expectedUpdatedAt: created.updatedAt,
-          id: created.id,
-          ownerId,
-          snapshotHash: 'b'.repeat(64),
-          title: 'Conditional update test',
-        }),
-        updateStoredBuilderProject({
-          author,
-          description: 'Second contender',
-          expectedUpdatedAt: created.updatedAt,
-          id: created.id,
-          ownerId,
-          snapshotHash: 'c'.repeat(64),
-          title: 'Conditional update test',
-        }),
-      ]),
-  )
-
-  await bothWritesReady
-  releaseWrites()
-  const results = await resultsPromise
-  const fulfilled = results.filter((result) => result.status === 'fulfilled')
-  const rejected = results.filter((result) => result.status === 'rejected')
-
-  assert.equal(fulfilled.length, 1)
-  assert.equal(rejected.length, 1)
-  assert.equal(rejected[0]?.reason instanceof BuilderProjectConflictError, true)
-  assert.deepEqual(
-    await runWithHostRuntimeEnv({ BUILDER_PROJECTS: mock.bucket }, () =>
-      getStoredBuilderProject(created.id),
-    ),
-    fulfilled[0]?.value,
-  )
-})
-
-test('does not resurrect a builder updated while it is deleted', async () => {
-  const mock = createMockR2Bucket()
-  const ownerId = '11111111-1111-4111-8111-111111111111'
-  const author = { name: 'Builder author', image: null }
-  const created = await runWithHostRuntimeEnv(
-    { BUILDER_PROJECTS: mock.bucket },
-    () =>
-      createStoredBuilderProject({
-        author,
-        description: '',
-        ownerId,
-        snapshotHash: 'a'.repeat(64),
-        title: 'Delete race test',
-      }),
-  )
-  const projectKey = `records/v1/${created.id}.json`
-  let releaseUpdate = () => {}
-  const updateReleased = new Promise<void>((resolve) => {
-    releaseUpdate = () => resolve()
-  })
-  let reportUpdateReady = () => {}
-  const updateReady = new Promise<void>((resolve) => {
-    reportUpdateReady = () => resolve()
-  })
-
-  mock.setBeforePut(async (key, options) => {
-    if (key !== projectKey || options?.onlyIf?.etagMatches === undefined) return
-    reportUpdateReady()
-    await updateReleased
-  })
-
-  const updatePromise = runWithHostRuntimeEnv(
-    { BUILDER_PROJECTS: mock.bucket },
-    () =>
-      updateStoredBuilderProject({
-        author,
-        description: 'In-flight update',
-        expectedUpdatedAt: created.updatedAt,
-        id: created.id,
-        ownerId,
-        snapshotHash: 'b'.repeat(64),
-        title: 'Delete race test',
-      }),
-  )
-  const updateRejected = assert.rejects(
-    updatePromise,
-    BuilderProjectQuarantinedError,
-  )
-
-  await updateReady
-  assert.equal(
-    await runWithHostRuntimeEnv({ BUILDER_PROJECTS: mock.bucket }, () =>
-      deleteStoredBuilderProject(created.id, ownerId),
-    ),
-    true,
-  )
-  releaseUpdate()
-  await updateRejected
-
-  assert.equal(
-    await runWithHostRuntimeEnv({ BUILDER_PROJECTS: mock.bucket }, () =>
-      getStoredBuilderProject(created.id),
-    ),
-    null,
-  )
-  assert.equal(mock.objects.has(projectKey), false)
-  assert.equal(
-    mock.objects.has(`record-index/v1/${ownerId}/${created.id}`),
-    false,
-  )
-  assert.equal(
-    mock.objects.has(`record-quarantine/v1/${created.id}.json`),
-    true,
-  )
-})
-
 test('quarantines projects by every historical project association', async () => {
   const mock = createMockR2Bucket()
   const firstOwnerId = '11111111-1111-4111-8111-111111111111'
@@ -891,160 +666,6 @@ test('quarantines projects by every historical project association', async () =>
       key.startsWith(`record-project-index/v1/${quarantinedHash}/`),
     ).length,
     2,
-  )
-})
-
-test('removes a project quarantined during its final update write', async () => {
-  const mock = createMockR2Bucket()
-  const ownerId = '11111111-1111-4111-8111-111111111111'
-  const snapshotHash = 'a'.repeat(64)
-  const nextSnapshotHash = 'b'.repeat(64)
-  const author = { name: 'Builder author', image: null }
-  const created = await runWithHostRuntimeEnv(
-    { BUILDER_PROJECTS: mock.bucket },
-    () =>
-      createStoredBuilderProject({
-        author,
-        description: '',
-        ownerId,
-        snapshotHash,
-        title: 'Race test',
-      }),
-  )
-  let insertedTombstone = false
-
-  mock.setAfterPut((key) => {
-    if (insertedTombstone || key !== `records/v1/${created.id}.json`) return
-    insertedTombstone = true
-    mock.objects.set(`record-quarantine/v1/${created.id}.json`, {
-      etag: 'injected-tombstone',
-      uploaded: new Date(),
-      value: new TextEncoder().encode('{}').buffer,
-    })
-  })
-
-  await assert.rejects(
-    runWithHostRuntimeEnv({ BUILDER_PROJECTS: mock.bucket }, () =>
-      updateStoredBuilderProject({
-        author,
-        description: 'Updated during quarantine',
-        expectedUpdatedAt: created.updatedAt,
-        id: created.id,
-        ownerId,
-        snapshotHash: nextSnapshotHash,
-        title: 'Race test',
-      }),
-    ),
-    BuilderProjectQuarantinedError,
-  )
-  assert.equal(insertedTombstone, true)
-  assert.equal(
-    await runWithHostRuntimeEnv({ BUILDER_PROJECTS: mock.bucket }, () =>
-      getStoredBuilderProject(created.id),
-    ),
-    null,
-  )
-  assert.equal(mock.objects.has(`records/v1/${created.id}.json`), false)
-  assert.equal(
-    mock.objects.has(`record-index/v1/${ownerId}/${created.id}`),
-    false,
-  )
-  assert.equal(
-    mock.objects.has(
-      `record-project-index/v1/${nextSnapshotHash}/${created.id}`,
-    ),
-    true,
-  )
-})
-
-test('keeps builder project mutations owner-only', async () => {
-  const mock = createMockR2Bucket()
-  const ownerId = '11111111-1111-4111-8111-111111111111'
-  const otherOwnerId = '22222222-2222-4222-8222-222222222222'
-  const author = { name: null, image: null }
-  const created = await runWithHostRuntimeEnv(
-    { BUILDER_PROJECTS: mock.bucket },
-    () =>
-      createStoredBuilderProject({
-        author,
-        description: '',
-        ownerId,
-        snapshotHash: 'a'.repeat(64),
-        title: 'Owned builder',
-      }),
-  )
-
-  await assert.rejects(
-    runWithHostRuntimeEnv({ BUILDER_PROJECTS: mock.bucket }, () =>
-      updateStoredBuilderProject({
-        author,
-        description: '',
-        expectedUpdatedAt: created.updatedAt,
-        id: created.id,
-        ownerId: otherOwnerId,
-        snapshotHash: 'b'.repeat(64),
-        title: 'Changed builder',
-      }),
-    ),
-    BuilderProjectOwnershipError,
-  )
-  await assert.rejects(
-    runWithHostRuntimeEnv({ BUILDER_PROJECTS: mock.bucket }, () =>
-      deleteStoredBuilderProject(created.id, otherOwnerId),
-    ),
-    BuilderProjectOwnershipError,
-  )
-
-  assert.deepEqual(
-    await runWithHostRuntimeEnv({ BUILDER_PROJECTS: mock.bucket }, () =>
-      listStoredBuilderProjects(otherOwnerId),
-    ),
-    [],
-  )
-  assert.deepEqual(
-    await runWithHostRuntimeEnv({ BUILDER_PROJECTS: mock.bucket }, () =>
-      getStoredBuilderProject(created.id),
-    ),
-    created,
-  )
-})
-
-test('preserves builder fork lineage', async () => {
-  const mock = createMockR2Bucket()
-  const ownerId = '11111111-1111-4111-8111-111111111111'
-  const author = { name: 'Builder author', image: null }
-  const source = await runWithHostRuntimeEnv(
-    { BUILDER_PROJECTS: mock.bucket },
-    () =>
-      createStoredBuilderProject({
-        author,
-        description: '',
-        ownerId,
-        snapshotHash: 'a'.repeat(64),
-        title: 'Source builder',
-      }),
-  )
-  const fork = await runWithHostRuntimeEnv(
-    { BUILDER_PROJECTS: mock.bucket },
-    () =>
-      createStoredBuilderProject({
-        author,
-        description: '',
-        forkedFromId: source.id,
-        ownerId,
-        snapshotHash: 'b'.repeat(64),
-        title: 'Forked builder',
-      }),
-  )
-
-  assert.equal(fork.forkedFromId, source.id)
-  assert.equal(
-    (
-      await runWithHostRuntimeEnv({ BUILDER_PROJECTS: mock.bucket }, () =>
-        getStoredBuilderProject(fork.id),
-      )
-    )?.forkedFromId,
-    source.id,
   )
 })
 

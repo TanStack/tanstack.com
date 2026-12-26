@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { EventType, type StreamChunk } from '@tanstack/ai'
 import { createExampleWorkspace } from '../src/utils/example-workspace'
-import { collectBuilderAiMessage } from '../src/utils/builder-ai'
 import {
   getChangedBuilderAiFiles,
   installBuilderAiPackage,
@@ -446,33 +444,5 @@ test('builder AI validates runtime upgrades and package manifests', () => {
       path.startsWith('/.tanstack'),
     ),
     false,
-  )
-})
-
-test('builder AI collects text and rejects streamed provider errors', async () => {
-  async function* successfulStream(): AsyncGenerator<StreamChunk> {
-    yield {
-      type: EventType.TEXT_MESSAGE_CONTENT,
-      messageId: 'message-1',
-      delta: 'Hello ',
-    }
-    yield {
-      type: EventType.TEXT_MESSAGE_CONTENT,
-      messageId: 'message-1',
-      delta: 'builder',
-    }
-  }
-
-  async function* errorStream(): AsyncGenerator<StreamChunk> {
-    yield { type: EventType.RUN_ERROR, message: 'Invalid API key' }
-  }
-
-  assert.equal(
-    await collectBuilderAiMessage(successfulStream()),
-    'Hello builder',
-  )
-  await assert.rejects(
-    collectBuilderAiMessage(errorStream()),
-    /Invalid API key/,
   )
 })

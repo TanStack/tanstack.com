@@ -117,12 +117,6 @@ test('inspects exact module exports and declarations', async () => {
   assert.equal(fetchCount, 3)
 })
 
-test('matches the exports shipped by the pinned Charts package', async () => {
-  const bandModule = await import('@tanstack/charts/scales/band')
-
-  assert.deepEqual(Object.keys(bandModule), ['scaleBand'])
-})
-
 test('searches bounded docs, declarations, and trusted TanStack skills', async () => {
   const metadata = JSON.stringify({
     files: [

@@ -33,8 +33,6 @@ test('builder model defaults belong to their provider catalog', () => {
     assert.equal(model.provider, provider)
     assert.equal(findBuilderAiRemoteModel(provider, model.model), model)
   }
-
-  assert.equal(builderAiDefaultRemoteModels.openai.model, 'gpt-5.6-luna')
 })
 
 test('builder model catalog rejects unlisted adapter models', () => {

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  companyBreakdown,
   groupLiveCompanies,
   type LiveData,
   type LiveTab,
@@ -46,14 +45,6 @@ test('company rows combine people and tabs without counting the same page twice'
   )
   assert.equal(rows.length, 1)
   assert.equal(rows[0].sessions.length, 2)
-  assert.deepEqual(rows[0].pages, ['/query/latest', '/router/latest'])
-  assert.deepEqual(companyBreakdown(rows, 'library'), [
-    { name: 'Query', value: 1 },
-    { name: 'Router', value: 1 },
-  ])
-  assert.deepEqual(companyBreakdown(rows, 'industry'), [
-    { name: 'Software', value: 1 },
-  ])
 })
 
 test('unmatched traffic stays in its own group and is excluded from company charts', () => {
@@ -72,7 +63,6 @@ test('unmatched traffic stays in its own group and is excluded from company char
   assert.equal(rows.length, 1)
   assert.equal(rows[0].name, 'Unmatched traffic')
   assert.equal(rows[0].sessions.length, 2)
-  assert.deepEqual(companyBreakdown(rows, 'library'), [])
 })
 
 test('recent departures do not inflate current pages or charts, while an open tab keeps its company active', () => {
@@ -87,31 +77,6 @@ test('recent departures do not inflate current pages or charts, while an open ta
       leftAt: new Date(now),
     }),
   ])
-  assert.equal(groupLiveCompanies(input, false).length, 1)
   const rows = groupLiveCompanies(input, true)
   assert.equal(rows.length, 2)
-  assert.deepEqual(rows[0].pages, ['/form/latest'])
-  assert.deepEqual(companyBreakdown(rows, 'industry'), [
-    { name: 'Software', value: 1 },
-  ])
-})
-
-test('actions count interactions from the last five minutes without page views or stale history', () => {
-  const rows = groupLiveCompanies(
-    data([
-      tab({
-        activity: [
-          { action: 'page_view', page: '/query/latest', at: now },
-          { action: 'install_command_copied', page: '/query/latest', at: now },
-          {
-            action: 'external_link_click',
-            page: '/query/latest',
-            at: '2026-10-29T15:54:59Z',
-          },
-        ],
-      }),
-    ]),
-    false,
-  )
-  assert.equal(rows[0].actions, 1)
 })

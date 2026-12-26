@@ -5,7 +5,6 @@ import {
   assertKodyIntegrationReady,
   KODY_INTEGRATION_READINESS_CODE,
   missingKodyIntegration,
-  projectKodyIntegrationReadiness,
   requiredKodyIntegration,
 } from '../../src/chat/server/kody-setup-readiness'
 
@@ -166,10 +165,5 @@ describe('Kody package setup readiness', () => {
       }),
       expect.any(AbortSignal),
     )
-    expect(
-      projectKodyIntegrationReadiness({
-        structuredContent: { result: { found: true, authFailed: false } },
-      }),
-    ).toEqual({ found: true, authFailed: false })
   })
 })

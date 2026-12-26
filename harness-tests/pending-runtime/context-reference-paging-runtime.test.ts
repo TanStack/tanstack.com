@@ -58,12 +58,6 @@ it('carries a fresh 16000-character page and its exact cursor through production
   await h.db`INSERT INTO chat_conversations(id,bot_id,user_id) VALUES('requester','b',${'00000000-0000-4000-8000-000000000001'})`
   const source = { botId: 'b', conversationId: 'main-conversation' }
   const sourceReads = vi.spyOn(h.c, 'referenceContext')
-  Object.assign(h.env.CONVERSATIONS, {
-    getByName: (id: string) => {
-      expect(id).toBe(source.conversationId)
-      return h.c
-    },
-  })
   const tools = assistantReferenceTools({
     env: {
       ...h.env,

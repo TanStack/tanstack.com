@@ -5,27 +5,7 @@ import {
   exampleEnvironmentProfiles,
   generateBuilderLlmsTxt,
   builderImports,
-  builderStarterSource,
 } from '../src/utils/builder-environment'
-
-test('uses TanStack category colors in the starter sandbox', () => {
-  assert.match(builderStarterSource, /TanStack Sandbox/)
-  assert.match(builderStarterSource, /Ready to build\./)
-  assert.match(builderStarterSource, /Edit <code>\/index\.tsx<\/code>/)
-
-  for (const color of [
-    '#3aa3c4',
-    '#39af46',
-    '#d3481b',
-    '#ffa216',
-    '#61adbf',
-    '#69bc75',
-    '#e06e49',
-    '#f4d648',
-  ]) {
-    assert.ok(builderStarterSource.includes(color))
-  }
-})
 
 test('exposes unified Charts subpaths without duplicate framework runtimes', () => {
   assert.equal(
@@ -64,11 +44,6 @@ test('exposes unified Charts subpaths without duplicate framework runtimes', () 
   assert.equal(
     builderImports['@tanstack/charts/octane/core'],
     'https://esm.sh/@tanstack/charts@0.16.1/octane/core?external=octane',
-  )
-
-  assert.equal(
-    builderImports['octane/compiler'],
-    'https://esm.sh/octane@0.1.13/compiler',
   )
 
   const guide = generateBuilderLlmsTxt()

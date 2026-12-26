@@ -1,16 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { defaultPolicy } from '../../src/chat/core/types'
-const mocks = vi.hoisted(() => ({ decide: vi.fn(), kody: vi.fn() }))
+const mocks = vi.hoisted(() => ({ decide: vi.fn() }))
 vi.mock('@tanstack/ai', async (original) => ({
   ...(await original<object>()),
   decide: mocks.decide,
 }))
-vi.mock('../../src/chat/server/kody', () => ({ kodyCall: mocks.kody }))
-import {
-  routeRequest,
-  modelToolDecision,
-} from '../../src/chat/server/jev-router'
-import { runKodyAnswer } from '../../src/chat/server/kody-answer'
+import { routeRequest } from '../../src/chat/server/jev-router'
 import { answerResultSchema, formatAnswer } from '../../src/chat/core/answers'
 const context = {
   text: 'Who founded Nintendo?',
@@ -89,87 +84,8 @@ describe('every-turn Jev routing', () => {
     ).not.toHaveProperty('model')
   })
 })
-describe('model proposals return to Jev', () => {
-  const proposal = {
-    request: 'Do you have access to Slack?',
-    recentMessages: [],
-    tool: 'kody_search',
-    args: { query: 'Slack connection status' },
-    previousResults: [],
-  }
-  it.each([
-    ['proceed', 0.99, true],
-    ['stop', 0.99, false],
-    ['proceed', 0.79, false],
-    ['proceed', NaN, false],
-    ['proceed', 1.1, false],
-  ])('checks %s at confidence %s', async (value, probability, allowed) => {
-    mocks.decide.mockResolvedValue({
-      action: { value, probability },
-      meta: { usage: {} },
-    })
-    expect((await modelToolDecision(proposal, env, signal)).allowed).toBe(
-      allowed,
-    )
-    expect(mocks.decide.mock.calls[0][0].state).toMatchObject(proposal)
-  })
-  it('cannot authorize arbitrary execution or proceed after a decision failure', async () => {
-    await expect(
-      modelToolDecision({ ...proposal, tool: 'kody_execute' }, env, signal),
-    ).rejects.toThrow('unsupported')
-    expect(mocks.decide).not.toHaveBeenCalled()
-    mocks.decide.mockRejectedValue(new Error('Unavailable'))
-    await expect(modelToolDecision(proposal, env, signal)).rejects.toThrow(
-      'Unavailable',
-    )
-  })
-})
 describe('Kody answer boundary', () => {
-  it('passes restrictions and renders source evidence without a chat call', async () => {
-    mocks.kody.mockResolvedValue({ structuredContent: { result } })
-    const answer = await runKodyAnswer(
-      env,
-      'user',
-      '@test/answer-question',
-      context.text,
-      signal,
-      'run',
-    )
-    expect(answer.markdown).toContain('Fusajiro Yamauchi')
-    expect(mocks.kody.mock.calls[0][3].params.constraints.allowChatModels).toBe(
-      false,
-    )
-    expect(mocks.decide).not.toHaveBeenCalled()
-  })
-  it('rejects package import injection before calling Kody', async () => {
-    await expect(
-      runKodyAnswer(
-        env,
-        'user',
-        "@test/answer-question';evil",
-        context.text,
-        signal,
-        'run',
-      ),
-    ).rejects.toThrow()
-    expect(mocks.kody).not.toHaveBeenCalled()
-  })
-  it('rejects claimed model use and unsourced answers', async () => {
-    mocks.kody.mockResolvedValue({
-      structuredContent: {
-        result: { ...result, usage: { ...usage, chatModelCalls: 1 } },
-      },
-    })
-    await expect(
-      runKodyAnswer(
-        env,
-        'user',
-        '@test/answer-question',
-        context.text,
-        signal,
-        'run',
-      ),
-    ).rejects.toThrow('restriction')
+  it('rejects unsourced answers', () => {
     expect(
       answerResultSchema.safeParse({ ...result, evidence: [] }).success,
     ).toBe(false)

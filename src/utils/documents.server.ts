@@ -1268,6 +1268,7 @@ function getGitHubContentFetchOptionsWithToken(
 
 async function fetchGitHubApiJson(url: string) {
   let response: Response
+  let rejectedStatus: number | undefined
 
   try {
     response = await fetchWithTimeout(
@@ -1276,6 +1277,7 @@ async function fetchGitHubApiJson(url: string) {
     )
 
     if (isGitHubAuthFailureStatus(response.status)) {
+      if (response.status !== 404) rejectedStatus = response.status
       await cancelUnusedResponseBody(response)
       response = await fetchWithTimeout(
         url,
@@ -1298,6 +1300,14 @@ async function fetchGitHubApiJson(url: string) {
     await cancelUnusedResponseBody(response)
 
     if (response.status === 404) {
+      // Callers cache null as "missing". After GitHub rejected our token, an
+      // anonymous 404 does not prove that.
+      if (rejectedStatus !== undefined) {
+        throw new GitHubContentError('forbidden', `GitHub rejected ${url}`, {
+          status: rejectedStatus,
+        })
+      }
+
       return null
     }
 

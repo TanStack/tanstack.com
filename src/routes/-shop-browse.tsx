@@ -15,20 +15,10 @@ import {
   type ProductListPage,
   type SortOptionId,
 } from '~/utils/shopify-queries'
-
-const shopSortSearchSchema = v.picklist([
-  'BEST_SELLING',
-  'CREATED_AT:rev',
-  'PRICE',
-  'PRICE:rev',
-  'TITLE',
-])
-
-export const shopBrowseSearchSchema = v.object({
-  sort: v.optional(shopSortSearchSchema),
-  type: v.optional(v.string()),
-  product: v.optional(v.string()),
-})
+import {
+  shopSortSearchSchema,
+  type shopBrowseSearchSchema,
+} from './-shop-browse-search'
 
 type ShopBrowseSearch = v.InferOutput<typeof shopBrowseSearchSchema>
 type ValidSortId = NonNullable<ShopBrowseSearch['sort']>

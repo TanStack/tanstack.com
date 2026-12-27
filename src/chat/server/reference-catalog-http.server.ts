@@ -92,15 +92,14 @@ export async function handleReferenceCatalog(
         .object({ serverId: z.string().min(1).max(200) })
         .strict()
         .parse(await readWorkspaceJson(request))
-      return jsonResponse(
-        await refreshToolReferences(
-          env,
-          scope,
-          options,
-          input.serverId,
-          AbortSignal.any([request.signal, AbortSignal.timeout(30000)]),
-        ),
+      await refreshToolReferences(
+        env,
+        scope,
+        options,
+        input.serverId,
+        AbortSignal.any([request.signal, AbortSignal.timeout(30000)]),
       )
+      return jsonResponse({ ok: true })
     }
     if (operation === 'kody-refresh') {
       const signal = AbortSignal.any([

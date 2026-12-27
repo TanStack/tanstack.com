@@ -116,6 +116,25 @@ it('rejects cross-origin refresh before authentication', async () => {
   expect(m.user).not.toHaveBeenCalled()
   expect(m.actions).not.toHaveBeenCalled()
 })
+it('acknowledges a tool refresh without returning a catalog', async () => {
+  const response = await handleReferenceCatalog(
+    new Request(
+      'https://tanstack.com/api/chat/references/tools/refresh?workspaceId=workspace',
+      {
+        method: 'POST',
+        headers: {
+          Origin: 'https://tanstack.com',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ serverId: 'mcp:server' }),
+      },
+    ),
+    'tools-refresh',
+  )
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ ok: true })
+  expect(m.tools.mock.calls[0]?.[3]).toBe('mcp:server')
+})
 
 const contractUrl =
   'https://tanstack.com/api/chat/mcp/contract?workspaceId=workspace&serverId=server&entity=package:example'

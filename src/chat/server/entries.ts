@@ -432,8 +432,8 @@ export class WorkspaceSync extends DurableObject<
   async publish(...args: Parameters<WorkspaceSyncImplementation['publish']>) {
     return this.implementation.publish(...args)
   }
-  async read(...args: Parameters<WorkspaceSyncImplementation['read']>) {
-    return this.implementation.read(...args)
+  async canRead(...args: Parameters<WorkspaceSyncImplementation['canRead']>) {
+    return this.implementation.canRead(...args)
   }
   async alarm(...args: Parameters<WorkspaceSyncImplementation['alarm']>) {
     return this.implementation.alarm(...args)

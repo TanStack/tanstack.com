@@ -29,6 +29,7 @@ import {
 import {
   createReplayableCollectionOptions,
   openReplayableEventSource,
+  type ReplayableCollectionUtils,
   type ReplayableRowChange,
   type ReplayableStreamContext,
 } from './replayable-collection.client'
@@ -1118,7 +1119,11 @@ function createBuilderProjectCollection({
   createEventSource?: (url: string) => EventSourceLike
   onStreamError?: (error: unknown) => void
 }) {
-  return db.collection(
+  return db.collection<
+    BuilderProjectSyncRow,
+    string,
+    ReplayableCollectionUtils
+  >(
     createReplayableCollectionOptions<BuilderProjectSyncRow, string>({
       id: `builder-project-sync:${snapshot.project.id}`,
       getKey: (row) => row.key,

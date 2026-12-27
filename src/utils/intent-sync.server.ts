@@ -4,6 +4,7 @@ import {
   extractSkillsFromTarball,
   fetchPackument,
   isIntentCompatible,
+  PackumentNotFoundError,
   searchIntentPackagesPage,
   selectVersionsToSync,
 } from '~/utils/intent.server'
@@ -153,16 +154,26 @@ export function summarizeIntentProcessResults(
 export async function discoverIntentNpmPackage(
   packageName: string,
 ): Promise<number | null> {
-  await upsertIntentPackage({ name: packageName, verified: false })
-
-  const packument = await fetchPackument(packageName)
-  const latestVersion = packument['dist-tags'].latest
-  const latestMeta = latestVersion ? packument.versions[latestVersion] : null
-  if (!latestVersion || !latestMeta || !isIntentCompatible(latestMeta)) {
+  // Fetch before writing. The directory only lists verified packages, so a
+  // temporary npm failure must leave the stored value alone.
+  let packument: Awaited<ReturnType<typeof fetchPackument>>
+  try {
+    packument = await fetchPackument(packageName)
+  } catch (error) {
+    if (!(error instanceof PackumentNotFoundError)) throw error
+    await upsertIntentPackage({ name: packageName, verified: false })
     return null
   }
 
-  await markPackageVerified(packageName)
+  // npm omits dist-tags and versions for unpublished packages.
+  const latestVersion = packument['dist-tags']?.latest
+  const latestMeta = latestVersion ? packument.versions?.[latestVersion] : null
+  const verified = latestMeta ? isIntentCompatible(latestMeta) : false
+
+  // Versions reference the package row, so it must exist before they do.
+  await upsertIntentPackage({ name: packageName, verified })
+  if (!verified) return null
+
   return enqueueVersionsFromPackument(packageName, packument)
 }
 

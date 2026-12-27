@@ -309,6 +309,13 @@ export async function fetchBulkDownloads(
   return result
 }
 
+export class PackumentNotFoundError extends Error {
+  constructor(name: string) {
+    super(`Package ${name} was not found on npm`)
+    this.name = 'PackumentNotFoundError'
+  }
+}
+
 export async function fetchPackument(name: string): Promise<NpmPackument> {
   const encoded = name.startsWith('@')
     ? `@${encodeURIComponent(name.slice(1))}`
@@ -320,6 +327,7 @@ export async function fetchPackument(name: string): Promise<NpmPackument> {
   })
   if (!res.ok) {
     await cancelUnusedResponseBody(res)
+    if (res.status === 404) throw new PackumentNotFoundError(name)
     throw new Error(
       `Failed to fetch packument for ${name}: ${res.status} ${res.statusText}`,
     )

@@ -452,6 +452,8 @@ export class SavedFiles extends FileStore<SavedFile> {
           : query)
         if (!row)
           throw new SavedFileError('Conversation access is unavailable.', 403)
+        // Archiving only blocks writes; reads in a transaction still lock the thread.
+        if (!write && !tx) return
         const threadQuery = (tx ?? db)
           .select({ archivedAt: chatConversationThreads.archivedAt })
           .from(chatConversationThreads)

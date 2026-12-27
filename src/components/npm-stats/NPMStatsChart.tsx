@@ -31,6 +31,7 @@ import { Tooltip } from '~/components/Tooltip'
 import { copyTextToClipboard } from '~/utils/browser-effects'
 import {
   binningOptionsByType,
+  getBinnedDownloads,
   getHistoryStartDate,
   getUtcDay,
   getUtcToday,
@@ -2630,8 +2631,7 @@ export function NPMStatsChart({
     /[^a-zA-Z0-9_-]/g,
     '',
   )}`
-  const now = getUtcToday()
-  const today = now.getTime()
+  const today = getUtcToday().getTime()
   const chartDefinitionRevision = React.useMemo(
     (): NpmStatsChartDefinitionRevision => ({
       barOrientation,
@@ -2849,7 +2849,45 @@ export function NPMStatsChart({
       )
     : null
 
-  if (!queryData?.length) {
+  const chartData = React.useMemo(
+    () =>
+      queryData?.length
+        ? getNpmStatsChartData({
+            barOrientation,
+            barSort,
+            binType,
+            chartType,
+            gradientIdPrefix,
+            normalizeBaseline,
+            packages,
+            queryData,
+            range,
+            showBaseline,
+            showDataMode,
+            today,
+            transform,
+            viewMode,
+          })
+        : undefined,
+    [
+      barOrientation,
+      barSort,
+      binType,
+      chartType,
+      gradientIdPrefix,
+      normalizeBaseline,
+      packages,
+      queryData,
+      range,
+      showBaseline,
+      showDataMode,
+      today,
+      transform,
+      viewMode,
+    ],
+  )
+
+  if (!chartData) {
     return (
       <div ref={containerRef} className="w-full" style={{ height }}>
         {chartActions}
@@ -2857,6 +2895,183 @@ export function NPMStatsChart({
     )
   }
 
+  const {
+    bars,
+    colorLegendEntries,
+    fillGradients,
+    historyComplete,
+    historyPartial,
+    isHorizontalBar,
+    isLatestVerticalBar,
+    latestBarDomain,
+    stackedHistory,
+    timelineScrubberDates,
+    xLabel,
+    yLabel,
+    yTickFormat,
+  } = chartData
+  const timelineScrubberMaxIndex = timelineScrubberDates.length - 1
+  const rawTimelineStartIndex =
+    timelineScrubberMaxIndex > 0
+      ? getTimelineIndexForTime({
+          dates: timelineScrubberDates,
+          fallbackIndex: 0,
+          time: timelineStart,
+        })
+      : 0
+  const timelineStartIndex =
+    timelineScrubberMaxIndex > 0
+      ? Math.min(
+          clampTimelineIndex(rawTimelineStartIndex, timelineScrubberMaxIndex),
+          timelineScrubberMaxIndex - 1,
+        )
+      : 0
+  const rawTimelineEndIndex =
+    timelineScrubberMaxIndex > 0
+      ? getTimelineIndexForTime({
+          dates: timelineScrubberDates,
+          fallbackIndex: timelineScrubberMaxIndex,
+          time: timelineEnd,
+        })
+      : timelineScrubberMaxIndex
+  const timelineEndIndex =
+    timelineScrubberMaxIndex > 0
+      ? clampTimelineIndex(
+          Math.max(rawTimelineEndIndex, timelineStartIndex + 1),
+          timelineScrubberMaxIndex,
+        )
+      : timelineScrubberMaxIndex
+  const hasTimelineZoom =
+    timelineScrubberMaxIndex > 0 &&
+    (timelineStartIndex > 0 || timelineEndIndex < timelineScrubberMaxIndex)
+  const marginRight = 10
+  const marginLeft = isHorizontalBar
+    ? getCategoricalAxisLeftMargin({ labels: latestBarDomain, width })
+    : 70
+  const latestVerticalXAxisLayout = getVerticalCategoricalXAxisLayout({
+    height,
+    labels: latestBarDomain,
+    marginLeft,
+    marginRight,
+    width,
+  })
+  const timelineDomainStart = hasTimelineZoom
+    ? timelineScrubberDates[timelineStartIndex]
+    : undefined
+  const timelineDomainEnd = hasTimelineZoom
+    ? timelineScrubberDates[timelineEndIndex]
+    : undefined
+  const chartTimelineDomain: [Date, Date] | undefined =
+    timelineDomainStart && timelineDomainEnd
+      ? [timelineDomainStart, timelineDomainEnd]
+      : undefined
+
+  return (
+    <div ref={containerRef} className="w-full">
+      {chartActions}
+      {width > 0 ? (
+        <ChartFigure
+          colorLegendEntries={colorLegendEntries}
+          definitionRevision={chartDefinitionRevision}
+          footer={
+            viewMode === 'history' && timelineScrubberMaxIndex > 0 ? (
+              <TimelineRangeScrubber
+                dates={timelineScrubberDates}
+                endIndex={timelineEndIndex}
+                marginLeft={marginLeft}
+                marginRight={marginRight}
+                onRangeChange={(nextStartIndex, nextEndIndex) => {
+                  if (
+                    nextStartIndex <= 0 &&
+                    nextEndIndex >= timelineScrubberMaxIndex
+                  ) {
+                    onTimelineRangeChange?.({
+                      end: undefined,
+                      start: undefined,
+                    })
+                    return
+                  }
+
+                  onTimelineRangeChange?.({
+                    end: timelineScrubberDates[nextEndIndex]?.getTime(),
+                    start: timelineScrubberDates[nextStartIndex]?.getTime(),
+                  })
+                }}
+                startIndex={timelineStartIndex}
+              />
+            ) : null
+          }
+          height={height}
+          input={{
+            barOrientation,
+            bars,
+            chartType,
+            gradients: getTanStackGradients(fillGradients),
+            historyComplete,
+            historyPartial,
+            marginBottom: isLatestVerticalBar
+              ? latestVerticalXAxisLayout.marginBottom
+              : 70,
+            marginLeft,
+            marginRight,
+            stackedHistory,
+            timelineDomain: chartTimelineDomain,
+            viewMode,
+            xLabel: xLabel ?? undefined,
+            yFormat: yTickFormat,
+            yLabel: yLabel ?? undefined,
+          }}
+          legendRef={legendRef}
+          onRenderedChange={handleChartRenderedChange}
+          showLegend={showLegend}
+          svgRef={svgRef}
+          width={width}
+        />
+      ) : (
+        <div style={{ height }} />
+      )}
+    </div>
+  )
+}
+
+// Everything derived from the data. Memoized separately from size, timeline and
+// legend state so those interactions don't re-aggregate the whole dataset.
+export function getNpmStatsChartData({
+  barOrientation,
+  barSort,
+  binType,
+  chartType,
+  gradientIdPrefix,
+  normalizeBaseline,
+  packages,
+  queryData,
+  range,
+  showBaseline,
+  showDataMode,
+  today,
+  transform,
+  viewMode,
+}: Required<
+  Pick<
+    NPMStatsChartProps,
+    | 'barOrientation'
+    | 'barSort'
+    | 'binType'
+    | 'chartType'
+    | 'normalizeBaseline'
+    | 'packages'
+    | 'range'
+    | 'showBaseline'
+    | 'showDataMode'
+    | 'transform'
+    | 'viewMode'
+  >
+> & {
+  gradientIdPrefix: string
+  queryData: NpmQueryData
+  today: number
+}) {
+  const now = new Date(today)
   const binOption = binningOptionsByType[binType]
   const binUnit = binningOptionsByType[binType].bin
   const effectiveTransform =
@@ -2886,7 +3101,7 @@ export function NPMStatsChart({
 
   startDate = binOption.bin.floor(startDate)
 
-  const combinedPackageGroups = queryData.map((queryPackageGroup, index) => {
+  const binnedPackageData = queryData.map((queryPackageGroup, index) => {
     // Get the corresponding package group from the packages prop to get the hidden state
     const packageGroupWithHidden = packages[index]
     const shouldAlwaysIncludeFirstPackage =
@@ -2906,45 +3121,24 @@ export function NPMStatsChart({
     const groupName = packageGroupWithHidden
       ? getPackageGroupLabel(packageGroupWithHidden)
       : queryPackageGroup.packages[0]?.name || 'Unknown'
-    const downloadsByDate: Map<number, number> = new Map()
+    // Clamp the data to the floor bin of the start date
+    const startTime = startDate.getTime()
+    const packageDownloads = visiblePackages.map((pkg) => ({
+      packageName: pkg.name || groupName,
+      downloads: getBinnedDownloads(pkg.downloads, binType).filter(
+        (bin) => bin.time >= startTime,
+      ),
+    }))
+    const downloadsByTime = new Map<number, number>()
 
-    visiblePackages.forEach((pkg) => {
-      pkg.downloads.forEach((d) => {
-        // Clamp the data to the floor bin of the start date
-        const date = getUtcDay(new Date(d.day))
-        if (date < startDate) return
-
-        downloadsByDate.set(
-          date.getTime(),
-          // Sum the downloads for each date
-          (downloadsByDate.get(date.getTime()) || 0) + d.downloads,
+    packageDownloads.forEach((pkg) => {
+      pkg.downloads.forEach((bin) => {
+        downloadsByTime.set(
+          bin.time,
+          // Sum the downloads for each bin
+          (downloadsByTime.get(bin.time) ?? 0) + bin.downloads,
         )
       })
-    })
-
-    const packageDownloads = visiblePackages.map((pkg) => {
-      const packageName = pkg.name || groupName
-      const packageDownloadsByDate: Map<number, number> = new Map()
-
-      pkg.downloads.forEach((d) => {
-        const date = getUtcDay(new Date(d.day))
-        if (date < startDate) return
-
-        packageDownloadsByDate.set(
-          date.getTime(),
-          (packageDownloadsByDate.get(date.getTime()) || 0) + d.downloads,
-        )
-      })
-
-      return {
-        packageName,
-        downloads: Array.from(packageDownloadsByDate.entries()).map(
-          ([date, downloads]) => ({
-            date: getUtcDay(new Date(date)),
-            downloads,
-          }),
-        ),
-      }
     })
 
     return {
@@ -2952,54 +3146,13 @@ export function NPMStatsChart({
       label: groupName,
       groupName,
       packageDownloads,
-      downloads: Array.from(downloadsByDate.entries()).map(
-        ([date, downloads]) => [getUtcDay(new Date(date)), downloads],
-      ) as [Date, number][],
-    }
-  })
-
-  // Prepare data for plotting
-  const binnedPackageData = combinedPackageGroups.map((packageGroup) => {
-    // Now apply our binning as groupings
-    const binned = d3.sort(
-      d3.rollup(
-        packageGroup.downloads,
-        (v) => d3.sum(v, (d) => d[1]),
-        (d) => binUnit.floor(d[0]),
-      ),
-      (d) => d[0],
-    )
-
-    const downloads = binned.map((d) => ({
-      name: packageGroup.groupName,
-      date: getUtcDay(new Date(d[0])),
-      downloads: d[1],
-    }))
-
-    return {
-      ...packageGroup,
-      downloads,
-      packageDownloads: packageGroup.packageDownloads.map((pkg) => {
-        const packageBinned = d3.sort(
-          d3.rollup(
-            pkg.downloads,
-            (v) => d3.sum(v, (d) => d.downloads),
-            (d) => binUnit.floor(d.date),
-          ),
-          (d) => d[0],
-        )
-
-        return {
-          ...pkg,
-          groupName: packageGroup.groupName,
-          downloads: packageBinned.map((d) => ({
-            groupName: packageGroup.groupName,
-            packageName: pkg.packageName,
-            date: getUtcDay(new Date(d[0])),
-            downloads: d[1],
-          })),
-        }
-      }),
+      downloads: [...downloadsByTime]
+        .sort((a, b) => a[0] - b[0])
+        .map(([time, downloads]) => ({
+          name: groupName,
+          date: new Date(time),
+          downloads,
+        })),
     }
   })
 
@@ -3153,51 +3306,24 @@ export function NPMStatsChart({
           .sort((a, b) => a - b)
           .map((time) => getUtcDay(new Date(time)))
       : []
-  const timelineScrubberMaxIndex = timelineScrubberDates.length - 1
-  const rawTimelineStartIndex =
-    timelineScrubberMaxIndex > 0
-      ? getTimelineIndexForTime({
-          dates: timelineScrubberDates,
-          fallbackIndex: 0,
-          time: timelineStart,
-        })
-      : 0
-  const timelineStartIndex =
-    timelineScrubberMaxIndex > 0
-      ? Math.min(
-          clampTimelineIndex(rawTimelineStartIndex, timelineScrubberMaxIndex),
-          timelineScrubberMaxIndex - 1,
-        )
-      : 0
-  const rawTimelineEndIndex =
-    timelineScrubberMaxIndex > 0
-      ? getTimelineIndexForTime({
-          dates: timelineScrubberDates,
-          fallbackIndex: timelineScrubberMaxIndex,
-          time: timelineEnd,
-        })
-      : timelineScrubberMaxIndex
-  const timelineEndIndex =
-    timelineScrubberMaxIndex > 0
-      ? clampTimelineIndex(
-          Math.max(rawTimelineEndIndex, timelineStartIndex + 1),
-          timelineScrubberMaxIndex,
-        )
-      : timelineScrubberMaxIndex
-  const hasTimelineZoom =
-    timelineScrubberMaxIndex > 0 &&
-    (timelineStartIndex > 0 || timelineEndIndex < timelineScrubberMaxIndex)
   const seriesOrder = [
     ...new Set(
       filteredPackageData.map((packageGroup) => packageGroup.groupName),
     ),
   ]
+  const useHistoryAreaFill =
+    viewMode === 'history' &&
+    (chartType === 'stacked' ||
+      chartType === 'stacked-area' ||
+      chartType === 'stacked-stream')
+  // Only the stacked history charts read the stacked rows
+  const stackData = useHistoryAreaFill ? completeTimeData : []
   const plotDataByDate = new Map<
     number,
     Map<string, (typeof plotData)[number]>
   >()
 
-  plotData.forEach((point) => {
+  stackData.forEach((point) => {
     if (!point.seriesName) return
 
     const dateKey = point.date.getTime()
@@ -3215,7 +3341,7 @@ export function NPMStatsChart({
   }
 
   const stackRows: Array<StackedDateRow<(typeof plotData)[number]>> = [
-    ...new Set(completeTimeData.map((d) => d.date.getTime())),
+    ...new Set(stackData.map((d) => d.date.getTime())),
   ]
     .sort((a, b) => a - b)
     .map((dateKey) => {
@@ -3339,17 +3465,6 @@ export function NPMStatsChart({
   const isLatestBar = isLatestGroupedBar || isLatestStackedBar
   const isHorizontalBar = isLatestBar && barOrientation === 'horizontal'
   const isLatestVerticalBar = isLatestBar && barOrientation === 'vertical'
-  const marginRight = 10
-  const marginLeft = isHorizontalBar
-    ? getCategoricalAxisLeftMargin({ labels: latestBarDomain, width })
-    : 70
-  const latestVerticalXAxisLayout = getVerticalCategoricalXAxisLayout({
-    height,
-    labels: latestBarDomain,
-    marginLeft,
-    marginRight,
-    width,
-  })
   const xLabel = isHorizontalBar
     ? 'Downloads'
     : viewMode === 'latest'
@@ -3403,11 +3518,6 @@ export function NPMStatsChart({
                   : getPackageColor(name, packages),
             })),
   )
-  const useHistoryAreaFill =
-    viewMode === 'history' &&
-    (chartType === 'stacked' ||
-      chartType === 'stacked-area' ||
-      chartType === 'stacked-stream')
   const fillGradients = getChartFillGradients({
     bottomOpacity: isLatestBar ? 0.7 : useHistoryAreaFill ? 0.25 : 0.1,
     entries: colorLegendEntries,
@@ -3497,81 +3607,20 @@ export function NPMStatsChart({
         value1: 0,
         value2: datum.downloads,
       }))
-  const timelineDomainStart = hasTimelineZoom
-    ? timelineScrubberDates[timelineStartIndex]
-    : undefined
-  const timelineDomainEnd = hasTimelineZoom
-    ? timelineScrubberDates[timelineEndIndex]
-    : undefined
-  const chartTimelineDomain: [Date, Date] | undefined =
-    timelineDomainStart && timelineDomainEnd
-      ? [timelineDomainStart, timelineDomainEnd]
-      : undefined
 
-  return (
-    <div ref={containerRef} className="w-full">
-      {chartActions}
-      {width > 0 ? (
-        <ChartFigure
-          colorLegendEntries={colorLegendEntries}
-          definitionRevision={chartDefinitionRevision}
-          footer={
-            viewMode === 'history' && timelineScrubberMaxIndex > 0 ? (
-              <TimelineRangeScrubber
-                dates={timelineScrubberDates}
-                endIndex={timelineEndIndex}
-                marginLeft={marginLeft}
-                marginRight={marginRight}
-                onRangeChange={(nextStartIndex, nextEndIndex) => {
-                  if (
-                    nextStartIndex <= 0 &&
-                    nextEndIndex >= timelineScrubberMaxIndex
-                  ) {
-                    onTimelineRangeChange?.({
-                      end: undefined,
-                      start: undefined,
-                    })
-                    return
-                  }
-
-                  onTimelineRangeChange?.({
-                    end: timelineScrubberDates[nextEndIndex]?.getTime(),
-                    start: timelineScrubberDates[nextStartIndex]?.getTime(),
-                  })
-                }}
-                startIndex={timelineStartIndex}
-              />
-            ) : null
-          }
-          height={height}
-          input={{
-            barOrientation,
-            bars,
-            chartType,
-            gradients: getTanStackGradients(fillGradients),
-            historyComplete,
-            historyPartial,
-            marginBottom: isLatestVerticalBar
-              ? latestVerticalXAxisLayout.marginBottom
-              : 70,
-            marginLeft,
-            marginRight,
-            stackedHistory,
-            timelineDomain: chartTimelineDomain,
-            viewMode,
-            xLabel: xLabel ?? undefined,
-            yFormat: yTickFormat,
-            yLabel: yLabel ?? undefined,
-          }}
-          legendRef={legendRef}
-          onRenderedChange={handleChartRenderedChange}
-          showLegend={showLegend}
-          svgRef={svgRef}
-          width={width}
-        />
-      ) : (
-        <div style={{ height }} />
-      )}
-    </div>
-  )
+  return {
+    bars,
+    colorLegendEntries,
+    fillGradients,
+    historyComplete,
+    historyPartial,
+    isHorizontalBar,
+    isLatestVerticalBar,
+    latestBarDomain,
+    stackedHistory,
+    timelineScrubberDates,
+    xLabel,
+    yLabel,
+    yTickFormat,
+  }
 }

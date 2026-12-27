@@ -7,7 +7,26 @@ export interface ProjectableConversation {
   status: string
   activeRun: string | null
   archivedTurns?: number
+  transcriptRevision?: number
   error?: string
+}
+
+function stateSnapshot({ messages, ...metadata }: ProjectableConversation) {
+  return {
+    ...metadata,
+    toolStates: Object.fromEntries(
+      messages.flatMap((m) =>
+        m.parts.flatMap((p) =>
+          p.type === 'tool-call' ? [[p.id, p.state]] : [],
+        ),
+      ),
+    ),
+  }
+}
+
+// The revision changes on every token save and no client reads it.
+function stateFingerprint(snapshot: ReturnType<typeof stateSnapshot>) {
+  return JSON.stringify({ ...snapshot, transcriptRevision: undefined })
 }
 
 // AG-UI carries the transcript; application state carries approvals, usage and
@@ -164,20 +183,15 @@ export function conversationEvents(
     )
       events.push({ type: EventType.TEXT_MESSAGE_END, messageId: message.id })
   }
-  const { messages, ...metadata } = next
-  events.push({
-    type: EventType.STATE_SNAPSHOT,
-    snapshot: {
-      ...metadata,
-      toolStates: Object.fromEntries(
-        messages.flatMap((m) =>
-          m.parts.flatMap((p) =>
-            p.type === 'tool-call' ? [[p.id, p.state]] : [],
-          ),
-        ),
-      ),
-    },
-  })
+  const snapshot = stateSnapshot(next)
+  // Usage, traces and runs can reach hundreds of KB. Resend them only when they
+  // change, or when the append would otherwise be empty.
+  if (
+    reset ||
+    !events.length ||
+    stateFingerprint(stateSnapshot(previous)) !== stateFingerprint(snapshot)
+  )
+    events.push({ type: EventType.STATE_SNAPSHOT, snapshot })
   if (previous?.status === 'running' && next.status !== 'running') {
     // Error events need an existing assistant anchor after a snapshot clears
     // transient processor state. No text is replayed into that message.

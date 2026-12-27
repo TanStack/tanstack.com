@@ -175,7 +175,10 @@ function RouteComponent() {
   const navigate = Route.useNavigate()
 
   // Get library-specific packages (without competitors - they're shown as suggestions)
-  const libraryPackages = getLibraryNpmPackages(library)
+  const libraryPackages = React.useMemo(
+    () => getLibraryNpmPackages(library),
+    [library],
+  )
 
   // Use search params or default to library packages
   const packageGroups: PackageGroup[] = search.packageGroups ?? libraryPackages
@@ -215,13 +218,19 @@ function RouteComponent() {
     latestBucketBounds.minOffset,
     Math.min(bucketOffsetParam, latestBucketBounds.maxOffset),
   )
-  const queryPackageGroupEntries = packageGroups
-    .map((packageGroup, index) => ({ packageGroup, index }))
-    .filter(
-      ({ packageGroup }) => viewMode === 'history' || !packageGroup.baseline,
-    )
-  const queryPackageGroups = queryPackageGroupEntries.map(
-    ({ packageGroup }) => packageGroup,
+  const queryPackageGroupEntries = React.useMemo(
+    () =>
+      packageGroups
+        .map((packageGroup, index) => ({ packageGroup, index }))
+        .filter(
+          ({ packageGroup }) =>
+            viewMode === 'history' || !packageGroup.baseline,
+        ),
+    [packageGroups, viewMode],
+  )
+  const queryPackageGroups = React.useMemo(
+    () => queryPackageGroupEntries.map(({ packageGroup }) => packageGroup),
+    [queryPackageGroupEntries],
   )
   const queryPackageGroupIndexes = queryPackageGroupEntries.map(
     ({ index }) => index,

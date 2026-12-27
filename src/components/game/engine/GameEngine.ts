@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { useGameStore } from '../hooks/useGameStore'
 import { preloadModels } from './loaders/ModelLoader'
-import { preloadGameFonts } from './loaders/FontLoader'
 import { Sky } from './entities/Sky'
 import { Ocean } from './entities/Ocean'
 import { Boat } from './entities/Boat'
@@ -172,7 +171,7 @@ export class GameEngine {
   async init(): Promise<void> {
     // Preload assets
     try {
-      await Promise.all([preloadModels(), preloadGameFonts()])
+      await preloadModels()
     } catch (err) {
       console.error('[GameEngine] Failed to preload assets:', err)
     }

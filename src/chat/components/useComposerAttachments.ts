@@ -93,6 +93,11 @@ function writeSelection(key: string, items: StoredAttachment[]) {
   }
 }
 
+function applySelection(key: string, value: string) {
+  if (value) storedSelection.parse(JSON.parse(value))
+  applyCloudSelection(key, value)
+}
+
 export class AttachmentContentMismatch extends Error {
   constructor() {
     super(
@@ -173,10 +178,7 @@ export function useComposerAttachments({
     userId,
     key,
     () => localStorage.getItem(key) ?? '',
-    (value) => {
-      if (value) storedSelection.parse(JSON.parse(value))
-      applyCloudSelection(key, value)
-    },
+    applySelection,
     visible,
   )
   const scope = useRef(key)

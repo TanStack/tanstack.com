@@ -1,13 +1,14 @@
 import {
   isLivePage,
-  liveActionSchema,
+  liveActions,
   LIVE_HEARTBEAT_MS,
   LIVE_RETENTION_MS,
-} from './live'
+} from './live-shared'
 import { hasVisitorChatHint } from '../visitor-chat/bootstrap'
 
 let report: ((action?: string) => void) | undefined
 let chatLoading = false
+let pageViewTracked = false
 export async function resumeVisitorChat() {
   const hashId = location.hash.startsWith('#visitor-chat-test=')
     ? location.hash.slice('#visitor-chat-test='.length)
@@ -44,8 +45,8 @@ function trackingAllowed() {
 }
 
 export function trackLiveAction(action: string) {
-  const parsed = liveActionSchema.safeParse(action)
-  if (parsed.success) report?.(parsed.data)
+  if (action === 'page_view') pageViewTracked = true
+  if (Object.hasOwn(liveActions, action)) report?.(action)
 }
 
 export function startLivePresence() {
@@ -92,7 +93,6 @@ export function startLivePresence() {
       tabId = crypto.randomUUID()
       sequence = 0
     }
-    const parsedAction = liveActionSchema.safeParse(action)
     const payload = {
       sessionId,
       chatProof: saved?.split('.')[2],
@@ -101,7 +101,9 @@ export function startLivePresence() {
       page,
       visible: document.visibilityState === 'visible',
       kind,
-      ...(parsedAction.success ? { action: parsedAction.data } : {}),
+      ...(action !== undefined && Object.hasOwn(liveActions, action)
+        ? { action }
+        : {}),
     }
     lastPayload = payload
     wasOnPublicPage = kind !== 'leave'
@@ -169,12 +171,18 @@ export function startLivePresence() {
   }
   report = (action) => send('update', action)
   const onVisibility = () => send('update')
-  const onPageShow = () => send('update')
+  // pageshow also fires on a normal load. Only a page restored from the
+  // back/forward cache has left and needs to rejoin.
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted) send('update')
+  }
   const timer = setInterval(() => send('update'), LIVE_HEARTBEAT_MS)
   document.addEventListener('visibilitychange', onVisibility)
   window.addEventListener('pagehide', sendLeave)
   window.addEventListener('pageshow', onPageShow)
-  send('update')
+  // On a normal load the first page_view follows and announces the visitor.
+  // If it already happened (presence was turned on late), announce now.
+  if (pageViewTracked) send('update')
   return () => {
     sendLeave()
     clearInterval(timer)

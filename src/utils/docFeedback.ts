@@ -93,18 +93,23 @@ export function findReferenceableBlocks(container?: HTMLElement) {
   ]
 
   const elements: Array<HTMLElement> = []
+  const found = new Set<Element>()
 
   selectors.forEach((selector) => {
     root.querySelectorAll(selector).forEach((el) => {
       if (el instanceof HTMLElement) {
-        const isNested = elements.some((existing) => existing.contains(el))
-        if (!isNested) {
+        let ancestor: Element | null = el
+        while (ancestor && !found.has(ancestor)) {
+          ancestor = ancestor.parentElement
+        }
+        if (!ancestor) {
           const isInsidePortal =
             el.closest('[data-editor-portal], [data-note-portal]') !== null
           if (!isInsidePortal) {
             const text = el.textContent?.trim() || ''
             if (text.length > 10) {
               elements.push(el)
+              found.add(el)
             }
           }
         }

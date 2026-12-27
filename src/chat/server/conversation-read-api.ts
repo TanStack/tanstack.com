@@ -25,7 +25,7 @@ export async function conversationReadApi(
   }
   if (operation === 'stream' && request.method === 'GET') {
     const query = new URLSearchParams()
-    for (const key of ['offset', 'live', 'cursor']) {
+    for (const key of ['offset', 'live', 'cursor', 'records']) {
       const value = url.searchParams.get(key)
       if (value !== null) query.set(key, value)
     }

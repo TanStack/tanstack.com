@@ -420,7 +420,7 @@ export function NotFound({ children }: { children?: React.ReactNode }) {
             </div>
 
             <img
-              src="/images/ship.png"
+              src="/images/ship.webp"
               alt=""
               aria-hidden="true"
               className="absolute -right-5 -bottom-4 w-28 rotate-[-8deg] opacity-80 drop-shadow-lg md:w-36"

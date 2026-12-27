@@ -66,6 +66,9 @@ importers:
       '@dnd-kit/react':
         specifier: ^0.5.0
         version: 0.5.0(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+      '@dnd-kit/state':
+        specifier: ^0.5.0
+        version: 0.5.0
       '@durable-streams/client':
         specifier: ^0.2.7
         version: 0.2.7

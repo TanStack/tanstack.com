@@ -23,6 +23,7 @@ import {
   PointerSensor,
   PointerActivationConstraints,
 } from '@dnd-kit/dom'
+import { BatchedAccessibility } from '../client/batched-accessibility'
 import {
   botDropPlacement,
   planBotDrop,
@@ -156,7 +157,7 @@ export function BotDragProvider({
             (plugin) => plugin !== Accessibility && plugin !== Cursor,
           ),
           Cursor.configure({ cursor: 'default' }),
-          Accessibility.configure({
+          BatchedAccessibility.configure({
             screenReaderInstructions: {
               draggable:
                 'Press Space to pick up. Use arrow keys to move, Space to drop, or Escape to cancel.',
@@ -245,12 +246,7 @@ const hidden: CSSProperties = {
   whiteSpace: 'nowrap',
   border: 0,
 }
-function useItemDrag(
-  source: BotDragSource,
-  label: string,
-  disabled: boolean,
-  group?: Group,
-) {
+function useItemDrag(source: BotDragSource, label: string, disabled: boolean) {
   const context = useContext(Context)
   const grouped =
     source.kind === 'bot' && context.selectedIds.includes(source.id)
@@ -277,12 +273,6 @@ function useItemDrag(
           (context.source.kind === 'bot' &&
             context.source.ids?.includes(source.id)))),
   })
-  const groupDrop = useDroppable({
-    id: `group:section:${source.id}`,
-    accept: 'bot',
-    data: { target: group ? { kind: 'group', ...group } : null },
-    disabled: !group || !context.enabled,
-  })
   const matched =
     context.target &&
     context.target.kind === source.kind &&
@@ -290,19 +280,12 @@ function useItemDrag(
   const markerMatched = context.target?.marker
     ? source.kind === 'bot' && context.target.marker.id === source.id
     : matched
-  const groupMatched =
-    group &&
-    context.target?.kind === 'group' &&
-    context.target.sectionId === group.sectionId &&
-    context.target.parentId === group.parentId &&
-    context.target.pinned === group.pinned
   const sourceRef = useCallback(
     (element: Element | null) => {
       drag.ref(element)
       drop.ref(element)
-      groupDrop.ref(element)
     },
-    [drag.ref, drop.ref, groupDrop.ref],
+    [drag.ref, drop.ref],
   )
   return {
     sourceRef,
@@ -316,9 +299,7 @@ function useItemDrag(
     dropState:
       markerMatched && context.target?.kind !== 'group'
         ? (context.target?.marker?.placement ?? context.target?.placement)
-        : groupMatched
-          ? 'inside'
-          : null,
+        : null,
     dragHandleProps: {
       'aria-label': `Move ${dragLabel}`,
       'aria-disabled': disabled || !context.enabled,
@@ -335,11 +316,28 @@ export function useBotDrag({ bot }: { bot: WorkspaceBot }) {
   )
 }
 export function useSectionDrag({ section }: { section: BotSection }) {
-  return useItemDrag({ kind: 'section', id: section.id }, section.name, false, {
+  const drag = useItemDrag(
+    { kind: 'section', id: section.id },
+    section.name,
+    false,
+  )
+  const group = useBotGroupDrop({
     sectionId: section.id,
     parentId: null,
     pinned: false,
   })
+  const sourceRef = useCallback(
+    (element: Element | null) => {
+      drag.sourceRef(element)
+      group.dropRef(element)
+    },
+    [drag.sourceRef, group.dropRef],
+  )
+  return {
+    ...drag,
+    sourceRef,
+    dropState: drag.dropState ?? (group.isDropTarget ? 'inside' : null),
+  }
 }
 export function useBotGroupDrop(group: Group) {
   const context = useContext(Context)

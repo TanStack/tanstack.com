@@ -70,6 +70,8 @@ export function npmQueryOptions({
           }
         }
 
+        const incompleteNames = new Set<string>()
+
         // The server doubles the numbers of a package it is asked for twice
         const missingNames = new Set(
           packageGroups
@@ -89,6 +91,7 @@ export function npmQueryOptions({
           })
           for (const pkg of results.flatMap((result) => result.packages)) {
             downloadsByName.set(pkg.name, pkg.downloads)
+            if (pkg.incomplete) incompleteNames.add(pkg.name)
           }
         }
 
@@ -114,6 +117,9 @@ export function npmQueryOptions({
             packages,
             start: formatNpmStatsDate(actualStartDate),
             end,
+            error: packages.some((pkg) => incompleteNames.has(pkg.name))
+              ? 'Some npm data is missing. Reload to try again.'
+              : undefined,
             actualStartDate,
           }
         })

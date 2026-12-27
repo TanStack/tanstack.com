@@ -23,6 +23,7 @@ async function respond({ data }: BulkRequest) {
       name,
       hidden: undefined,
       downloads: name === 'empty' ? [] : [{ day, downloads: name.length }],
+      incomplete: name === 'partial',
     })),
     start: data.startDate,
     end: data.endDate,
@@ -167,6 +168,16 @@ test('failed requests and empty packages are requested again', async (t) => {
 
   await load(groups('react', 'empty', 'vue'))
   assert.deepEqual(takeRequests(), [[['empty', 'vue']]])
+})
+
+test('a package with missing data shows an error and is requested again', async () => {
+  const [react, partial] = await load(groups('react', 'partial'))
+  assert.equal(react?.error, undefined)
+  assert.match(partial?.error ?? '', /missing/)
+  takeRequests()
+
+  await load(groups('react', 'partial', 'vue'))
+  assert.deepEqual(takeRequests(), [[['partial', 'vue']]])
 })
 
 test('hidden comes from the new comparison, not the reused one', async () => {

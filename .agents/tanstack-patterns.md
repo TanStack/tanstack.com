@@ -39,6 +39,27 @@ loader: async () => {
 }
 ```
 
+## Routes That Throw notFound() Need Their Own notFoundComponent
+
+When a loader throws `notFound()` and only a parent route has a `notFoundComponent`, the router (1.173.1) keeps the route's match as successful with no loader data. If the visitor leaves and comes back, the component renders first and `useLoaderData()` returns `undefined`. The router's `defaultNotFoundComponent` doesn't prevent this.
+
+```typescript
+// Bad: crashes when a visitor returns to a missing page
+loader: async ({ params }) => {
+  const post = await getPost({ data: params })
+  if (!post) throw notFound()
+  return post
+}
+
+// Good: the 404 stays on this route
+notFoundComponent: () => <NotFound />,
+loader: async ({ params }) => {
+  const post = await getPost({ data: params })
+  if (!post) throw notFound()
+  return post
+}
+```
+
 ## Environment Shaking
 
 TanStack Start strips any code not referenced by a `createServerFn` handler from the client build.

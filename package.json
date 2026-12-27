@@ -79,7 +79,6 @@
     "@dnd-kit/react": "^0.5.0",
     "@durable-streams/client": "^0.2.7",
     "@durable-streams/server-cloudflare": "^0.1.1",
-    "@durable-streams/tanstack-ai-transport": "^0.0.10",
     "@js-temporal/polyfill": "^0.5.1",
     "@lezer/highlight": "^1.2.3",
     "@modelcontextprotocol/sdk": "^1.31.0",

@@ -65,8 +65,8 @@ function NpmStatsAdmin() {
             className="mb-6 text-sm text-red-600 dark:text-red-400"
           >
             Refresh failed:{' '}
-            {/* A crashed Worker responds with Cloudflare's HTML error page. */}
-            {refreshSummaryMutation.error.message.trimStart().startsWith('<')
+            {/* A crashed Worker sends Cloudflare's HTML error page or nothing. */}
+            {/^\s*(<|$)/.test(refreshSummaryMutation.error.message)
               ? 'the server stopped before it finished. Check the Cloudflare logs.'
               : refreshSummaryMutation.error.message}
           </p>

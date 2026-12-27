@@ -532,6 +532,7 @@ async function fetchRepoFileFromOrigin(
   repoPair: string,
   ref: string,
   filepath: string,
+  sources: Array<string> = [],
 ) {
   const [owner, repo] = repoPair.split('/')
   const maxDepth = 4
@@ -541,6 +542,7 @@ async function fetchRepoFileFromOrigin(
 
   while (maxDepth > currentDepth) {
     let text: string | null
+    sources.push(filepath)
 
     if (shouldUseLocalDocsFiles()) {
       text =
@@ -651,6 +653,7 @@ export async function fetchRepoRawFile(
       repo: repoPair,
       gitRef: ref,
       path: `.tanstack-raw/${filepath}`,
+      sources: [filepath],
       origin: () => fetchRepoRawFileFromOrigin(repoPair, ref, filepath),
     })
   } catch (error) {
@@ -675,6 +678,7 @@ export async function fetchRemoteRepoRawFile(
       repo: repoPair,
       gitRef: ref,
       path: `.tanstack-raw/${filepath}`,
+      sources: [filepath],
       origin: async () => {
         const [owner, repo] = repoPair.split('/')
         return fetchRemote(owner, repo, ref, filepath)
@@ -702,11 +706,13 @@ export async function fetchRepoFile(
   }
 
   try {
+    const sources = new Array<string>()
     return await getCachedGitHubTextFile({
       repo: repoPair,
       gitRef: ref,
       path: filepath,
-      origin: () => fetchRepoFileFromOrigin(repoPair, ref, filepath),
+      sources,
+      origin: () => fetchRepoFileFromOrigin(repoPair, ref, filepath, sources),
     })
   } catch (error) {
     if (error instanceof InvalidCacheKeyError) {

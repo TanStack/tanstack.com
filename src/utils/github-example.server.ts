@@ -202,6 +202,7 @@ async function fetchRawGitHubFile(
     repo,
     gitRef: branch,
     path: filePath,
+    sources: [filePath],
     origin: async () => {
       const response = await fetchRawGitHubResponse(repo, branch, filePath)
       if (!response) return null

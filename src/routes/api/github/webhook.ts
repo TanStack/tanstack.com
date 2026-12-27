@@ -1,6 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isWatchedDocsWebhookSource } from "~/utils/docs-webhook-sources";
 import {
+  getPushChanges,
+  type PushEventPayload,
+} from "~/utils/github-push-changes";
+import {
   isRecord,
   jsonError,
   jsonResponse,
@@ -9,18 +13,6 @@ import {
 
 const MAX_GITHUB_WEBHOOK_BYTES = 256 * 1024;
 const GITHUB_SIGNATURE_PATTERN = /^sha256=[a-f0-9]{64}$/i;
-
-type PushEventPayload = {
-  ref: string;
-  repository: {
-    full_name: string;
-  };
-  commits: Array<{
-    added?: Array<string>;
-    modified?: Array<string>;
-    removed?: Array<string>;
-  }>;
-};
 
 function hasOptionalStringArray(record: Record<string, unknown>, key: string) {
   const value = record[key]
@@ -75,7 +67,12 @@ export const Route = createFileRoute("/api/github/webhook")({
     handlers: {
       POST: async ({ request }: { request: Request }) => {
         const [
-          { markDocsArtifactsStale, markGitHubContentStale },
+          {
+            getInvalidatedHead,
+            markDocsArtifactsStale,
+            markGitHubContentStale,
+            setInvalidatedHead,
+          },
           { env },
           { libraries },
           { purgeHostingCacheTags },
@@ -158,6 +155,8 @@ export const Route = createFileRoute("/api/github/webhook")({
           ),
         );
 
+        const changes = getPushChanges(payload);
+
         const tags = [
           `docs-config:${repo}:${gitRef}`,
           ...libraries
@@ -169,14 +168,24 @@ export const Route = createFileRoute("/api/github/webhook")({
         ];
 
         const invalidate = async () => {
+          // Deliveries can be lost, fail, or arrive out of order. The changes of
+          // this push are enough only if every push before it was handled.
+          const head = await getInvalidatedHead(repo, gitRef).catch(
+            () => undefined,
+          );
+          const hasMissedPush = head === undefined || head !== payload.before;
+          const stale = { repo, gitRef, changes, hasMissedPush };
           const [staleContentCount, staleArtifactCount] =
             await measureBlobStorageOperations("github-webhook-invalidation", () =>
               Promise.all([
-                markGitHubContentStale({ repo, gitRef }),
-                markDocsArtifactsStale({ repo, gitRef }),
+                markGitHubContentStale(stale),
+                markDocsArtifactsStale(stale),
               ]),
             );
           const purge = await purgeHostingCacheTags(tags);
+          if (typeof payload.after === "string") {
+            await setInvalidatedHead(repo, gitRef, payload.after);
+          }
 
           return { purge, staleArtifactCount, staleContentCount };
         };

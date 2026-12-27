@@ -1,5 +1,5 @@
 import './fixtures/loaded-assistant-tools'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { conversationHarness } from './fixtures/conversation-runtime'
 import { connectionSchema } from '../../src/chat/core/types'
 import { taskContext } from '../../src/chat/core/task-context'
@@ -664,3 +664,159 @@ it.each(['approved', 'account-disabled', 'package-disabled'] as const)(
     expect(h.network).not.toHaveBeenCalled()
   },
 )
+
+describe('connection loads before connected tool calls', () => {
+  async function connectedToolSetup() {
+    const h = await packageConnectionSetup()
+    const entry = {
+      id: JSON.stringify([h.id, 'tool', 'read_status']),
+      serverId: h.id,
+      serverLabel: 'project.notes / notes',
+      kind: 'tool' as const,
+      name: 'read_status',
+      title: 'Read synthetic status',
+      description: 'Read synthetic status.',
+      target: { method: 'tools/call' as const, name: 'read_status' },
+      inputSchema: {
+        type: 'object',
+        properties: {},
+        additionalProperties: false,
+      },
+    }
+    const catalog = {
+      serverId: h.id,
+      complete: true,
+      fetchedAt: Date.now(),
+      scope: 'server-advertised' as const,
+      warnings: [],
+      entries: [entry],
+    }
+    await refreshToolReferences(
+      h.env,
+      { workspaceId: 'w', userId: '00000000-0000-4000-8000-000000000001' },
+      { policy: h.policy, fixture: false },
+      h.id,
+      new AbortController().signal,
+      async () => catalog,
+    )
+    vi.spyOn(mcpCatalog, 'cachedMcpCatalog').mockResolvedValue({
+      ...catalog,
+      key: h.id,
+      cache: 'hit',
+    })
+    const loads = vi.mocked(connections.connectedMcpServers)
+    loads.mockClear()
+    return {
+      ...h,
+      entry,
+      loads,
+      // Loads without a server ID read every saved account.
+      fullLoads: () => loads.mock.calls.filter((call) => !call[3]).length,
+      failFullLoads: () => {
+        const load = loads.getMockImplementation()!
+        loads.mockImplementation(async (...args) => {
+          if (!args[3]) throw new Error('Synthetic unrelated account')
+          return load(...args)
+        })
+      },
+      input: () => ({
+        ...h.input(),
+        policy: h.policy,
+        references: [
+          { kind: 'tool' as const, serverId: h.id, toolName: 'read_status' },
+        ],
+      }),
+    }
+  }
+  const call = (entryId: string) =>
+    response({
+      name: 'call_connected_tool',
+      args: { entryId, arguments: {} },
+    })
+  const inspect = (entryId: string) =>
+    response({ name: 'inspect_connected_tool', args: { entryId } })
+
+  it('loads every connection once when the model calls a selected tool', async () => {
+    const h = await connectedToolSetup()
+    Object.assign(h.env, { AI: { run: vi.fn(async () => call(h.entry.id)) } })
+    await h.c.begin(h.input())
+    await h.settle()
+    expect((await h.c.snapshot()).approvals).toHaveLength(1)
+    expect(h.fullLoads()).toBe(1)
+  })
+
+  it('proposes nothing when the account is disabled before the call', async () => {
+    const h = await connectedToolSetup()
+    const run = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        await h.db`UPDATE chat_mcp_accounts SET enabled=false,revision=revision+1 WHERE id=${h.accountId}`
+        return call(h.entry.id)
+      })
+      .mockImplementation(async () => response())
+    Object.assign(h.env, { AI: { run } })
+    await h.c.begin(h.input())
+    await h.settle()
+    const state = await h.c.snapshot()
+    expect(state.approvals).toEqual([])
+    expect(JSON.stringify(state.messages)).toContain(
+      'This MCP connection is no longer available. Nothing was executed.',
+    )
+  })
+
+  it('inspects a selected tool while another account cannot be loaded', async () => {
+    const h = await connectedToolSetup()
+    const run = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        h.failFullLoads()
+        return inspect(h.entry.id)
+      })
+      .mockImplementation(async () => response())
+    Object.assign(h.env, { AI: { run } })
+    await h.c.begin(h.input())
+    await h.settle()
+    expect(run).toHaveBeenCalledTimes(2)
+    expect(latestResult(run.mock.calls[1][1])).toMatchObject({
+      id: h.entry.id,
+    })
+  })
+
+  it.each(['loaded', 'failed'] as const)(
+    'loads a fresh inventory for an unseen entry in a resumed run: %s',
+    async (outcome) => {
+      const h = await connectedToolSetup()
+      vi.spyOn(mcpTransport, 'mcpCall').mockResolvedValue({
+        content: [{ type: 'text', text: 'Synthetic status: ready.' }],
+      })
+      let loadsBeforeInspect = 0
+      const run = vi
+        .fn()
+        .mockImplementationOnce(async () =>
+          response({ name: 'list_connected_tools', args: { serverId: h.id } }),
+        )
+        .mockImplementationOnce(async () => call(h.entry.id))
+        .mockImplementationOnce(async () => {
+          loadsBeforeInspect = h.fullLoads()
+          if (outcome === 'failed') h.failFullLoads()
+          return inspect(h.entry.id)
+        })
+        .mockImplementation(async () => response())
+      Object.assign(h.env, { AI: { run } })
+      const input = { ...h.input(), references: [] }
+      await h.c.begin(input)
+      await h.settle()
+      const [approval] = (await h.c.snapshot()).approvals
+      const restored = await h.reconstruct()
+      await restored.decideApproval(approval.id, true, input)
+      await h.settle()
+      expect(h.fullLoads()).toBe(loadsBeforeInspect + 1)
+      expect(run).toHaveBeenCalledTimes(4)
+      expect(JSON.stringify(latestResult(run.mock.calls[3][1]))).toContain(
+        outcome === 'loaded'
+          ? h.entry.description
+          : 'Synthetic unrelated account',
+      )
+    },
+  )
+})

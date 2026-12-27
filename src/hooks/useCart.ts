@@ -5,6 +5,7 @@ import {
   cartHasLines,
   type AddToCartLineSnapshot,
 } from '~/utils/cart-optimistic'
+import { canSkipCartRequest } from '~/utils/no-cart-cookie'
 import {
   addToCart,
   applyDiscountCode,
@@ -74,12 +75,14 @@ function openDrawerIfCartHasLines(cart: CartDetail | null | undefined) {
 /**
  * Read the current cart. Data is loader-seeded on shop routes, so there is
  * no hydration gap — components that call this render with real data on the
- * first frame. On non-shop routes the hook falls back to fetching on mount.
+ * first frame. On non-shop routes the hook falls back to fetching on mount,
+ * unless the server already said that this browser has no cart.
  */
 export function useCart() {
   const query = useQuery({
     queryKey: CART_QUERY_KEY,
-    queryFn: () => getCart(),
+    queryFn: async () =>
+      canSkipCartRequest(location.pathname, document.cookie) ? null : getCart(),
     staleTime: 30_000,
   })
 

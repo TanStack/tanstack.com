@@ -21,6 +21,7 @@ test('cart hook accepts an expired cart response and reconciles failed first add
           import { applyOptimisticAddToCart } from './src/utils/cart-optimistic'
           import { holdAdd, completeAdd, addStarted } from '~/utils/shop.functions'
           export async function verify() {
+            Object.assign(globalThis, {document: {cookie: ''}, location: {pathname: '/shop'}})
             const client = new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}})
             let hooks
             function Harness() {

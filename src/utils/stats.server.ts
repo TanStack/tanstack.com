@@ -1103,6 +1103,14 @@ export async function fetchNpmDownloadChunk({
   }
 }
 
+// Package names come from the caller, so the map is capped.
+const RECENT_DOWNLOADS_MEMORY_TTL_MS = 5 * 60 * 1000
+const RECENT_DOWNLOADS_MEMORY_MAX_ENTRIES = 100
+const recentDownloadsMemory = new Map<
+  string,
+  { expiresAt: number; stats: RecentDownloadStats }
+>()
+
 /**
  * Fetch recent download statistics (daily, weekly, monthly) for a library.
  */
@@ -1119,12 +1127,6 @@ export async function fetchRecentDownloadStats({
         'public, max-age=300, stale-while-revalidate=600',
     }),
   )
-
-  const {
-    getBatchNpmDownloadChunks,
-    getLatestNpmDownloadChunksCoveringRange,
-    setCachedNpmDownloadChunk,
-  } = await import('./npm-download-cache.server')
 
   let packageNames = data.library.npmPackageNames ?? []
 
@@ -1145,6 +1147,22 @@ export async function fetchRecentDownloadStats({
   const previousWeeklyStart = getDayAgo(14)
   const previousWeeklyEnd = getDayAgo(8)
   const monthlyStart = getDayAgo(30)
+
+  const memoryKey = JSON.stringify([
+    lastCompletedDay,
+    ...[...new Set(packageNames)].sort(),
+  ])
+  const remembered = recentDownloadsMemory.get(memoryKey)
+
+  if (remembered && remembered.expiresAt > Date.now()) {
+    return { ...remembered.stats, sparklineDownloads: [] }
+  }
+
+  const {
+    getBatchNpmDownloadChunks,
+    getLatestNpmDownloadChunksCoveringRange,
+    setCachedNpmDownloadChunk,
+  } = await import('./npm-download-cache.server')
 
   const latestCachedChunks = await getLatestNpmDownloadChunksCoveringRange({
     packageNames,
@@ -1187,7 +1205,7 @@ export async function fetchRecentDownloadStats({
       })
     }
 
-    return {
+    const stats: RecentDownloadStats = {
       dailyDownloads: dailyTotal,
       monthlyDownloads: monthlyTotal,
       previousWeeklyDownloads: previousWeeklyTotal,
@@ -1195,6 +1213,23 @@ export async function fetchRecentDownloadStats({
       updatedAt: Date.now(),
       weeklyDownloads: weeklyTotal,
     }
+
+    // A partial total is not kept, so missing packages are looked up again.
+    if (packageNames.every((name) => latestCachedChunks.has(name))) {
+      // Delete first so a renewed entry moves to the end of the eviction order.
+      recentDownloadsMemory.delete(memoryKey)
+      recentDownloadsMemory.set(memoryKey, {
+        expiresAt: Date.now() + RECENT_DOWNLOADS_MEMORY_TTL_MS,
+        stats: { ...stats, sparklineDownloads: [] },
+      })
+
+      if (recentDownloadsMemory.size > RECENT_DOWNLOADS_MEMORY_MAX_ENTRIES) {
+        const [oldestKey] = recentDownloadsMemory.keys()
+        recentDownloadsMemory.delete(oldestKey)
+      }
+    }
+
+    return stats
   }
 
   type RecentDownloadPeriod = 'daily' | 'monthly' | 'previousWeekly' | 'weekly'

@@ -40,6 +40,7 @@ vi.mock('../../src/chat/server/conversation-threads', () => ({
   },
 }))
 import { handleConversationThreads } from '../../src/chat/server/conversation-threads-http.server'
+import { WorkspacePolicyError } from '../../src/chat/workspace-policy.server'
 const url =
   'https://tanstack.com/api/chat/conversations/parent/threads?workspaceId=workspace'
 beforeEach(() => {
@@ -50,14 +51,34 @@ beforeEach(() => {
   m.get.mockResolvedValue({ version: 3 })
   m.archive.mockResolvedValue({ archived: true })
 })
-it('lists through the original service after workspace authorization', async () => {
-  expect(
-    await (
-      await handleConversationThreads(new Request(url), 'parent', 'threads')
-    ).json(),
-  ).toEqual([])
+it.each([
+  ['threads', m.list],
+  ['thread', m.get],
+])('reads %s without a separate policy read', async (operation, read) => {
+  const response = await handleConversationThreads(
+    new Request(url),
+    'parent',
+    operation,
+  )
+  expect(response.status).toBe(200)
+  expect(read).toHaveBeenCalledWith('parent')
+  expect(m.policy).not.toHaveBeenCalled()
+})
+it.each([
+  ['POST', 'threads'],
+  ['POST', 'thread'],
+  ['DELETE', 'thread'],
+])('stops %s %s when the policy read is denied', async (method, operation) => {
+  m.policy.mockRejectedValue(new WorkspacePolicyError())
+  const response = await handleConversationThreads(
+    new Request(url, { method, headers: { Origin: 'https://tanstack.com' } }),
+    'parent',
+    operation,
+  )
+  expect(response.status).toBe(403)
   expect(m.policy).toHaveBeenCalledWith('workspace', 'owner')
-  expect(m.list).toHaveBeenCalledWith('parent')
+  for (const call of [m.get, m.create, m.archive, m.rename])
+    expect(call).not.toHaveBeenCalled()
 })
 it('retains the original current-version archive behavior for DELETE', async () => {
   await handleConversationThreads(

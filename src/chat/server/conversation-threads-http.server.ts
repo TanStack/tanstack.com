@@ -59,7 +59,9 @@ export async function handleConversationThreads(
   if (!workspace.success || query.getAll('workspaceId').length !== 1)
     return jsonError('Choose a workspace.', 400)
   try {
-    await readWorkspacePolicy(workspace.data, user.userId)
+    // Reads resolve membership and ownership through the conversation itself.
+    if (request.method !== 'GET')
+      await readWorkspacePolicy(workspace.data, user.userId)
     const env = await getHostRuntimeEnv()
     if (!isThreadNamespace(env?.CONVERSATIONS))
       return jsonError('Conversation storage is unavailable.', 503)

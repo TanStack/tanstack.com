@@ -140,7 +140,7 @@ it('rechecks role revocation after waiting for the usage lock', async () => {
     await expect
       .poll(async () => {
         const [row] = await tx.unsafe<{ waiting: boolean }[]>(
-          "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted) AS waiting",
+          "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database())) AS waiting",
         )
         return row.waiting
       })

@@ -1,20 +1,45 @@
+import * as v from 'valibot'
 import type { LibraryId } from '~/libraries'
+import { getBlobStorageCache } from '~/server/runtime/blob-storage.server'
+import { scheduleHostRuntimeTask } from '~/server/runtime/host.server'
 import { normalizeBlogAuthors, type BlogCardPost } from '~/utils/blog-format'
-import { fetchCached } from '~/utils/cache.server'
 
 const DEFAULT_STANDARD_SITE_TIMEOUT_MS = 5000 // 5 seconds
 const DEFAULT_STANDARD_SITE_CACHE_TTL_MS = 60 * 60 * 1000 // 1 hour
-const DEFAULT_EXTERNAL_BLOG_FAILURE_CACHE_TTL_MS = 60 * 1000 // 1 minute
+const DEFAULT_EXTERNAL_BLOG_RETRY_MS = 60 * 1000 // 1 minute
 const STANDARD_SITE_DOCUMENT_COLLECTION = 'site.standard.document'
 const STANDARD_SITE_PAGE_LIMIT = 100
 
-declare global {
-  var externalBlogFailureCache: Map<string, number> | undefined
+const storedExternalBlogPostsSchema = v.object({
+  refreshedAt: v.number(),
+  posts: v.pipe(
+    v.array(
+      v.object({
+        slug: v.string(),
+        title: v.string(),
+        published: v.string(),
+        excerpt: v.string(),
+        headerImage: v.optional(v.string()),
+        authors: v.array(v.string()),
+        library: v.string(),
+        externalUrl: v.string(),
+        source: v.string(),
+      }),
+    ),
+    v.minLength(1),
+  ),
+})
+
+type StoredExternalBlogPosts = {
+  refreshedAt: number
+  posts: Array<BlogCardPost>
 }
 
-const externalBlogFailureCache =
-  globalThis.externalBlogFailureCache ??
-  (globalThis.externalBlogFailureCache = new Map())
+const storedPostsBySource = new Map<string, StoredExternalBlogPosts>()
+const latestRefreshBySource = new Map<
+  string,
+  { startedAt: number; posts: Promise<Array<BlogCardPost>> }
+>()
 
 type ExternalLibraryId = Extract<LibraryId, 'query' | 'router'>
 
@@ -67,7 +92,6 @@ type StandardSiteExternalBlogSource = {
   libraries: ReadonlyArray<LibraryId>
   externalUrlSearchParams?: Record<string, string>
   cacheTtlMs?: number
-  failureCacheTtlMs?: number
   timeoutMs?: number
   maxPages?: number
   inferLibraries?: (item: ExternalBlogItem) => Array<LibraryId>
@@ -281,7 +305,9 @@ async function fetchStandardSitePage(
       )
     }
 
-    return response.json() as Promise<StandardSiteListRecordsResponse>
+    // Await here so the timeout also covers a body that stalls.
+    const page: StandardSiteListRecordsResponse = await response.json()
+    return page
   } finally {
     clearTimeout(timeout)
   }
@@ -362,38 +388,106 @@ async function fetchStandardSiteBlogPosts(
   })
 }
 
-async function fetchExternalBlogPostsForSource(source: ExternalBlogSource) {
-  const cacheKey = `external-blog-posts:${source.id}`
-  const failureExpiresAt = externalBlogFailureCache.get(cacheKey)
-
-  if (failureExpiresAt && failureExpiresAt > Date.now()) {
-    return []
-  }
-
-  externalBlogFailureCache.delete(cacheKey)
-
+async function readStoredPosts(
+  key: string,
+): Promise<StoredExternalBlogPosts | undefined> {
   try {
-    const posts = await fetchCached({
-      key: cacheKey,
-      ttl: source.cacheTtlMs ?? DEFAULT_STANDARD_SITE_CACHE_TTL_MS,
-      fn: async () => fetchStandardSiteBlogPosts(source),
-    })
+    const entry = await getBlobStorageCache('githubContentCache')?.get(key)
+    if (!entry) return undefined
 
-    externalBlogFailureCache.delete(cacheKey)
+    const stored = v.parse(
+      storedExternalBlogPostsSchema,
+      JSON.parse(entry.text),
+    )
+    return {
+      refreshedAt: stored.refreshedAt,
+      posts: stored.posts.map((post) => ({
+        ...post,
+        headerImage: post.headerImage,
+      })),
+    }
+  } catch (error) {
+    console.warn(`Unable to read stored external blog posts ${key}`, error)
+    return undefined
+  }
+}
+
+async function writeStoredPosts(key: string, stored: StoredExternalBlogPosts) {
+  try {
+    await getBlobStorageCache('githubContentCache')?.put(key, {
+      metadata: {},
+      text: JSON.stringify(stored),
+    })
+  } catch (error) {
+    console.warn(`Unable to store external blog posts ${key}`, error)
+  }
+}
+
+// Concurrent requests share one refresh. Its result is kept, including a failure,
+// so each isolate tries the feed at most once per retry window. Not fetchCached:
+// its expiry depends on a timer that Workers drop when the request ends, so a
+// failure could stay cached.
+function refreshExternalBlogPosts(
+  source: ExternalBlogSource,
+  key: string,
+  fallback: Array<BlogCardPost>,
+) {
+  const latest = latestRefreshBySource.get(key)
+  if (latest && Date.now() - latest.startedAt < DEFAULT_EXTERNAL_BLOG_RETRY_MS)
+    return latest.posts
+
+  const posts = loadExternalBlogPosts(source, key, fallback)
+  latestRefreshBySource.set(key, { startedAt: Date.now(), posts })
+  return posts
+}
+
+async function loadExternalBlogPosts(
+  source: ExternalBlogSource,
+  key: string,
+  fallback: Array<BlogCardPost>,
+) {
+  try {
+    const posts = await fetchStandardSiteBlogPosts(source)
+
+    if (!posts.length) {
+      throw new Error('The feed returned no usable posts')
+    }
+
+    const stored = { refreshedAt: Date.now(), posts }
+    storedPostsBySource.set(key, stored)
+
+    const write = () => writeStoredPosts(key, stored)
+    if (!scheduleHostRuntimeTask(write)) await write()
+
     return posts
   } catch (error) {
-    externalBlogFailureCache.set(
-      cacheKey,
-      Date.now() +
-        (source.failureCacheTtlMs ??
-          DEFAULT_EXTERNAL_BLOG_FAILURE_CACHE_TTL_MS),
-    )
     console.warn(
       `Unable to load external blog posts from ${source.name}`,
       error,
     )
-    return []
+    return fallback
   }
+}
+
+async function fetchExternalBlogPostsForSource(source: ExternalBlogSource) {
+  const key = `external-blog-posts:${source.id}`
+  const loaded = storedPostsBySource.get(key) ?? (await readStoredPosts(key))
+  // A refresh can finish during a slow read, and its posts are newer.
+  const stored = storedPostsBySource.get(key) ?? loaded
+
+  if (stored) {
+    storedPostsBySource.set(key, stored)
+
+    const ttl = source.cacheTtlMs ?? DEFAULT_STANDARD_SITE_CACHE_TTL_MS
+    if (Date.now() - stored.refreshedAt < ttl) return stored.posts
+  }
+
+  const refresh = refreshExternalBlogPosts(source, key, stored?.posts ?? [])
+  // Scheduled even when we wait for it, so a visitor who leaves does not cancel
+  // the refresh that other requests share.
+  const scheduled = scheduleHostRuntimeTask(() => refresh)
+
+  return stored && scheduled ? stored.posts : refresh
 }
 
 export async function getExternalBlogPosts(options?: {

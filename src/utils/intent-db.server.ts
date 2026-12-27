@@ -176,6 +176,23 @@ export async function getSkillsForVersion(
   return rows
 }
 
+// Skill metadata for many versions in one query, without the markdown bodies
+export async function getSkillSummariesForVersions(
+  packageVersionIds: Array<number>,
+  skillName?: string,
+): Promise<Array<IntentSkill>> {
+  return db
+    .select()
+    .from(intentSkills)
+    .where(
+      and(
+        inArray(intentSkills.packageVersionId, packageVersionIds),
+        skillName === undefined ? undefined : eq(intentSkills.name, skillName),
+      ),
+    )
+    .orderBy(intentSkills.id)
+}
+
 export async function getLatestIntentVersionSkillSummaries(): Promise<
   Array<IntentLatestVersionSkillSummary>
 > {

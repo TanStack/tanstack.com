@@ -7,6 +7,7 @@ import {
   getPackageVersions,
   getSkillsForVersion,
   getSkillFingerprintsForVersion,
+  getSkillSummariesForVersions,
   getIntentRegistryStats,
   getLatestIntentVersionSkillSummaries,
   searchPackagesByName,
@@ -24,10 +25,13 @@ import {
   fetchPackument,
   selectVersionsToSync,
   extractSkillsFromTarball,
-  fetchBulkDownloads,
   npmPackageMatchesSearch,
   searchIntentPackagesByText,
 } from './intent.server'
+import {
+  getStoredDownloadCounts,
+  scheduleDownloadCountRefresh,
+} from './intent-downloads.server'
 import { fetchCached } from './cache.server'
 import type {
   IntentPackage,
@@ -174,20 +178,30 @@ export const getIntentDirectory = createServerFn({ method: 'GET' })
       pageSize = 24,
     } = data
 
-    const npmSearchPromise = fetchCached<NpmSearchResult>({
-      key: `intent:npm-search:${search ?? ''}`,
+    const allNpmPackagesPromise = fetchCached<NpmSearchResult>({
+      key: 'intent:npm-search:',
       ttl: 5 * 60 * 1000,
-      fn: () =>
-        search ? searchIntentPackagesByText(search) : searchIntentPackages(),
+      fn: () => searchIntentPackages(),
     }).catch(() => emptyNpmSearchResult)
+    const npmSearchPromise = search
+      ? fetchCached<NpmSearchResult>({
+          key: `intent:npm-search:${search}`,
+          ttl: 5 * 60 * 1000,
+          fn: () => searchIntentPackagesByText(search),
+        }).catch(() => emptyNpmSearchResult)
+      : allNpmPackagesPromise
 
     const [
       npmData,
+      allNpmPackages,
+      storedDownloadCounts,
       verifiedPackages,
       dbSearchMatches,
       latestVersionSkillSummaries,
     ] = await Promise.all([
       npmSearchPromise,
+      allNpmPackagesPromise,
+      getStoredDownloadCounts(),
       getAllVerifiedPackages(),
       search ? searchPackagesByName(search) : Promise.resolve([]),
       fetchCached({
@@ -197,12 +211,17 @@ export const getIntentDirectory = createServerFn({ method: 'GET' })
       }),
     ])
 
-    // Fetch real download counts from the npm downloads API (cached 5 min)
-    const downloadCounts = await fetchCached({
-      key: 'intent:download-counts',
-      ttl: 5 * 60 * 1000,
-      fn: () => fetchBulkDownloads(verifiedPackages.map((p) => p.name)),
-    })
+    const searchDownloadCounts = new Map<string, number>()
+    for (const { package: npmPkg, downloads } of allNpmPackages.objects) {
+      if (downloads) searchDownloadCounts.set(npmPkg.name, downloads.monthly)
+    }
+    // Without search counts every package would need its own npm request
+    if (searchDownloadCounts.size > 0) {
+      scheduleDownloadCountRefresh(
+        verifiedPackages.map((p) => p.name),
+        searchDownloadCounts,
+      )
+    }
 
     // Build the set of packages to show: union of NPM results + DB name matches
     const matchingNpmObjects = search
@@ -246,7 +265,10 @@ export const getIntentDirectory = createServerFn({ method: 'GET' })
           `https://www.npmjs.com/package/${pkg.name}`,
         latestVersion: summary?.latestVersion ?? 'unknown',
         publishedAt: summary?.publishedAt?.toISOString() ?? null,
-        monthlyDownloads: downloadCounts.get(pkg.name) ?? 0,
+        monthlyDownloads:
+          searchDownloadCounts.get(pkg.name) ??
+          storedDownloadCounts.get(pkg.name) ??
+          0,
         weeklyDownloads: 0,
         npmScore: npmObj?.score.final ?? 0,
         skillNames,
@@ -871,15 +893,14 @@ export const getIntentPackageChangelog = createServerFn({ method: 'GET' })
     const versions = allVersions.slice().reverse().slice(-limit)
     if (versions.length === 0) return []
 
-    // Fetch all skills for each version (uses content-addressed caching)
-    const allSkills = await Promise.all(
-      versions.map((ver) =>
-        fetchCached({
-          key: `intent:skills:${ver.id}`,
-          ttl: 30 * 60 * 1000,
-          fn: () => getSkillsForVersion(ver.id),
-        }),
-      ),
+    const versionIds = versions.map((ver) => ver.id)
+    const skills = await fetchCached({
+      key: `intent:skill-summaries:${versionIds.join()}`,
+      ttl: 30 * 60 * 1000,
+      fn: () => getSkillSummariesForVersions(versionIds),
+    })
+    const allSkills = versionIds.map((id) =>
+      skills.filter((skill) => skill.packageVersionId === id),
     )
 
     const toSummary = (
@@ -1036,30 +1057,14 @@ export const getIntentSingleSkillHistory = createServerFn({ method: 'GET' })
     const versions = allVersions.slice().reverse()
     if (versions.length === 0) return []
 
-    // Fetch fingerprints for each version (lightweight)
-    const allFingerprints = await Promise.all(
-      versions.map((ver) =>
-        fetchCached({
-          key: `intent:fingerprints:${ver.id}`,
-          ttl: 30 * 60 * 1000,
-          fn: () => getSkillFingerprintsForVersion(ver.id),
-        }),
-      ),
-    )
-
-    // For versions where the skill exists, fetch full skill data
-    const skillDataByVersion = await Promise.all(
-      versions.map(async (ver, i) => {
-        const fp = allFingerprints[i].find((s) => s.name === data.skillName)
-        if (!fp) return null
-        // Fetch full skills and find the one we want
-        const skills = await fetchCached({
-          key: `intent:skills:${ver.id}`,
-          ttl: 30 * 60 * 1000,
-          fn: () => getSkillsForVersion(ver.id),
-        })
-        return skills.find((s) => s.name === data.skillName) ?? null
-      }),
+    const versionIds = versions.map((ver) => ver.id)
+    const skills = await fetchCached({
+      key: `intent:skill-summaries:${versionIds.join()}:${data.skillName}`,
+      ttl: 30 * 60 * 1000,
+      fn: () => getSkillSummariesForVersions(versionIds, data.skillName),
+    })
+    const skillDataByVersion = versionIds.map(
+      (id) => skills.find((skill) => skill.packageVersionId === id) ?? null,
     )
 
     const toSummary = (

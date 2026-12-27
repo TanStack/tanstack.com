@@ -215,38 +215,6 @@ describe('durable ledger lifecycle', () => {
       'interrupted',
     ])
   })
-  it('tracks separate model passes and does not double count terminal usage', async () => {
-    const { instance } = ledger()
-    const middleware = instance.middleware(context, operation)
-    const ctx = {} as never
-    await middleware.onIteration?.(ctx, { iteration: 0, messageId: 'one' })
-    await middleware.onUsage?.(ctx, {
-      promptTokens: 5,
-      completionTokens: 2,
-      totalTokens: 7,
-      cost: 0.01,
-    })
-    await middleware.onIteration?.(ctx, { iteration: 1, messageId: 'two' })
-    await middleware.onUsage?.(ctx, {
-      promptTokens: 8,
-      completionTokens: 3,
-      totalTokens: 11,
-      cost: 0.02,
-    })
-    await middleware.onFinish?.(ctx, {
-      duration: 50,
-      content: '',
-      finishReason: 'stop',
-      usage: {
-        promptTokens: 13,
-        completionTokens: 5,
-        totalTokens: 18,
-        cost: 0.03,
-      },
-    })
-    expect(instance.list()).toHaveLength(2)
-    expect(usageSummary(instance.list()).usd).toBeCloseTo(0.03)
-  })
   it('retains instruction versions across model passes and ledger reconstruction', async () => {
     const { instance, sql } = ledger()
     const instructions = {

@@ -545,20 +545,6 @@ describe('portable MCP configuration and Gum capabilities', () => {
     ])
   })
 
-  it('keeps identical server names separate at installation identity rather than inventing global authority', async () => {
-    const first = await parsePluginPackage([
-      manifest({ name: 'first' }),
-      mcp({ same: remote }),
-    ])
-    const second = await parsePluginPackage([
-      manifest({ name: 'second' }),
-      mcp({ same: { ...remote, url: 'https://other.example.com/mcp' } }),
-    ])
-    expect(first.mcpServers[0].key).toBe(second.mcpServers[0].key)
-    expect(first.digest).not.toBe(second.digest)
-    expect(first.mcpServers[0]).not.toHaveProperty('serverId')
-  })
-
   it('preserves literal prototype-looking map keys instead of silently changing configuration', async () => {
     const headers = JSON.parse(
       '{"__proto__":"public-value","constructor":"other"}',

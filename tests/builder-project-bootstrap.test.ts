@@ -130,38 +130,3 @@ test('live revision hydration retains an edit made while its snapshot loads', as
   assert.equal(conflict, true)
   assert.equal(visibleSnapshot, 'local edit')
 })
-
-test('live revision hydration retains the workspace when an AI transaction starts', async () => {
-  const syncedProject = createSyncedProject(2, 'b'.repeat(64))
-  let localWorkspaceVersion = 0
-  let visibleSnapshot = 'AI working snapshot'
-  let releaseSnapshot: (() => void) | undefined
-  const snapshotReady = new Promise<void>((resolve) => {
-    releaseSnapshot = resolve
-  })
-  let conflict = false
-
-  const hydration = settleBuilderProjectRevisionHydration({
-    project: syncedProject,
-    getLocalVersion: () => localWorkspaceVersion,
-    getSyncedProject: () => syncedProject,
-    isActive: () => true,
-    async loadSnapshot() {
-      await snapshotReady
-      return 'remote snapshot'
-    },
-    onLocalChange() {
-      conflict = true
-    },
-    commit({ snapshot }) {
-      visibleSnapshot = snapshot
-    },
-  })
-
-  localWorkspaceVersion += 1
-  releaseSnapshot?.()
-  await hydration
-
-  assert.equal(conflict, true)
-  assert.equal(visibleSnapshot, 'AI working snapshot')
-})

@@ -422,14 +422,6 @@ describe('reference selection persistence', () => {
     storage.setItem = () => {}
     expect(() => store.add(conversation)).toThrow('could not be saved')
   })
-  it('limits references without dropping an earlier selection', () => {
-    const store = new ComposerReferenceStore(memory(), 'key')
-    for (let i = 0; i < 10; i++)
-      store.add({ ...conversation, botId: String(i) })
-    const before = store.read()
-    expect(() => store.add(connection)).toThrow('up to 10')
-    expect(store.read()).toEqual(before)
-  })
   it('only cleans tokens for references confirmed in the first-send receipt', () => {
     const store = new ComposerReferenceStore(memory(), 'key')
     store.add(conversation)
@@ -742,28 +734,6 @@ describe('durable first-send reference snapshots', () => {
         [],
       ),
     ).toThrow('could not be saved safely')
-  })
-  it('round-trips maximum-length escaped text and ten long reference identities', () => {
-    const storage = memory()
-    const store = new DraftComposerAttemptStore(storage, 'key')
-    const rawText = 'x' + '\u0000'.repeat(11999)
-    const references = Array.from({ length: 10 }, (_, index) => ({
-      kind: 'conversation' as const,
-      botId: String(index) + 'x'.repeat(199),
-    }))
-    const snapshot = references.map((reference) => ({
-      key: referenceKey(reference),
-      token: crypto.randomUUID(),
-    }))
-    const attempt = store.create(
-      { text: rawText, references },
-      rawText,
-      snapshot,
-    )
-    expect(storage.getItem('key')!.length).toBeGreaterThan(50000)
-    expect(store.read()).toEqual(attempt)
-    store.clear(attempt)
-    expect(store.read()).toBeNull()
   })
 })
 

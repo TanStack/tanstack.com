@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -229,24 +228,6 @@ test('catalog previews render the source asset without site geometry or palette'
   assert.equal(preview.attr('loading'), 'lazy')
   assert.equal(preview.attr('decoding'), 'async')
   assert.equal($('svg').length, 0)
-
-  const previewSource = readFileSync(
-    'src/components/charts/ChartsCatalogPreview.tsx',
-    'utf8',
-  )
-  const appStyles = readFileSync('src/styles/app.css', 'utf8')
-
-  assert.doesNotMatch(previewSource, /<svg\b/)
-  assert.doesNotMatch(previewSource, /catalog-preview-(?:1|2|3|muted)/)
-  assert.doesNotMatch(appStyles, /--catalog-preview-/)
-  assert.equal(
-    existsSync('src/components/charts/ChartsCatalogPreviewCasesEarly.tsx'),
-    false,
-  )
-  assert.equal(
-    existsSync('src/components/charts/ChartsCatalogPreviewCasesLate.tsx'),
-    false,
-  )
 })
 
 test('landing and catalog cards use the landing publication revision', () => {

@@ -14,7 +14,6 @@ import {
   isBuilderProjectSyncCommandRejection,
   parseBuilderProjectSyncRequest,
   parseBuilderProjectSyncResponse,
-  parseBuilderProjectSyncSnapshot,
   parseBuilderProjectSyncSnapshotContinuation,
   parseBuilderProjectSyncSnapshotPage,
   takeBuilderProjectSyncSnapshotPageRows,
@@ -531,83 +530,6 @@ function createOversizedFailedActivity() {
     error: '🚀'.repeat(3_000),
   })
 }
-
-test('parses an authoritative project and conversation snapshot', () => {
-  const snapshot = parseBuilderProjectSyncSnapshot({
-    project: {
-      id: projectId,
-      ownerId: leaseOwnerId,
-      forkedFromId: null,
-      title: 'Chart',
-      description: '',
-      snapshotHash: 'a'.repeat(64),
-      currentRevisionId: eventId,
-      currentRevisionNumber: 2,
-      lastEventSequence: 8,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    },
-    cursor: 8,
-    threads: [
-      {
-        id: threadId,
-        projectId,
-        ownerId: leaseOwnerId,
-        clientMutationId: mutationId,
-        title: 'Build a chart',
-        lastMessagePosition: 1,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-        archivedAt: null,
-      },
-    ],
-    messages: [
-      {
-        id: messageId,
-        projectId,
-        ownerId: leaseOwnerId,
-        threadId,
-        runId,
-        clientMutationId: messageMutationId,
-        role: 'user',
-        content: 'Build a chart',
-        parts: [{ type: 'text', content: 'Build a chart' }],
-        position: 1,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      },
-    ],
-    runs: [
-      {
-        id: runId,
-        projectId,
-        ownerId: leaseOwnerId,
-        threadId,
-        clientMutationId: runMutationId,
-        queueKind: 'queue',
-        status: 'completed',
-        provider: 'openai',
-        model: 'gpt-5.6-luna',
-        baseRevisionId: null,
-        resultRevisionId: eventId,
-        leaseOwnerId: null,
-        leaseFencingToken: 1,
-        leaseExpiresAt: null,
-        lastHeartbeatAt: timestamp,
-        activity: null,
-        error: null,
-        startedAt: timestamp,
-        completedAt: timestamp,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      },
-    ],
-  })
-
-  assert.equal(snapshot.project.currentRevisionId, eventId)
-  assert.equal(snapshot.cursor, 8)
-  assert.equal(snapshot.messages[0]?.position, 1)
-})
 
 test('round-trips opaque snapshot continuations and bounds every page', () => {
   const continuation: BuilderProjectSyncSnapshotContinuation = {

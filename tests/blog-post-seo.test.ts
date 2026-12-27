@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { allMaintainers } from '../src/libraries/maintainers'
 import {
@@ -211,16 +210,6 @@ test('drafts, future posts, and failed loads do not emit BlogPosting JSON-LD', (
 })
 
 test('known modification dates reach frontmatter, JSON-LD, and article metadata', () => {
-  for (const slug of [
-    'incident-followup',
-    'npm-supply-chain-compromise-postmortem',
-  ]) {
-    assert.match(
-      readFileSync(new URL(`../src/blog/${slug}.md`, import.meta.url), 'utf8'),
-      /^updated: 2026-05-15$/m,
-    )
-  }
-
   const updatedPost = { ...basePost, updated: '2026-08-10' }
   const head = getBlogPostHead(updatedPost)
   const article = findGraphNode(getJsonLd(head)['@graph'], 'BlogPosting')

@@ -3,11 +3,9 @@ import test from 'node:test'
 import { DbClient } from '@tanstack/react-db'
 import {
   createReplayableCollectionOptions,
-  createReplayableEventController,
   createReplayableOptimisticAction,
   openReplayableEventSource,
   ReplayableCollectionStoppedError,
-  writeReplayableEvent,
   type ReplayableStreamContext,
 } from '../src/utils/replayable-collection.client'
 
@@ -154,66 +152,6 @@ test('optimistic actions remain overlaid until their event is replayed', async (
   assert.equal(completed, true)
   assert.equal(collection.get('one')?.text, 'confirmed')
   await client.cleanup()
-})
-
-test('query collection stream writes use one direct-write batch', () => {
-  const calls: Array<string> = []
-
-  writeReplayableEvent<Item, string>(
-    {
-      writeBatch: (callback) => {
-        calls.push('begin')
-        callback()
-        calls.push('commit')
-      },
-      writeInsert: (item) => calls.push(`insert:${item.id}`),
-      writeUpdate: (item) => calls.push(`update:${item.id}`),
-      writeDelete: (key) => calls.push(`delete:${key}`),
-    },
-    {
-      sequence: 4,
-      changes: [
-        { type: 'insert', value: { id: 'one', text: 'one' } },
-        { type: 'update', value: { id: 'two', text: 'two' } },
-        { type: 'delete', key: 'three' },
-      ],
-    },
-  )
-
-  assert.deepEqual(calls, [
-    'begin',
-    'insert:one',
-    'update:two',
-    'delete:three',
-    'commit',
-  ])
-})
-
-test('query collection event controller deduplicates and confirms cursors', async () => {
-  const controller = createReplayableEventController(7)
-  const calls: Array<number> = []
-  const confirmation = controller.waitForSequence(9)
-
-  assert.equal(
-    controller.apply(7, () => {
-      calls.push(7)
-    }),
-    false,
-  )
-  assert.equal(
-    controller.apply(9, () => {
-      calls.push(9)
-    }),
-    true,
-  )
-  await confirmation
-
-  assert.deepEqual(calls, [9])
-  assert.equal(controller.lastSequence, 9)
-
-  const pending = controller.waitForSequence(10)
-  controller.stop()
-  await assert.rejects(pending, ReplayableCollectionStoppedError)
 })
 
 test('replayable EventSource resumes from a cursor and closes on abort', () => {

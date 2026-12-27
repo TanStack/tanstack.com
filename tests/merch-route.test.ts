@@ -11,10 +11,3 @@ test('/merch permanently redirects to the Shopify shop', () => {
   assert.match(source, /redirect\(\{\s*to:\s*'\/shop'/)
   assert.match(source, /statusCode:\s*308/)
 })
-
-test('/merch no longer sends shoppers to Cotton Bureau or Sticker Mule', () => {
-  assert.equal(/cottonbureau/i.test(source), false)
-  assert.equal(/stickermule/i.test(source), false)
-  assert.equal(/sold at cost/i.test(source), false)
-  assert.equal(/no profit/i.test(source), false)
-})

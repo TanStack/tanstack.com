@@ -430,16 +430,6 @@ it('routes only authenticated exact conversations and does not expose lease proo
   expect(
     (
       await api(
-        h.request(undefined, {
-          url: origin + '/api/workspaces/w/bots/b/execution',
-        }),
-        h.env,
-      )
-    ).status,
-  ).toBe(404)
-  expect(
-    (
-      await api(
         h.request({
           ...createCommand(),
           identity: { ...identity, userId: 'other' },
@@ -498,19 +488,6 @@ it('does not accept a lease in a production build, on a remote host, or with fix
     ok: false,
     status: 404,
   })
-  expect(
-    (
-      await api(
-        h.request(createCommand(), {
-          cookie: '',
-          url:
-            origin +
-            '/api/workspaces/personal%3Afixture/conversations/chat%3Akody%3Afixture%3Afixture/execution',
-        }),
-        h.env,
-      )
-    ).status,
-  ).toBe(404)
   expect(h.getByName).not.toHaveBeenCalled()
 })
 

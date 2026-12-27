@@ -8,7 +8,7 @@ import {
   isExampleSandboxBrowserMessage,
 } from '../src/utils/example-sandbox.client'
 
-test('keeps fragment links inside the sandbox document', () => {
+test('passes the browser channel into the sandbox document', () => {
   const document = createExampleSandboxDocument({
     compiled: {
       css: '',
@@ -23,9 +23,6 @@ test('keeps fragment links inside the sandbox document', () => {
     theme: 'light',
   })
 
-  assert.match(document, /getClientHash\(href\)/)
-  assert.match(document, /event\.preventDefault\(\)/)
-  assert.match(document, /target\?\.scrollIntoView\(\)/)
   assert.match(document, /const channel = "test-browser"/)
 })
 

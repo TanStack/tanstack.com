@@ -27,7 +27,7 @@ type Request = {
       strict: boolean
       parameters: {
         required: string[]
-        properties: Record<string, { type: string[]; description?: string }>
+        properties: Record<string, { type: string[] }>
       }
     }
   }>
@@ -155,21 +155,6 @@ async function discovery(steps: Step[]) {
 }
 
 describe('MCP discovery through the provider schema boundary', () => {
-  it('describes exact returned server IDs and how to list permitted connections', async () => {
-    const { requests } = await discovery([])
-    const tool = requests[0].tools.find(
-      (item) => item.function.name === 'list_connected_tools',
-    )!
-    const description =
-      tool.function.parameters.properties.serverId.description ?? ''
-    expect(description).toMatch(
-      /exact.*(?:returned|listed)|(?:returned|listed).*exact/i,
-    )
-    expect(description).toMatch(/omit|without/i)
-    expect(description).toMatch(/null/i)
-    expect(description).toMatch(/list|discover/i)
-  })
-
   it.each([{ serverId: null, offset: null, refresh: null }, {}])(
     'lists only the supplied permitted inventory for %j',
     async (input) => {

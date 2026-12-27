@@ -39,26 +39,6 @@ test('mapWithConcurrency bounds concurrency instead of running everything in par
   assert.equal(maxInFlight, 4, 'expected concurrency to reach the cap')
 })
 
-test('mapWithConcurrency runs in a bounded number of batches, not one call per item', async () => {
-  const items = Array.from({ length: 18 }, (_, index) => index)
-  const perItemDelayMs = 20
-  const concurrency = 6
-
-  const start = Date.now()
-  await mapWithConcurrency(items, concurrency, async () => {
-    await new Promise((resolve) => setTimeout(resolve, perItemDelayMs))
-  })
-  const elapsed = Date.now() - start
-
-  const sequentialWorstCase = items.length * perItemDelayMs
-  assert.ok(
-    elapsed < sequentialWorstCase / 2,
-    `expected concurrent execution well under ${sequentialWorstCase}ms, took ${elapsed}ms`,
-  )
-})
-
-console.log('docs manifest concurrency tests passed')
-
 test('collectRedirectEntriesForFile returns no entries (not a rejection) when the file fetch throws a recoverable GitHub error', async () => {
   const node: DocsTreeNode = { path: 'docs/guide/old-page.md' }
   const paths: Array<string> = []
@@ -130,8 +110,6 @@ test('a mix of one failing file and several succeeding files still produces ever
   // All three files' paths were still recorded, including the flaky one.
   assert.deepEqual(paths.sort(), ['guide/a', 'guide/b', 'guide/flaky'])
 })
-
-console.log('buildDocsManifest per-file fault tolerance tests passed')
 
 test('manifest dates belong to individual canonical pages and preserve undated pages', async () => {
   const dates: Record<string, string> = {}

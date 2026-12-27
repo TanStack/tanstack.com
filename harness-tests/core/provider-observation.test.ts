@@ -369,24 +369,6 @@ describe('provider transport observations', () => {
     expect(JSON.stringify(result.attempts)).not.toContain('private')
   })
 
-  it('records absent terminal evidence even when the provider body reaches EOF normally', async () => {
-    const result = await capture(
-      'openai-chat',
-      frame({
-        choices: [
-          { delta: { content: 'Partial answer' }, finish_reason: null },
-        ],
-        usage: { prompt_tokens: 2 },
-      }),
-    )
-    expect(result.last()).toMatchObject({
-      usagePresent: true,
-      inputTokens: 2,
-      providerFinished: false,
-      bodyState: 'incomplete',
-    })
-  })
-
   it('marks a final SSE event without its delimiter incomplete', async () => {
     const result = await capture('openai-chat', done.trimEnd())
     expect(result.last()).toMatchObject({

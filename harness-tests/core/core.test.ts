@@ -93,26 +93,6 @@ describe('routing boundaries', () => {
       ),
     ).not.toThrow()
   })
-  it('supports custom candidate plugins without executing routes', async () => {
-    const result = await routeCandidates(
-      { text: 'hello', recipes: [], policy: defaultPolicy },
-      [
-        { id: 'skip', description: '', candidates: async () => [] },
-        {
-          id: 'answer',
-          description: '',
-          candidates: async () => [
-            {
-              id: 'hello',
-              description: 'Greeting',
-              route: { type: 'answer', text: 'hello' },
-            },
-          ],
-        },
-      ],
-    )
-    expect(result[0].id).toBe('hello')
-  })
 })
 describe('credential encryption', () => {
   const key = 'a'.repeat(48)

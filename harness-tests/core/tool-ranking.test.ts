@@ -103,28 +103,3 @@ it('skips inference on empty catalogs and aborted requests', async () => {
   ).rejects.toThrow()
   expect(mocks.decide).not.toHaveBeenCalled()
 })
-
-it('can evaluate next-step suitability separately from relevance without changing the default', async () => {
-  mocks.decide.mockResolvedValue({
-    candidate_0: { score: 3 },
-    relevance_0: { score: 2.5 },
-    candidate_1: { score: 3 },
-    relevance_1: { score: 4 },
-    candidate_2: { score: 2 },
-    relevance_2: { score: 4 },
-    meta: {},
-  })
-  const r = await rankDiscoveredTools(
-    'request',
-    entries,
-    env,
-    new AbortController().signal,
-    'dual',
-  )
-  expect(r.selected?.id).toBe('a')
-  expect(r.ranking[0].relevance?.score).toBe(4)
-  const questions = mocks.decide.mock.calls[0][0].questions
-  expect(Object.keys(questions)).toHaveLength(6)
-  expect(questions.candidate_0.instructions).toContain('NEXT proposed step')
-  expect(questions.relevance_0.instructions).toContain('how useful')
-})

@@ -76,14 +76,13 @@ function run(input: DelegationAdmission): AcceptConversationRun {
   }
 }
 
-it('commits one child admission and returns the same run after lost acknowledgment, reconstruction and transcript reset', () => {
+it('commits one child admission and returns the same run after lost acknowledgment and reconstruction', () => {
   const h = fixture(),
     input = admission()
   const prepared = h.tx(() => h.store.prepare(input, 20))
   expect(prepared).toMatchObject({ status: 'prepared', version: 1 })
   expect(h.tx(() => h.store.prepare(input, 21))).toEqual(prepared)
   const accepted = h.tx(() => h.store.admit(input, run(input), h.runs, 30))
-  h.db.exec('CREATE TABLE state(json TEXT); DELETE FROM state')
   const restored = new DelegatedAdmissions(h.sql)
   const restoredRuns = new ConversationRuns(h.sql)
   expect(

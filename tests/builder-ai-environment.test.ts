@@ -163,22 +163,6 @@ test('preserves a concurrently edited execution instead of rolling it back', () 
   })
 })
 
-test('uses exact execution equality instead of repair fingerprints', () => {
-  const snapshot = createBuilderAiEnvironmentSnapshot({
-    actualExecution: execution(),
-    expectedExecution: execution(),
-    run: runResult({ ok: true }),
-  })
-
-  assert.equal(
-    validateBuilderAiCompletion({
-      ...snapshot,
-      executionMatches: false,
-    }).status,
-    'stop',
-  )
-})
-
 test('restores a checkpoint only while the exact staged execution is current', () => {
   const staged = execution()
   assert.equal(

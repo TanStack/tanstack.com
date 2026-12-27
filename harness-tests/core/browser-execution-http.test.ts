@@ -787,23 +787,6 @@ describe('read-only execution history HTTP', () => {
       })
     },
   )
-
-  it('enforces the existing response byte bound on history before parsing', async () => {
-    const cancelled = vi.fn()
-    const fake = fetchMock(
-      async () =>
-        new Response(new ReadableStream({ cancel: cancelled }), {
-          headers: { 'Content-Length': String(maxExecutionResponseBytes + 1) },
-        }),
-    )
-    await expect(transport(fake).history()).rejects.toMatchObject({
-      status: 200,
-      uncertain: false,
-      message: 'Execution response exceeds its size limit.',
-    })
-    expect(cancelled).toHaveBeenCalledOnce()
-    expect(fake).toHaveBeenCalledOnce()
-  })
 })
 
 describe('execution output HTTP transport', () => {

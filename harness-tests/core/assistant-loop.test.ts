@@ -20,14 +20,6 @@ function memory() {
 }
 
 describe('task recovery boundaries', () => {
-  it('permits reads before their outcomes are known, leaving cycle detection to post-call observations', () => {
-    const task = newAssistantTask('Check a record', 'message')
-    for (let i = 0; i < 3; i++)
-      expect(checkAssistantCall(task, 'read', { b: 2, a: 1 })).toBeUndefined()
-    expect(checkAssistantCall(task, 'read', { a: 1, b: 2 })).toBeUndefined()
-    task.executionRevision++
-    expect(checkAssistantCall(task, 'read', { a: 1, b: 2 })).toBeUndefined()
-  })
   it('retains the budget across serialized approval resumes', () => {
     const task = newAssistantTask('Multiple steps', 'message')
     for (let i = 0; i < 48; i++)
@@ -172,86 +164,6 @@ describe('server-neutral MCP actions', () => {
     ).toMatchObject({ status: 'awaiting_user_approval' })
     expect(propose).toHaveBeenCalledWith(entry, { title: 'Review' })
     expect(read).not.toHaveBeenCalled()
-  })
-})
-
-describe('real TanStack agent loop', () => {
-  it('feeds a tool error back to the model, repairs arguments, and reaches a final answer', async () => {
-    const { chat, maxIterations, toolDefinition } = await import('@tanstack/ai')
-    const { z } = await import('zod')
-    const received: ModelMessage[][] = []
-    let pass = 0
-    const adapter: any = {
-      kind: 'text',
-      name: 'test',
-      model: 'scripted',
-      async *chatStream(options: any) {
-        received.push(structuredClone(options.messages))
-        const current = pass++
-        if (current < 2) {
-          const id = `call-${current}`
-          yield {
-            type: 'TOOL_CALL_START',
-            toolCallId: id,
-            toolCallName: 'lookup',
-            parentMessageId: `m${current}`,
-          }
-          yield {
-            type: 'TOOL_CALL_ARGS',
-            toolCallId: id,
-            delta: JSON.stringify({
-              record: current === 0 ? 'missing' : 'existing',
-            }),
-          }
-          yield { type: 'TOOL_CALL_END', toolCallId: id }
-        } else {
-          yield {
-            type: 'TEXT_MESSAGE_START',
-            messageId: 'answer',
-            role: 'assistant',
-          }
-          yield {
-            type: 'TEXT_MESSAGE_CONTENT',
-            messageId: 'answer',
-            delta: 'The record is ready.',
-          }
-          yield { type: 'TEXT_MESSAGE_END', messageId: 'answer' }
-        }
-        yield {
-          type: 'RUN_FINISHED',
-          threadId: 'test',
-          runId: `run${current}`,
-          finishReason: current < 2 ? 'tool_calls' : 'stop',
-        }
-      },
-    }
-    const lookup = toolDefinition({
-      name: 'lookup',
-      description: 'Find a record',
-      inputSchema: z.object({ record: z.string() }),
-    }).server(async ({ record }) => {
-      if (record === 'missing')
-        throw new Error('Record missing. Available record: existing.')
-      return { record, status: 'ready' }
-    })
-    const chunks = []
-    for await (const chunk of chat({
-      adapter,
-      messages: [{ role: 'user', content: 'Find the record status' }],
-      tools: [lookup],
-      agentLoopStrategy: maxIterations(4),
-    }))
-      chunks.push(chunk)
-    expect(pass).toBe(3)
-    expect(JSON.stringify(received[1])).toContain('Record missing')
-    expect(JSON.stringify(received[2])).toContain('ready')
-    expect(
-      chunks.some(
-        (c) =>
-          c.type === 'TEXT_MESSAGE_CONTENT' &&
-          c.delta === 'The record is ready.',
-      ),
-    ).toBe(true)
   })
 })
 

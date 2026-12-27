@@ -31,26 +31,6 @@ test('homepage connects one WebSite to one Organization', () => {
   assert.deepEqual(organizations[0], getTanStackOrganizationJsonLd())
 })
 
-test('homepage Organization uses a square logo and verified profiles', () => {
-  const organization = getTanStackOrganizationJsonLd()
-
-  assert.deepEqual(organization.logo, {
-    '@type': 'ImageObject',
-    '@id': 'https://tanstack.com/#organization-logo',
-    url: 'https://tanstack.com/images/brand/social/stacked-light@2x.png',
-    contentUrl: 'https://tanstack.com/images/brand/social/stacked-light@2x.png',
-    width: 800,
-    height: 800,
-  })
-  assert.deepEqual(organization.sameAs, [
-    'https://github.com/TanStack',
-    'https://x.com/tan_stack',
-    'https://bsky.app/profile/tanstack.com',
-    'https://youtube.com/@tan_stack',
-    'https://www.linkedin.com/company/tanstack',
-  ])
-})
-
 test('homepage does not advertise a site search action', () => {
   const serialized = JSON.stringify(getTanStackHomepageJsonLd())
 

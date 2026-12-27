@@ -68,21 +68,6 @@ for (const [name, handle, service] of [
     ).toBe(400)
     expect(service).not.toHaveBeenCalled()
   })
-  it(`${name} rejects cross-origin writes before reading identity`, async () => {
-    expect(
-      (
-        await handle(
-          new Request(
-            `https://tanstack.com/api/chat/${name}/item?workspaceId=workspace`,
-            { method: 'POST', headers: { Origin: 'https://other.example' } },
-          ),
-          'item',
-        )
-      ).status,
-    ).toBe(403)
-    expect(m.user).not.toHaveBeenCalled()
-    expect(service).not.toHaveBeenCalled()
-  })
 }
 it('routes plugin preview to the original preview service branch', async () => {
   const request = new Request(

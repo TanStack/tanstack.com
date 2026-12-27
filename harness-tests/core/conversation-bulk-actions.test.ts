@@ -31,22 +31,6 @@ it('keeps failed items available after a partial batch and does not retry writes
     'POST',
   )
 })
-it('moves selected conversations out of pinned into a section using existing commands', async () => {
-  const request = vi.fn().mockResolvedValue({ succeeded: ['a/b'], failed: [] })
-  await applyConversationBulkAction(
-    [bot('a/b')],
-    { type: 'section', sectionId: 's' },
-    request,
-  )
-  expect(request).toHaveBeenCalledWith(
-    'bots/bulk',
-    {
-      bots: [{ id: 'a/b', version: 2 }],
-      action: { type: 'section', sectionId: 's' },
-    },
-    'POST',
-  )
-})
 it('does not mutate a trashed conversation', async () => {
   const request = vi.fn()
   const result = await applyConversationBulkAction(

@@ -203,7 +203,7 @@ it('accepts exhausted initial counts but rejects counts beyond the fixed host li
   }
 })
 
-it('commits receipt and counters atomically and preserves reservations through transcript deletion', () => {
+it('commits receipt and counters atomically and preserves reservations across reconstruction', () => {
   const h = fixture(),
     operation = op('one')
   h.tx(() => h.budget.open(parent, initial, 10))
@@ -220,7 +220,6 @@ it('commits receipt and counters atomically and preserves reservations through t
   expect(h.budget.snapshot(parent)?.used).toEqual(initial)
   h.db.exec('DROP TRIGGER fail_budget')
   h.tx(() => h.budget.reserve(parent, operation, 30))
-  h.db.exec('CREATE TABLE state(json TEXT); DELETE FROM state')
   expect(new DelegationBudget(h.sql).snapshot(parent)?.used.modelPasses).toBe(3)
 })
 

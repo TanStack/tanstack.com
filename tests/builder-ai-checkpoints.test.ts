@@ -284,10 +284,6 @@ test('builder AI checkpoints deduplicate, roll back, and stay LRU bounded', asyn
 
     const storedIndex = Array.from(localStorage.values.values()).join('\n')
     assert.doesNotMatch(storedIndex, /apiKey|transcript|toolCall|rawBody/)
-    assert.deepEqual(
-      await loadBuilderAiCheckpoint('builder-1:thread-1', 'turn-1'),
-      firstExecution,
-    )
 
     const loaded = await loadBuilderAiCheckpoint('builder-1:thread-1', 'turn-1')
     assert.ok(loaded)

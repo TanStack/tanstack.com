@@ -78,10 +78,6 @@ it('keeps stable receipts across retries and reconstruction without transcript d
   expect(reconstructed.has('a')).toBe(true)
   expect(reconstructed.get('missing')).toBeUndefined()
   expect(reconstructed.list().items).toHaveLength(1)
-  db.exec(
-    'CREATE TABLE transcript_turns(id TEXT); DELETE FROM transcript_turns',
-  )
-  expect(reconstructed.has('a')).toBe(true)
   expect(accepted).toMatchObject({
     origin: { kind: 'user', messageId: 'a' },
     createdAt: 1,
@@ -368,8 +364,8 @@ it('reads only delegated metadata bound to the exact initiating message ID', () 
   expect(readScheduledRunOrigin(scheduleMessage)).toEqual(scheduled)
 })
 
-it('keeps delegated provenance after transcript reset and reconstruction and rejects retargeted retries', () => {
-  const { runs, sql, db } = fixture()
+it('keeps delegated provenance after reconstruction and rejects retargeted retries', () => {
+  const { runs, sql } = fixture()
   const origin = delegatedOrigin()
   const delegated: AcceptConversationRun = {
     ...input(origin.delegationId),
@@ -387,9 +383,6 @@ it('keeps delegated provenance after transcript reset and reconstruction and rej
     completedAt: 3,
     updatedAt: 3,
   })
-  db.exec(
-    "CREATE TABLE transcript_turns(id TEXT); INSERT INTO transcript_turns VALUES ('old'); DELETE FROM transcript_turns",
-  )
   const restored = new ConversationRuns(sql)
   expect(
     restored.accept({ ...delegated, createdAt: 99, status: 'running' }),

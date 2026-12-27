@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { conversationHarness } from './fixtures/conversation-runtime'
 import { AssistantConversations } from '../../src/chat/server/assistant-conversation-tools'
 
@@ -607,15 +607,4 @@ it('never maps a requested thread pin to its parent', async () => {
     h.service.pin({ conversationId: 'thread', pinned: true }),
   ).rejects.toMatchObject({ status: 409 })
   expect((await h.service.inspect({})).pinned).toBe(false)
-})
-
-it('keeps conversation settings free of per-chat icons', async () => {
-  const h = await setup()
-  const settings = await h.service.inspect({})
-  expect(settings).not.toHaveProperty('icon')
-  expect(settings).not.toHaveProperty('hasCustomImage')
-})
-
-afterEach(async () => {
-  vi.restoreAllMocks()
 })

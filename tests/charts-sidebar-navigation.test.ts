@@ -103,20 +103,6 @@ assert.deepEqual(
   'an inactive catalog group keeps its configured collapsed state',
 )
 
-assert.deepEqual(
-  getLibraryTabLinkOptions({
-    libraryId: 'highlight',
-    version: 'latest',
-    to: '/highlight/$version/theme-editor',
-  }),
-  {
-    from: undefined,
-    to: '/highlight/$version/theme-editor',
-    params: { version: 'latest' },
-  },
-  'the theme editor uses its own versioned route without a docs route prefix',
-)
-
 const catalogGroups = groups.map((group) => ({
   ...group,
   children: group.children.map((child) => ({

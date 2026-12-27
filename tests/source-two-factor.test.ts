@@ -41,7 +41,6 @@ const expected = { sub: 'user-1', request }
 
 test('R is base64url SHA-256 of client_id, redirect_uri and code_challenge', () => {
   assert.equal(request, 'zz5S5kNepxmZedPL9HL-uc9IXYM0QcdAimC8810WAXU')
-  assert.match(request, /^[A-Za-z0-9_-]{43}$/)
 })
 
 test('the interop vector matches the pinned signature', () => {

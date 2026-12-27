@@ -329,6 +329,36 @@ it('acknowledges read state for the authorized main conversation without opening
   expect(mocks.getByName).not.toHaveBeenCalled()
 })
 
+it.each([false, true])(
+  'wakes the workspace once after the read mark is stored, wake fails: %s',
+  async (fails) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const publish = vi.fn(async (_workspaceId: string) => {
+      if (fails) throw new Error('Workspace object unavailable')
+    })
+    const getByName = vi.fn(() => ({ publish }))
+    mocks.runtime.mockResolvedValue({ WORKSPACE_SYNC: { getByName } })
+    mocks.readVersion.mockResolvedValue(8)
+    const result = await handleConversationSend(
+      new Request(request().url, {
+        method: 'POST',
+        headers: { Origin: 'https://tanstack.com' },
+        body: JSON.stringify({ version: 8 }),
+      }),
+      'c',
+      'read',
+    )
+    expect(await result.json()).toEqual({ ok: true, readVersion: 8 })
+    expect(getByName).toHaveBeenCalledExactlyOnceWith('personal:user')
+    expect(publish).toHaveBeenCalledExactlyOnceWith('personal:user')
+    expect(mocks.mark.mock.invocationCallOrder[0]).toBeLessThan(
+      publish.mock.invocationCallOrder[0],
+    )
+    expect(error).toHaveBeenCalledTimes(fails ? 1 : 0)
+    error.mockRestore()
+  },
+)
+
 it('passes bounded navigation cursors and epochs to original transcript navigation', async () => {
   mocks.navigation.mockResolvedValue({ ok: true, page: { turns: [] } })
   const result = await handleConversationRead(

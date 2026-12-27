@@ -86,7 +86,10 @@ export async function readConversationReadVersion(
 /** One persisted latest-value outbox. Conditional updates reject stale deliveries. */
 export class BotActivityOutbox {
   private flushing?: Promise<void>
-  constructor(private sql: SqlStorage) {
+  constructor(
+    private sql: SqlStorage,
+    private onWritten?: () => void,
+  ) {
     sql.exec(
       'CREATE TABLE IF NOT EXISTS activity_outbox (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL, json TEXT NOT NULL)',
     )
@@ -125,6 +128,7 @@ export class BotActivityOutbox {
        WHERE c.bot_id=${identity.botId} AND b.workspace_id=${identity.workspaceId} AND c.user_id=${identity.userId} AND
        ((${identity.conversationId ?? null}::text IS NOT NULL AND c.id=${identity.conversationId ?? null}) OR (${identity.conversationId ?? null}::text IS NULL AND EXISTS(SELECT 1 FROM chat_conversation_mains main WHERE main.conversation_id=c.id AND main.bot_id=c.bot_id AND main.user_id=c.user_id)))
        ON CONFLICT(conversation_id) DO UPDATE SET status=excluded.status,activity_at=excluded.activity_at,event_version=excluded.event_version,preview=excluded.preview,message_count=excluded.message_count,queued_count=excluded.queued_count,queue_paused=excluded.queue_paused WHERE excluded.event_version>chat_conversation_activity.event_version AND chat_conversation_activity.bot_id=excluded.bot_id AND chat_conversation_activity.user_id=excluded.user_id`)
+      this.onWritten?.()
       this.sql.exec(
         'DELETE FROM activity_outbox WHERE id=1 AND version=?',
         row.version,

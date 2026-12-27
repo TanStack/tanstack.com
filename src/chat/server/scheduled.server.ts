@@ -2,7 +2,7 @@ import { getHostRuntimeEnv } from '~/server/runtime/host.server'
 import { recoverWorkspaceSync } from './workspace-sync'
 import type { WorkspaceSyncEnvironment } from './workspace-sync'
 
-function isSyncNamespace(
+export function isSyncNamespace(
   value: unknown,
 ): value is NonNullable<WorkspaceSyncEnvironment['WORKSPACE_SYNC']> {
   return (

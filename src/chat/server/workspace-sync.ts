@@ -249,17 +249,20 @@ export class WorkspaceSyncPublisher {
   }
 }
 
+/** Returns false when the publish failed, so a caller can wake again later. */
 export async function wakeWorkspaceSync(
   env: Pick<WorkspaceSyncEnvironment, 'WORKSPACE_SYNC'>,
   workspaceId: string,
 ) {
-  if (!env.WORKSPACE_SYNC) return // Unit fixtures without Cloudflare bindings.
+  if (!env.WORKSPACE_SYNC) return true // Unit fixtures without Cloudflare bindings.
   try {
     await env.WORKSPACE_SYNC.getByName(workspaceId).publish(workspaceId)
+    return true
   } catch {
     console.error(
       JSON.stringify({ event: 'workspace_sync_publish_failed', workspaceId }),
     )
+    return false
   }
 }
 export async function recoverWorkspaceSync(

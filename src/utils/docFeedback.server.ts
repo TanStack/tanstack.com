@@ -2,7 +2,6 @@ import { db } from '~/db/client'
 import { docFeedback, type DocFeedbackStatus } from '~/db/schema'
 import { and, eq, gte, sql } from 'drizzle-orm'
 import { requireCapability } from './auth.server'
-import { getEffectiveCapabilities } from './capabilities.server'
 import { sha256Hex } from './hash'
 import { calculatePoints } from './docFeedback.shared'
 
@@ -32,16 +31,6 @@ export function generateBlockSelector(
  * Generate SHA-256 hash of block content for drift detection
  */
 export const generateContentHash = sha256Hex
-
-/**
- * Check if the user can moderate feedback (has moderate-feedback or admin capability)
- */
-export async function canModerateFeedback(userId: string): Promise<boolean> {
-  const capabilities = await getEffectiveCapabilities(userId)
-  return (
-    capabilities.includes('moderate-feedback') || capabilities.includes('admin')
-  )
-}
 
 /**
  * Get user's total approved feedback points

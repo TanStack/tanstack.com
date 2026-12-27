@@ -3,6 +3,7 @@ import {
   fetchRepoFile,
   isRecoverableGitHubContentError,
 } from './documents.server'
+import { readForPage } from './github-page-reads.server'
 import { docsNavTabIds, type DocsNavTabId } from './docsNavTabs'
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseHeaders } from '@tanstack/react-start/server'
@@ -101,7 +102,9 @@ export const getTanstackDocsConfig = createServerFn({ method: 'GET' })
       let config: string | null
 
       try {
-        config = await fetchRepoFile(repo, branch, `${docsRoot}/config.json`)
+        config = await readForPage(() =>
+          fetchRepoFile(repo, branch, `${docsRoot}/config.json`),
+        )
       } catch (error) {
         if (!isRecoverableGitHubContentError(error)) {
           throw error

@@ -142,6 +142,10 @@ const loadGitHubContentCacheServerModule = createServerOnlyFn(
   () => import('./github-content-cache.server'),
 )
 
+const loadGitHubPageReadsServerModule = createServerOnlyFn(
+  () => import('./github-page-reads.server'),
+)
+
 const loadGitHubExampleServerModule = createServerOnlyFn(
   () => import('./github-example.server'),
 )
@@ -469,7 +473,10 @@ export const fetchDocs = createServerFn({ method: 'GET' })
   .validator(repoFileInput)
   .handler(async ({ data }: { data: RepoFileRequest }) => {
     const { repo, branch, filePath } = data
-    const result = await readRepoFileOrFallback(repo, branch, filePath)
+    const { readForPage } = await loadGitHubPageReadsServerModule()
+    const result = await readForPage(() =>
+      readRepoFileOrFallback(repo, branch, filePath),
+    )
 
     if (!result.file) {
       throw notFound()

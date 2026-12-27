@@ -8,7 +8,7 @@ import { hash } from './crypto'
 import { kodyCall } from './kody'
 import { kodyInternalReadArgs } from './kody-internal-read'
 import { KODY_INVENTORY_CODE } from './discovery-integrations/kody-inventory'
-import { currentKodyReferences } from './kody-reference-catalog'
+import { refreshStaleKodyReferences } from './kody-reference-catalog'
 import { KodySkillCatalog } from './kody-skill-catalog'
 
 const probeInterval = 60_000
@@ -240,14 +240,8 @@ export async function syncKodyAccount(
     return pending
   }
   const results = await Promise.allSettled([
-    currentKodyReferences(
-      env,
-      scope,
-      { ...options, query: '' },
-      signal,
-      sharedCall,
-    ),
-    new KodySkillCatalog(env, scope, sharedCall).list(''),
+    refreshStaleKodyReferences(env, scope, options, signal, sharedCall),
+    new KodySkillCatalog(env, scope, sharedCall).ready(),
   ])
   for (const [index, result] of results.entries())
     if (result.status === 'rejected')

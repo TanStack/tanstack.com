@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { ProductPage } from './shop.products.$handle'
+import { ProductPage } from '~/components/shop/ProductPage'
 import { getProduct } from '~/utils/shop.functions'
 import { shopifyImageUrl } from '~/utils/shopify-format'
 import { seo } from '~/utils/seo'

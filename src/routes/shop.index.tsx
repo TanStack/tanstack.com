@@ -1,10 +1,7 @@
 import * as React from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import {
-  ShopBrowsePage,
-  loadShopBrowsePage,
-  shopBrowseSearchSchema,
-} from './-shop-browse'
+import { ShopBrowsePage, loadShopBrowsePage } from './-shop-browse'
+import { shopBrowseSearchSchema } from './-shop-browse-search'
 import { seo } from '~/utils/seo'
 
 const PRODUCT_DRAWER_EXIT_MS = 420

@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { runWithHostRuntimeEnv } from '../src/server/runtime/host.server'
 import {
   getCachedLibraryNpmStatsSummary,
   getHomepageNpmStatsSummary,
+  refreshHomepageNpmStatsSummary,
   resetHomepageNpmStatsForTest,
   type HomepageNpmStatsSummary,
 } from '../src/utils/homepage-npm-stats.server'
+import { addUtcDays } from '../src/utils/npm-download-ranges'
 import { createMockR2Bucket } from './github-cache-test-utils'
 
 const KEY = 'homepage-npm-stats/v1/tanstack.json'
@@ -76,6 +80,8 @@ async function withStores(
           return entries.get(request.url)?.clone()
         },
         async put(request: Request, response: Response) {
+          // Storing download chunks here would hide what the refresh keeps.
+          if (request.url !== EDGE_URL) return
           counts.edgeWrites += 1
           entries.set(request.url, response.clone())
         },
@@ -97,6 +103,9 @@ async function withStores(
       counts.r2Reads += 1
       if (failReads) throw new Error('R2 unavailable')
       return mock.bucket.get(key)
+    },
+    async put(...args: Parameters<typeof mock.bucket.put>) {
+      return args[0] === KEY ? mock.bucket.put(...args) : null
     },
   }
   resetHomepageNpmStatsForTest()
@@ -158,5 +167,66 @@ test('a fresh edge copy does not read R2', async (t) => {
   await withStores(t, { edge: fresh, r2: fresh }, async ({ counts }) => {
     assert.deepEqual(await getHomepageNpmStatsSummary(), fresh)
     assert.deepEqual(counts, { r2Reads: 0, edgeWrites: 0 })
+  })
+})
+
+test('a refresh sums batches without keeping every daily series in memory', async (t) => {
+  setFlagsFromString('--expose_gc')
+  const gc: () => void = runInNewContext('gc')
+  const packageCount = 200
+  let heapBefore = 0
+  let heapGrowth = 0
+  let downloadRequests = 0
+  const originalFetch = globalThis.fetch
+  t.after(() => {
+    globalThis.fetch = originalFetch
+  })
+  // Cache misses log a missing DATABASE_URL here.
+  t.mock.method(console, 'error', () => {})
+
+  await withStores(t, {}, async () => {
+    // t.mock.method would keep every response, and with it the memory.
+    globalThis.fetch = async (input) => {
+      assert.ok(typeof input === 'string')
+      if (input.includes('/-/org/')) {
+        return Response.json(
+          Object.fromEntries(
+            Array.from({ length: packageCount }, (_, index) => [
+              `@tanstack/memory-test-${index}`,
+              'write',
+            ]),
+          ),
+        )
+      }
+
+      downloadRequests += 1
+      if (downloadRequests % 200 === 0) {
+        gc()
+        heapGrowth = Math.max(
+          heapGrowth,
+          process.memoryUsage().heapUsed - heapBefore,
+        )
+      }
+
+      const [, from, to] = input.match(/range\/([^:]+):([^/]+)\//) ?? []
+      const downloads: Array<{ day: string; downloads: number }> = []
+      for (let day = from; day <= to; day = addUtcDays(day, 1)) {
+        downloads.push({ day, downloads: 1 })
+      }
+      return Response.json({ downloads })
+    }
+
+    gc()
+    heapBefore = process.memoryUsage().heapUsed
+    const summary = await refreshHomepageNpmStatsSummary()
+
+    // The range is January 10, 2015 through December 23, 2026.
+    assert.equal(summary.totalDownloads, summary.totalPackageCount * 4366)
+    assert.equal(summary.weeklyDownloads, summary.weeklyPackageCount * 7)
+    t.diagnostic(`heap grew by ${heapGrowth >> 20} MB`)
+    assert.ok(
+      heapGrowth < 40 * 1024 * 1024,
+      `heap grew by ${Math.round(heapGrowth / 1024 / 1024)} MB`,
+    )
   })
 })

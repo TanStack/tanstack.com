@@ -59,6 +59,19 @@ function NpmStatsAdmin() {
           </Button>
         </div>
 
+        {refreshSummaryMutation.isError ? (
+          <p
+            role="alert"
+            className="mb-6 text-sm text-red-600 dark:text-red-400"
+          >
+            Refresh failed:{' '}
+            {/* A crashed Worker responds with Cloudflare's HTML error page. */}
+            {refreshSummaryMutation.error.message.trimStart().startsWith('<')
+              ? 'the server stopped before it finished. Check the Cloudflare logs.'
+              : refreshSummaryMutation.error.message}
+          </p>
+        ) : null}
+
         {homepageSummaryLoading ? (
           <div className="py-8 text-center text-gray-600 dark:text-gray-400">
             Loading NPM summary...

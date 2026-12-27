@@ -342,37 +342,30 @@ async function fetchPackageDownloads({
     return new Map<string, number>()
   }
 
-  const results = await mapWithConcurrency(
+  const packageDownloads = new Map<string, number>()
+
+  // Sum each batch as it finishes. Keeping every daily series until the end
+  // exceeds the 128 MB Worker memory limit.
+  await mapWithConcurrency(
     chunkPackageNames(uniquePackageNames),
     PACKAGE_BATCH_CONCURRENCY,
-    async (packageBatch) =>
-      fetchNpmDownloadsBulkData({
+    async (packageBatch) => {
+      const groups = await fetchNpmDownloadsBulkData({
         data: {
-          packageGroups: [
-            {
-              packages: packageBatch.map((name) => ({ name })),
-            },
-          ],
+          packageGroups: [{ packages: packageBatch.map((name) => ({ name })) }],
           startDate,
           endDate,
         },
-      }),
+      })
+
+      for (const pkg of groups.flatMap((group) => group.packages)) {
+        packageDownloads.set(
+          pkg.name,
+          pkg.downloads.reduce((total, point) => total + point.downloads, 0),
+        )
+      }
+    },
   )
-
-  const packageDownloads = new Map<string, number>()
-
-  for (const group of results.flat()) {
-    for (const pkg of group.packages) {
-      const downloads = pkg.downloads.reduce(
-        (downloadTotal, point) => downloadTotal + point.downloads,
-        0,
-      )
-      packageDownloads.set(
-        pkg.name,
-        (packageDownloads.get(pkg.name) ?? 0) + downloads,
-      )
-    }
-  }
 
   return packageDownloads
 }

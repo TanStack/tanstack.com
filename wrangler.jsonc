@@ -38,6 +38,8 @@
   ],
   "limits": {
     "cpu_ms": 300000,
+    // The npm stats refresh makes up to about 20,000 R2, cache and npm calls.
+    "subrequests": 50000,
   },
   "triggers": {
     "crons": ["* * * * *", "0 9 * * *", "0 */6 * * *"],

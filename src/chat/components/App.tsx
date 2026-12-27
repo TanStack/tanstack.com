@@ -19,6 +19,8 @@ import type { TurnOutcome } from '../core/message-navigation'
 import { SelectField } from './SelectField'
 import { deferredPanel } from './deferredPanel'
 import { useWorkspaceCollections } from './useWorkspaceCollections'
+import { fetchBootstrap } from '../client/bootstrap'
+import type { WorkspaceCollections } from '../client/workspace-collections'
 import { BotWorkspace, BotControls } from './BotWorkspace'
 import { ResizableSidebar } from './ResizableSidebar'
 import { useExecutionOwners } from './execution-context'
@@ -182,6 +184,8 @@ export type Bootstrap = {
     unknownRuns: number
   }
 }
+/** Everything the workspace stream does not deliver. */
+export type BootstrapAccount = Omit<Bootstrap, 'bots' | 'sections' | 'activity'>
 export type History = {
   workflowWorker?: {
     ownerConversationId: string
@@ -283,9 +287,10 @@ function WorkspaceApp({
     }
   }, [])
   const queryClient = useQueryClient()
+  const workspaceStore = useRef<WorkspaceCollections | undefined>(undefined)
   const bootstrap = useQuery({
     queryKey: ['bootstrap', workspaceId],
-    queryFn: () => api<Bootstrap>('bootstrap'),
+    queryFn: () => fetchBootstrap(api, workspaceStore.current),
     refetchInterval: 5 * 60_000,
     structuralSharing: (previous: unknown, incoming: unknown) =>
       mergeBootstrapOnboarding(
@@ -397,6 +402,7 @@ function WorkspaceApp({
     accessDenied ? undefined : bootstrap.data,
     bootstrap.dataUpdatedAt,
   )
+  workspaceStore.current = workspaceState.store
   const workspaceError =
     workspaceState.indexQuery.error ?? workspaceState.activityQuery.error
   const indexDenied =
@@ -523,6 +529,12 @@ function WorkspaceApp({
       workspaceState.store?.refresh(),
     ])
   }
+  // List changes from a send or a reply arrive through a live workspace stream.
+  const refreshAfterReply = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['bootstrap', workspaceId] }),
+      workspaceState.store?.refreshUnlessLive(),
+    ])
   const activityQuery = workspaceState.activityQuery
   const selectBot = (id: string) => {
     if (!data) return
@@ -1211,6 +1223,7 @@ function WorkspaceApp({
                     header={header}
                     developer={developer}
                     refresh={refresh}
+                    refreshAfterReply={refreshAfterReply}
                     focusAfterCreate={
                       composerFocus?.botId === selected.id
                         ? composerFocus.handoff

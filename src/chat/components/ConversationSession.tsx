@@ -227,6 +227,7 @@ export function ConversationSession({
   onOpenThread,
   developer,
   refresh,
+  refreshAfterReply,
   initialHistory,
   destination: resolvedDestination,
   focusAfterCreate,
@@ -246,6 +247,7 @@ export function ConversationSession({
   onOpenThread?: (thread: ThreadListItem, intent?: ThreadOpenIntent) => void
   developer: boolean
   refresh: () => Promise<unknown>
+  refreshAfterReply: () => Promise<unknown>
   onFork?: (messageId: string, conversationId?: string) => void
   onRetryReady: (
     target: { botId: string; conversationId: string },
@@ -387,7 +389,7 @@ export function ConversationSession({
             'Your request was sent. Review the later edits kept below before continuing.',
           )
         }
-        void refresh()
+        void refreshAfterReply()
         return true
       }
       const textCleared = clearSubmitted(payload.text)
@@ -395,7 +397,7 @@ export function ConversationSession({
       const referencesCleared = await references.clearSubmitted(
         envelope.referenceSelection,
       )
-      void refresh()
+      void refreshAfterReply()
       return textCleared && filesCleared && referencesCleared
     },
     destination,
@@ -627,10 +629,10 @@ export function ConversationSession({
     if (wasRunning.current && !busy) {
       // Native assistant actions can change workspace metadata through the same
       // service as the UI. Refresh after settling without disturbing queued writes.
-      void Promise.allSettled([savedFiles.refetch(), refresh()])
+      void Promise.allSettled([savedFiles.refetch(), refreshAfterReply()])
     }
     wasRunning.current = busy
-  }, [busy, savedFiles.refetch, refresh])
+  }, [busy, savedFiles.refetch, refreshAfterReply])
   const waiting =
     !!h.pendingTask ||
     h.approvals.some((a) => a.status === 'pending' || a.status === 'running')
@@ -1518,7 +1520,7 @@ export function ConversationSession({
                   retryFocus.current = undefined
                 }
                 setFinishedRetry(retryAttemptId)
-                void refresh()
+                void refreshAfterReply()
               }}
             />
           )}

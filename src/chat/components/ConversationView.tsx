@@ -57,6 +57,7 @@ type ViewProps = {
   detailsTrigger: RefObject<HTMLButtonElement | null>
   developer: boolean
   refresh: () => Promise<unknown>
+  refreshAfterReply: () => Promise<unknown>
   onFork?: (messageId: string, conversationId?: string) => void
   focusAfterCreate?: ComposerFocusHandoff
   embeddedThread?: ThreadSummary

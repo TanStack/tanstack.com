@@ -134,6 +134,18 @@ it('retains original pending bytes after a lost acknowledgement and restart', as
     durable.prepare('SELECT pending FROM viewers').get()!.pending,
   ).toBeNull()
 })
+it('keeps one stream for a workspace that is larger than the rotation limit', async () => {
+  state.bots[0].purpose = 'x'.repeat(1_100_000)
+  const first = await publisher.snapshot('w', 'one')
+  for (const version of [1, 2]) {
+    revision++
+    state.bots[0].purpose = `Version ${version}`
+    expect(await publisher.snapshot('w', 'one')).toMatchObject({
+      generation: first?.generation,
+      version,
+    })
+  }
+})
 it('serializes concurrent snapshots into one published version', async () => {
   const results = await Promise.all(
     Array.from({ length: 8 }, () => publisher.snapshot('w', 'one')),

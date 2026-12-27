@@ -42,8 +42,12 @@ export async function handleBootstrap(request: Request): Promise<Response> {
       GUM_DEV_EXECUTION: read('GUM_DEV_EXECUTION'),
       UNLIMITED_USAGE_EMAILS: read('UNLIMITED_USAGE_EMAILS'),
     }
-    await openPersonalChatWorkspace(user.userId)
-    return jsonResponse(await readBootstrap(request, env, user, workspace.data))
+    const withList = query.get('list') !== 'omit'
+    // A client that omits the list has already opened its workspace.
+    if (withList) await openPersonalChatWorkspace(user.userId)
+    return jsonResponse(
+      await readBootstrap(request, env, user, workspace.data, withList),
+    )
   } catch (error) {
     if (
       error instanceof WorkspacePolicyError ||

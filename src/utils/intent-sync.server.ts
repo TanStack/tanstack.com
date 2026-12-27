@@ -17,6 +17,7 @@ import {
   markVersionFailed,
   markVersionSynced,
   replaceSkillsForVersion,
+  touchKnownPackages,
   upsertIntentPackage,
 } from '~/utils/intent-db.server'
 
@@ -88,7 +89,12 @@ export interface IntentSyncOperations {
   searchIntentNpmPackagesPage: (options: {
     from: number
     size: number
-  }) => Promise<{ packageNames: Array<string>; total: number }>
+  }) => Promise<{
+    packageNames: Array<string>
+    // Missing from results stored before this field existed
+    unchangedPackageNames?: Array<string>
+    total: number
+  }>
   discoverIntentNpmPackage: (packageName: string) => Promise<number | null>
   searchIntentGitHubCandidates: () => Promise<Array<IntentGitHubCandidate>>
   discoverIntentGitHubPackage: (
@@ -117,8 +123,28 @@ export async function searchIntentNpmPackagesPage(options: {
   size: number
 }) {
   const page = await searchIntentPackagesPage(options)
+
+  // A package re-indexed today (UTC) may have a new non-latest version that
+  // selectVersionsToSync wants, so only older ones can skip the packument.
+  const startOfToday = new Date()
+  startOfToday.setUTCHours(0, 0, 0, 0)
+  const candidates = page.objects
+    .filter((item) => item.updated && new Date(item.updated) < startOfToday)
+    .map((item) => ({
+      name: item.package.name,
+      version: item.package.version,
+    }))
+
+  let unchangedPackageNames: Array<string> = []
+  try {
+    unchangedPackageNames = await touchKnownPackages(candidates)
+  } catch (error) {
+    console.error('[intent] Failed to check for unchanged packages:', error)
+  }
+
   return {
     packageNames: page.objects.map((item) => item.package.name),
+    unchangedPackageNames,
     total: page.total,
   }
 }

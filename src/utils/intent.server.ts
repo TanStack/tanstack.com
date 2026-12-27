@@ -30,6 +30,8 @@ export interface NpmSearchResult {
       detail: { quality: number; popularity: number; maintenance: number }
     }
     downloads?: { monthly: number; weekly: number }
+    // When npm last re-indexed the package; never older than its newest publish
+    updated?: string
   }>
   total: number
   time: string

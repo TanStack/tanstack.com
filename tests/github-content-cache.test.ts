@@ -234,7 +234,7 @@ async function testNegativeHitSkipsOrigin() {
   assert.equal(originCalls, 1)
 }
 
-async function testJsonNegativeEntryRefreshes() {
+async function testJsonNegativeHitSkipsOriginUntilInvalidated() {
   resetGitHubContentCacheForTest()
 
   let originCalls = 0
@@ -250,6 +250,10 @@ async function testJsonNegativeEntryRefreshes() {
   }
 
   assert.equal(await getCachedGitHubJsonContent(opts), null)
+  assert.equal(await getCachedGitHubJsonContent(opts), null)
+  assert.equal(originCalls, 1)
+
+  await markGitHubContentStale({ repo, gitRef })
   assert.deepEqual(await getCachedGitHubJsonContent(opts), [
     'examples/react/basic/src/main.tsx',
   ])
@@ -489,7 +493,7 @@ await testBlobStorageUsesCurrentRequestBinding()
 await testBlobStorageInfersGithubContentMetadataFromKey()
 await testForcedStaleRefreshes()
 await testNegativeHitSkipsOrigin()
-await testJsonNegativeEntryRefreshes()
+await testJsonNegativeHitSkipsOriginUntilInvalidated()
 await testRefreshFailureFallsBackToStaleContent()
 await testJsonContentUsesTypeGuard()
 await testArtifactInvalidationAndPruneDelete()

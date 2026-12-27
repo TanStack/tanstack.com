@@ -20,6 +20,8 @@ const stillFile = path.join(
   'src/components/home/hero-palm-loop-still.webp',
 )
 const stillPrefix = 'data:image/webp;base64,'
+// Vite sets NODE_ENV when it is empty, and other test files share this process.
+const nodeEnv = process.env.NODE_ENV
 const vite = await createServer({
   root: repoRoot,
   configFile: false,
@@ -34,6 +36,8 @@ const serverMarkup = await (async () => {
     return renderToString(createElement(HeroPalmMedia))
   } finally {
     await vite.close()
+    if (nodeEnv === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = nodeEnv
   }
 })()
 const chromePath = [

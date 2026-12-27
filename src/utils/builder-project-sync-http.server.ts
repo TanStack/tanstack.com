@@ -3,7 +3,8 @@ import type { BuilderProjectSyncEvent } from './builder-project-sync'
 const defaultStreamDurationMs = 20_000
 const defaultPollIntervalMs = 1_000
 const defaultHeartbeatIntervalMs = 10_000
-const defaultMaxEvents = 25
+// Checked between pages, so one stream buffers at most this plus one page.
+const defaultMaxBytes = 1024 * 1024
 const textEncoder = new TextEncoder()
 
 type BuilderProjectEventStreamOptions = {
@@ -17,7 +18,7 @@ type BuilderProjectEventStreamOptions = {
   durationMs?: number
   pollIntervalMs?: number
   heartbeatIntervalMs?: number
-  maxEvents?: number
+  maxBytes?: number
   now?: () => number
   wait?: (milliseconds: number) => Promise<void>
 }
@@ -64,7 +65,7 @@ export function createBuilderProjectEventStreamResponse(
   const pollIntervalMs = options.pollIntervalMs ?? defaultPollIntervalMs
   const heartbeatIntervalMs =
     options.heartbeatIntervalMs ?? defaultHeartbeatIntervalMs
-  const maxEvents = options.maxEvents ?? defaultMaxEvents
+  const maxBytes = options.maxBytes ?? defaultMaxBytes
   const headers = new Headers(options.headers)
   headers.set('Cache-Control', 'no-store, no-transform')
   headers.set('Content-Type', 'text/event-stream; charset=utf-8')
@@ -77,7 +78,7 @@ export function createBuilderProjectEventStreamResponse(
       let heartbeatAt = startedAt
       let expiredRunsCheckedAt = startedAt - heartbeatIntervalMs
       let cursor = options.cursor
-      let deliveredEvents = 0
+      let deliveredBytes = 0
 
       controller.enqueue(textEncoder.encode('retry: 500\n\n'))
 
@@ -85,7 +86,7 @@ export function createBuilderProjectEventStreamResponse(
         while (
           !cancelled &&
           !options.signal.aborted &&
-          deliveredEvents < maxEvents &&
+          deliveredBytes < maxBytes &&
           now() - startedAt < durationMs
         ) {
           const currentTime = now()
@@ -104,12 +105,12 @@ export function createBuilderProjectEventStreamResponse(
                 `Builder project event sequence gap after ${cursor}`,
               )
             }
-            controller.enqueue(
-              textEncoder.encode(encodeBuilderProjectSyncEvent(event)),
+            const chunk = textEncoder.encode(
+              encodeBuilderProjectSyncEvent(event),
             )
+            controller.enqueue(chunk)
             cursor = event.sequence
-            deliveredEvents += 1
-            if (deliveredEvents >= maxEvents) break
+            deliveredBytes += chunk.byteLength
           }
 
           const afterQueryTime = now()

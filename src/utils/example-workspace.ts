@@ -230,7 +230,7 @@ function isStringRecord(value: unknown): value is Record<string, string> {
 
 function isCanonicalBase64(value: string) {
   try {
-    return encodeExampleBinaryFile(decodeExampleBinaryFile(value)) === value
+    return btoa(atob(value)) === value
   } catch {
     return false
   }

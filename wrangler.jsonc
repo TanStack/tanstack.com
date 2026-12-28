@@ -5,8 +5,10 @@
   "main": "src/server.ts",
   "compatibility_date": "2026-06-19",
   "compatibility_flags": ["nodejs_compat"],
+  // Workers Logs are billed per GB. Errors also go to Sentry, unsampled.
   "observability": {
     "enabled": true,
+    "head_sampling_rate": 0.1,
   },
   "cache": {
     "enabled": false,

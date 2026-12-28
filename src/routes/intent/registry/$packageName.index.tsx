@@ -647,20 +647,22 @@ function ChangelogSkillRow({
       {diffVersions && (
         <Panel open={showDiff}>
           <PanelContent>
-            <div className="px-3 pb-2">
-              <React.Suspense
-                fallback={
-                  <div className="h-24 rounded-lg bg-gray-50 dark:bg-gray-900/30 animate-pulse" />
-                }
-              >
-                <LazySkillDiffViewer
-                  packageName={diffVersions.packageName}
-                  skillName={name}
-                  fromVersion={diffVersions.fromVersion}
-                  toVersion={diffVersions.toVersion}
-                />
-              </React.Suspense>
-            </div>
+            {showDiff && (
+              <div className="px-3 pb-2">
+                <React.Suspense
+                  fallback={
+                    <div className="h-24 rounded-lg bg-gray-50 dark:bg-gray-900/30 animate-pulse" />
+                  }
+                >
+                  <LazySkillDiffViewer
+                    packageName={diffVersions.packageName}
+                    skillName={name}
+                    fromVersion={diffVersions.fromVersion}
+                    toVersion={diffVersions.toVersion}
+                  />
+                </React.Suspense>
+              </div>
+            )}
           </PanelContent>
         </Panel>
       )}

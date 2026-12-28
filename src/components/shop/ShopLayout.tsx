@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useSyncFreeSticker } from '~/hooks/useCart'
 import { CartDrawer } from './CartDrawer'
 import { useCartDrawerStore } from './cartDrawerStore'
 
@@ -7,6 +8,7 @@ type ShopLayoutProps = {
 }
 
 export function ShopLayout({ children }: ShopLayoutProps) {
+  useSyncFreeSticker()
   return (
     <div className="shop-scope relative min-h-[calc(100vh-var(--navbar-height,0px))]">
       <main className="min-w-0">{children}</main>

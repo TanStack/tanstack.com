@@ -79,6 +79,7 @@ test('cart hook accepts an expired cart response and reconciles failed first add
             builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
               contents: `
           export async function getCart() { return null }
+          export async function syncFreeSticker() { return null }
           const gate = Promise.withResolvers()
           const started = Promise.withResolvers()
           export const addStarted = started.promise

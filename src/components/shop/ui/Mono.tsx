@@ -8,14 +8,17 @@ import { twMerge } from 'tailwind-merge'
 export function ShopLabel({
   children,
   className,
+  id,
   as: Tag = 'div',
 }: {
   children: React.ReactNode
   className?: string
+  id?: string
   as?: 'div' | 'h2' | 'h3' | 'h4' | 'legend' | 'span'
 }) {
   return (
     <Tag
+      id={id}
       className={twMerge(
         'font-shop-mono text-shop-xs tracking-[0.14em] uppercase text-shop-muted font-medium',
         className,

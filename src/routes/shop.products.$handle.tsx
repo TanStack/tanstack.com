@@ -15,6 +15,7 @@ import {
   ShopSelect,
   ShopSize,
 } from '~/components/shop/ui'
+import { AddonOffers } from '~/components/shop/AddonOffers'
 import { useAddToCart } from '~/hooks/useCart'
 import { getProduct } from '~/utils/shop.functions'
 import {
@@ -216,6 +217,12 @@ export function ProductPage({
           </div>
         </div>
       </div>
+
+      <AddonOffers
+        productId={product.id}
+        layout="grid"
+        excludeHandle={product.handle}
+      />
 
       <ProductJsonLd
         product={product}
@@ -481,8 +488,11 @@ function QuantityAdd({
             variantId: variant.id,
             quantity,
             line: {
+              productId: product.id,
               productTitle: product.title,
               productHandle: product.handle,
+              productType: product.productType,
+              tags: product.tags,
               variantTitle: variant.title,
               price: variant.price,
               image: variant.image,

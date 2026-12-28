@@ -582,8 +582,11 @@ function ProductPanel({
                   variantId: selectedVariant.id,
                   quantity,
                   line: {
+                    productId: product.id,
                     productTitle: product.title,
                     productHandle: product.handle,
+                    productType: product.productType,
+                    tags: product.tags,
                     variantTitle: selectedVariant.title,
                     price: selectedVariant.price,
                     image: selectedVariant.image,

@@ -13,8 +13,15 @@ import {
   useRemoveCartLine,
   useUpdateCartLine,
 } from '~/hooks/useCart'
+import { AddonOffers } from './AddonOffers'
+import { FreeShippingProgress } from './FreeShippingProgress'
+import {
+  addonAnchorProductId,
+  isFreeStickerLine,
+  lineAmountDueCents,
+} from '~/utils/shop-addons'
 import { formatMoney, shopifyImageUrl } from '~/utils/shopify-format'
-import type { CartLineDetail } from '~/utils/shopify-queries'
+import type { CartDetail, CartLineDetail } from '~/utils/shopify-queries'
 import { ShopLabel, ShopMono } from './ui'
 import {
   Drawer,
@@ -38,6 +45,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
   const mutating = useIsMutating({ mutationKey: CART_ADD_MUTATION_KEY })
   const hasLines = !!cart && cart.lines.nodes.length > 0
   const awaitingCart = !hasLines && mutating > 0
+  const anchorId = cart ? addonAnchorProductId(cart.lines.nodes) : null
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -75,6 +83,11 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                   />
                 ))}
               </ul>
+              {anchorId ? (
+                <div className="py-4">
+                  <AddonOffers productId={anchorId} layout="row" />
+                </div>
+              ) : null}
             </DrawerBody>
             <CartFooter cart={cart} onClose={() => onOpenChange(false)} />
           </>
@@ -124,12 +137,13 @@ function CartFooter({
   cart,
   onClose,
 }: {
-  cart: NonNullable<ReturnType<typeof useCart>['cart']>
+  cart: CartDetail
   onClose: () => void
 }) {
   const subtotal = cart.cost.subtotalAmount
   return (
     <footer className="px-5 py-4 flex flex-col gap-3 border-t border-shop-line">
+      <FreeShippingProgress cart={cart} />
       <div className="flex justify-between text-sm">
         <span className="text-shop-text-2">Subtotal</span>
         <ShopMono className="font-medium text-shop-text">
@@ -192,6 +206,9 @@ function DrawerCartLine({
 
   const adding = useIsMutating({ mutationKey: CART_ADD_MUTATION_KEY })
   const isBusy = adding > 0 || update.isPending || remove.isPending
+  const gift = isFreeStickerLine(line)
+  const amountDue = lineAmountDueCents(line)
+  const lineIsFree = amountDue === 0
 
   return (
     <li className="flex gap-3 py-4 border-b border-shop-line">
@@ -226,56 +243,73 @@ function DrawerCartLine({
             {options}
           </ShopMono>
         ) : null}
+        {gift ? (
+          <p className="text-xs text-shop-muted">
+            {lineIsFree ? 'Included free on this order' : 'Free sticker offer'}
+          </p>
+        ) : null}
         <div className="flex items-center justify-between mt-1">
-          <div className="inline-flex items-center border border-shop-line rounded-md text-xs">
-            <button
-              type="button"
-              onClick={() => {
-                if (line.quantity <= 1) {
-                  remove.mutate({ lineId: line.id })
-                } else {
+          {gift ? (
+            <ShopMono className="text-xs text-shop-muted">
+              Qty {line.quantity}
+            </ShopMono>
+          ) : (
+            <div className="inline-flex items-center border border-shop-line rounded-md text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  if (line.quantity <= 1) {
+                    remove.mutate({ lineId: line.id, declineFreePack: gift })
+                  } else {
+                    update.mutate({
+                      lineId: line.id,
+                      quantity: line.quantity - 1,
+                    })
+                  }
+                }}
+                disabled={isBusy}
+                aria-label="Decrease quantity"
+                className="p-1.5 text-shop-text-2 hover:text-shop-text disabled:opacity-50"
+              >
+                <MinusIcon className="w-3 h-3" />
+              </button>
+              <span className="font-shop-mono text-shop-text min-w-[1.5rem] text-center">
+                {line.quantity}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
                   update.mutate({
                     lineId: line.id,
-                    quantity: line.quantity - 1,
+                    quantity: line.quantity + 1,
                   })
                 }
-              }}
-              disabled={isBusy}
-              aria-label="Decrease quantity"
-              className="p-1.5 text-shop-text-2 hover:text-shop-text disabled:opacity-50"
-            >
-              <MinusIcon className="w-3 h-3" />
-            </button>
-            <span className="font-shop-mono text-shop-text min-w-[1.5rem] text-center">
-              {line.quantity}
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                update.mutate({
-                  lineId: line.id,
-                  quantity: line.quantity + 1,
-                })
-              }
-              disabled={isBusy}
-              aria-label="Increase quantity"
-              className="p-1.5 text-shop-text-2 hover:text-shop-text disabled:opacity-50"
-            >
-              <PlusIcon className="w-3 h-3" />
-            </button>
-          </div>
+                disabled={isBusy}
+                aria-label="Increase quantity"
+                className="p-1.5 text-shop-text-2 hover:text-shop-text disabled:opacity-50"
+              >
+                <PlusIcon className="w-3 h-3" />
+              </button>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <ShopMono className="text-sm font-medium text-shop-text">
-              {formatMoney(
-                line.cost.totalAmount.amount,
-                line.cost.totalAmount.currencyCode,
-              )}
+              {lineIsFree
+                ? 'Free'
+                : formatMoney(
+                    (amountDue / 100).toFixed(2),
+                    line.cost.totalAmount.currencyCode,
+                  )}
             </ShopMono>
             <button
               type="button"
-              onClick={() => remove.mutate({ lineId: line.id })}
+              onClick={() =>
+                remove.mutate({ lineId: line.id, declineFreePack: gift })
+              }
               disabled={isBusy}
-              aria-label="Remove from cart"
+              aria-label={
+                gift ? 'Remove free sticker pack' : 'Remove from cart'
+              }
               className="p-1 rounded-md text-shop-muted hover:text-shop-text disabled:opacity-50"
             >
               <TrashIcon className="w-3.5 h-3.5" />

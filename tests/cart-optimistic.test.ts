@@ -89,15 +89,27 @@ test('adding a different variant prepends a new line', () => {
             ],
             price: { amount: '28.00', currencyCode: 'USD' },
             image: null,
-            product: { handle: 'classic-tee', title: 'Classic Tee' },
+            product: {
+              id: 'gid://shopify/Product/1',
+              handle: 'classic-tee',
+              title: 'Classic Tee',
+              productType: 'Tops',
+              tags: [],
+            },
           },
+          attributes: [],
+          discountAllocations: [],
           cost: {
+            subtotalAmount: { amount: '28.00', currencyCode: 'USD' },
             totalAmount: { amount: '28.00', currencyCode: 'USD' },
           },
         },
       ],
     },
     discountCodes: [],
+    buyerIdentity: { countryCode: null },
+    attributes: [],
+    discountAllocations: [],
   }
 
   const next = applyOptimisticAddToCart(existing, {
@@ -165,15 +177,27 @@ test('without a line snapshot, checkoutUrl is cleared on an existing cart', () =
             ],
             price: { amount: '28.00', currencyCode: 'USD' },
             image: null,
-            product: { handle: 'classic-tee', title: 'Classic Tee' },
+            product: {
+              id: 'gid://shopify/Product/1',
+              handle: 'classic-tee',
+              title: 'Classic Tee',
+              productType: 'Tops',
+              tags: [],
+            },
           },
+          attributes: [],
+          discountAllocations: [],
           cost: {
+            subtotalAmount: { amount: '28.00', currencyCode: 'USD' },
             totalAmount: { amount: '28.00', currencyCode: 'USD' },
           },
         },
       ],
     },
     discountCodes: [],
+    buyerIdentity: { countryCode: null },
+    attributes: [],
+    discountAllocations: [],
   }
 
   const next = applyOptimisticAddToCart(existing, {

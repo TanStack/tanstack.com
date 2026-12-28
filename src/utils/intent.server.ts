@@ -324,7 +324,14 @@ export async function fetchPackument(name: string): Promise<NpmPackument> {
       `Failed to fetch packument for ${name}: ${res.status} ${res.statusText}`,
     )
   }
-  return (await res.json()) as NpmPackument
+  const packument = (await res.json()) as Partial<NpmPackument>
+  return {
+    ...packument,
+    name: packument.name ?? name,
+    'dist-tags': packument['dist-tags'] ?? {},
+    versions: packument.versions ?? {},
+    time: packument.time ?? {},
+  }
 }
 
 // ---------------------------------------------------------------------------

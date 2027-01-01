@@ -40,29 +40,21 @@ export const loadDocs = async ({
   }
 
   const filePath = `${removeLeadingSlash(docsRoot)}/${docsPath}`
-  let doc
-
-  try {
-    doc = await fetchDocs({
+  const doc =
+    (await fetchDocs({
       data: {
         repo,
         branch,
         filePath: `${filePath}.md`,
       },
-    })
-  } catch (error) {
-    if (!isDocsNotFoundError(error)) {
-      throw error
-    }
-
-    doc = await fetchDocs({
+    })) ??
+    (await fetchDocs({
       data: {
         repo,
         branch,
         filePath: `${filePath}/index.md`,
       },
-    })
-  }
+    }))
 
   if (!doc) {
     throw notFound({

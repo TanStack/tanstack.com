@@ -472,7 +472,7 @@ export const fetchDocs = createServerFn({ method: 'GET' })
     const result = await readRepoFileOrFallback(repo, branch, filePath)
 
     if (!result.file) {
-      throw notFound()
+      return null
     }
 
     const { extractFrontMatter } = await loadDocumentsServerModule()
